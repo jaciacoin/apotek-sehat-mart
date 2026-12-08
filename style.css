@@ -176,3 +176,14 @@ img.badge{width:56px;height:56px;flex:none}img.badge.big{width:96px;height:96px}
 .save.excl{background:linear-gradient(90deg,#7b1fa2,#c2185b);color:#fff;border-color:transparent}
 .card.cmp{background:linear-gradient(135deg,#fff8e1,#fbf3ff);border-color:#ce93d8}
 img.cport{width:84px;height:112px;flex:none;align-self:flex-start;background:radial-gradient(circle at 50% 80%,#e3f2fd,transparent 70%);border-radius:12px}
+
+/* v5.2: Kantor Pusat, cabang, investasi */
+.card.got{background:#e8f6ee;border-color:#9ad3b2}
+.card.sel{border-color:#0b7a5a;box-shadow:0 0 0 3px #0b7a5a33}
+.brmap{width:100%;height:auto;max-height:200px;display:block}
+.brc{font-size:15px}
+.spark{flex:none}
+.evc{font-size:16px}
+.evc:disabled{opacity:.5;cursor:not-allowed}
+.hqrep{margin-top:8px;background:#f1f8ff;border-color:#bbdefb}
+#toolbar button{white-space:nowrap}

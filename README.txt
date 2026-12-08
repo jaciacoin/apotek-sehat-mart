@@ -1,4 +1,4 @@
-APOTEK SEHAT MART v5.1.0 — Simulator Apotek (web, tanpa iklan)
+APOTEK SEHAT MART v5.2.0 — Simulator Apotek (web, tanpa iklan)
 Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 
 Main: https://jaciacoin.github.io/apotek-sehat-mart/  (HP: putar landscape, tombol ⛶ / Tambahkan ke Layar Utama)
@@ -116,6 +116,13 @@ PENGUJIAN LOKAL (hanya di localhost): ?local=1 = paksa mode tamu, ?mock=1 = back
 
 
 ========================================================================
+v5.2.0 — CABANG, KANTOR PUSAT (KELOLA OMSET), EVENT & TENDER
+- Tombol 🏛️ HQ: peta & cabang (Bandung, Surabaya, Dekat RS, Mall; PREMIUM 💎: Jakarta 520, Bali 420), slot 2 (+1 Paket Pionir, +3 slot 💎 240/360/520), manajer, upgrade, gedung.
+- Cabang jalan otomatis tiap hari game (laba = omset x36% - sewa - gaji manajer) dan saat offline (1 hari / 10 menit, maks 6). Bisa "Main di sini" (stok/rak/staf per cabang).
+- Kelola omset: investasi fiktif (deposito/obligasi/saham/koin), bisnis sampingan (klinik, lab, jamu, armada, private label, Klinik VIP 💎), marketing, CSR, karyawan, R&D produk inovasi, pinjaman, gedung, gaya hidup, kekayaan bersih & laba-rugi bulanan.
+- Event acak berpilihan (flu, BPOM, pesaing, supplier, viral, libur, pajak, pasar saham), tender RS/perusahaan, tujuan mingguan. Hadiah = kas/XP/reputasi (TIDAK ada 💎 gratis).
+- Detail lengkap: design_doc.md bagian 16. File baru: data52.js.
+
 v5.1.0 — APOTEKER PENDAMPING, TANPA 💎 GRATIS, 💎 JAUH LEBIH BERNILAI
 - Top-up: sebelum payment-config.js diisi → "Segera hadir" (tombol nonaktif, TIDAK memberi permata; mode demo dihapus).
 - 💎 gratis berulang (naik level +2, misi +1, hari sempurna +1, login) maks 6/hari. Awal akun baru 5 💎.

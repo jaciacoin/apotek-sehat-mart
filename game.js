@@ -1,8 +1,8 @@
-// Apotek Sehat Mart v5.1 — 2.5D canvas + akun Firebase (+failover), plain JS, tanpa build step.
+// Apotek Sehat Mart v5.2 — 2.5D canvas + akun Firebase (+failover), plain JS, tanpa build step.
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.1.0';
+const GAME_VERSION = '5.2.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -53,10 +53,392 @@ const SFX = {
 
 // ---------- SIMPAN / MUAT ----------
 const batches = day => [{ q: rint(4, 6), ed: day + rint(2, 4) }, { q: rint(5, 8), ed: day + rint(6, 12) }];
-const batchesFor = (p, day) => p.cat === 'premium' ? [] : batches(day); // Koleksi Premium mulai kosong (beli sendiri)
+const batchesFor = (p, day) => (p.cat === 'premium' || p.cat === 'inovasi') ? [] : batches(day); // Koleksi Premium mulai kosong (beli sendiri)
 function freshStock(day) { const st = {}; D.products.forEach(p => st[p.id] = batchesFor(p, day)); return st; }
+// ================= v5.2: CABANG, KANTOR PUSAT (KELOLA OMSET), EVENT & TENDER =================
+const STORE_KEYS = ['stock', 'shelves', 'shelfCats', 'theme', 'ownedThemes', 'vehicle', 'ownedVehicles', 'spg', 'merch', 'orders', 'clean'];
+const locById = id => D.locations.find(l => l.id === id);
+const blankSt = () => ({ dO: 0, dP: 0, mO: 0, mP: 0, mKey: 0, tO: 0, tP: 0, days: 0 });
+const newBr = (mgr, day0, inv) => ({ open: true, mgr, up: { fas: 0, stok: 0, tim: 0 }, own: false, st: blankSt(), openedDay: day0, invested: inv || 0 });
+function defaultHQ() {
+  return { cur: 'pusat', stores: {}, br: { pusat: newBr(null, 1, 0) }, slotsBought: 0, lastTs: Date.now(), morale: 70, train: 0,
+    inv: { pos: {}, px: {}, hist: {} }, biz: {}, csrAt: {}, rnd: { done: [], cur: null }, loans: {}, assets: {}, life: [], pl: { m: 1, cur: { rev: {}, exp: {} }, prev: null },
+    evt: { pending: null, lastDay: 0, log: [] }, fx: { traffic: [], cost: [], patience: [], slow: [], market: [] }, tenders: [], tenderLast: 0, tenderDone: 0,
+    weekly: { wk: 0, goals: [], base: {}, cnt: { tender: 0, csr: 0, branchDay: 0 } }, neg: 0, startDay: 0, bizLog: [] };
+}
+function sanitizeHQ(h) {
+  const d0 = defaultHQ(); h = Object.assign(d0, h && typeof h === 'object' ? h : {});
+  h.inv = Object.assign({ pos: {}, px: {}, hist: {} }, h.inv || {}); h.fx = Object.assign({ traffic: [], cost: [], patience: [], slow: [], market: [] }, h.fx || {});
+  h.evt = Object.assign({ pending: null, lastDay: 0, log: [] }, h.evt || {}); h.rnd = Object.assign({ done: [], cur: null }, h.rnd || {});
+  h.rnd.done = h.rnd.done.filter(id => D.rnd.some(r => r.id === id)); if (h.rnd.cur && !D.rnd.some(r => r.id === h.rnd.cur.id)) h.rnd.cur = null;
+  h.weekly = Object.assign({ wk: 0, goals: [], base: {}, cnt: { tender: 0, csr: 0, branchDay: 0 } }, h.weekly || {}); h.pl = Object.assign({ m: 1, cur: { rev: {}, exp: {} }, prev: null }, h.pl || {});
+  D.invest.forEach(i => { if (!(h.inv.px[i.id] > 0)) h.inv.px[i.id] = i.start; if (!Array.isArray(h.inv.hist[i.id]) || !h.inv.hist[i.id].length) h.inv.hist[i.id] = [h.inv.px[i.id]]; });
+  Object.keys(h.br).forEach(id => { if (!locById(id)) delete h.br[id]; });
+  if (!h.br.pusat) h.br.pusat = newBr(null, 1, 0);
+  Object.values(h.br).forEach(b => { b.up = Object.assign({ fas: 0, stok: 0, tim: 0 }, b.up || {}); b.st = Object.assign(blankSt(), b.st || {}); Object.keys(b.up).forEach(k => { b.up[k] = Math.max(0, Math.min(D.brMaxLv, b.up[k] | 0)); }); if (b.mgr && !D.managers.some(m => m.id === b.mgr.tier)) b.mgr = null; });
+  if (!h.br[h.cur]) h.cur = 'pusat';
+  Object.keys(h.stores).forEach(id => { if (!h.br[id] || id === h.cur) delete h.stores[id]; });
+  ['tenders', 'life'].forEach(k => { if (!Array.isArray(h[k])) h[k] = []; });
+  h.life = h.life.filter(id => D.lifestyle.some(x => x.id === id)); h.morale = Math.max(0, Math.min(100, +h.morale || 0)); h.train = Math.max(0, Math.min(5, h.train | 0));
+  return h;
+}
+function syncRnd(m) { // produk R&D hanya terdaftar bila risetnya selesai
+  const done = new Set((m && m.hq && m.hq.rnd && m.hq.rnd.done) || []);
+  for (let i = D.products.length - 1; i >= 0; i--) if (D.products[i].rnd) { delete prodById[D.products[i].id]; D.products.splice(i, 1); }
+  D.rndProducts.forEach(p => { if (done.has(p.rnd)) { const q = Object.assign({}, p); D.looks[q.id] = q.look; delete q.look; D.products.push(q); prodById[q.id] = q; } });
+}
+function ensureAllStocks(m) {
+  const fix = st => { D.products.forEach(p => { if (st && !Array.isArray(st[p.id])) st[p.id] = batchesFor(p, m.day); }); };
+  fix(m.stock); Object.values((m.hq && m.hq.stores) || {}).forEach(s => fix(s.stock));
+}
+const HQ = () => S.hq;
+const curLoc = () => locById(HQ().cur) || locById('pusat');
+const curBr = () => HQ().br[HQ().cur];
+const brLv = (k, id) => { const b = HQ().br[id || HQ().cur]; return b ? b.up[k] : 0; };
+const hasPass = () => !!S.branchPass;
+const gameMonth = (d = S.day) => Math.floor((d - 1) / 30) + 1;
+function plAdd(kind, key, amt) {
+  const H = HQ(), m = gameMonth(); if (H.pl.m !== m) { H.pl.prev = H.pl.cur; H.pl.cur = { rev: {}, exp: {} }; H.pl.m = m; }
+  H.pl.cur[kind][key] = (H.pl.cur[kind][key] || 0) + Math.round(amt);
+}
+function brRecord(id, o, p) {
+  const b = HQ().br[id]; if (!b) return; const st = b.st, m = gameMonth(); if (st.mKey !== m) { st.mKey = m; st.mO = 0; st.mP = 0; }
+  st.dO = Math.round(o); st.dP = Math.round(p); st.mO += st.dO; st.mP += st.dP; st.tO += st.dO; st.tP += st.dP; st.days++;
+}
+const fxSum = k => HQ().fx[k].reduce((a, f) => a + (f.left > 0 ? f.v : 0), 0);
+function fxAdd(k, v, left, tag) { const arr = HQ().fx[k]; const i = arr.findIndex(f => f.tag === tag && tag); if (i >= 0) arr[i] = { v, left, tag }; else arr.push({ v, left, tag }); }
+const mktBonus = () => Math.max(-0.3, Math.min(D.marketingCap, fxSum('traffic')));
+const salesBonus = () => (bizLv('label') * (D.biz.find(b => b.id === 'label').sales)) + HQ().train * 0.02;
+const bizLv = id => (HQ().biz[id] || 0);
+const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+const hqRent = () => { const b = curBr(); return b && b.own ? 0 : curLoc().rent; };
+const locTrafficMult = () => { const l = curLoc(), season = l.season && l.season.months.includes(new Date().getMonth() + 1) ? l.season.mult : 1; return Math.max(0.7, Math.min(1.7, l.foot / 55)) * (1 + 0.08 * brLv('fas')) * season; };
+
+// ---------- biaya & slot cabang ----------
+const branchesOpen = () => Object.keys(HQ().br).filter(id => id !== 'pusat');
+const branchSlots = () => D.branchRules.baseSlots + (hasPass() ? 1 : 0) + HQ().slotsBought;
+const locMinLevel = l => Math.max(6, l.minLevel - (hasPass() ? D.branchRules.passLevelDiscount : 0));
+function locCost(l) {
+  const open = branchesOpen().map(locById);
+  if (l.dia) return Math.round(l.dia * (1 + 0.25 * open.filter(x => x.dia).length));
+  return Math.round(l.cost * (1 + D.branchRules.costStep * open.filter(x => x.cost).length) / 100000) * 100000;
+}
+const upCost = (k, lv) => Math.round(D.brUpgrades.find(u => u.id === k).base * (1 + 0.9 * lv) / 50000) * 50000;
+const buildingPrice = l => l.rent * D.branchRules.buyoutMonths;
+function openBranchNow(id, dia) {
+  const l = locById(id), H = HQ(), cost = dia ? 0 : locCost(l);
+  H.br[id] = newBr({ tier: 'junior', name: pick(D.mgrNames) }, S.day, dia ? Math.round(locCost(l) * D.diamond.exchangeValue * 0.5) : cashCost(cost));
+  H.stores[id] = newStore(); ensureAllStocks(S); float(640, 300, `🏬 Cabang ${l.city} dibuka!`, '#1565c0'); SFX.level(); checkAch();
+}
+function newStore() { const st = { stock: freshStock(S.day), shelves: 4, shelfCats: D.shelfOrder.slice(), theme: 'standar', ownedThemes: ['standar'], vehicle: null, ownedVehicles: [], spg: [], merch: [], orders: [], clean: 100 }; return st; }
+function switchStore(id) {
+  const H = HQ(); if (id === H.cur || !H.br[id]) return false;
+  if (!(day.ended || day.t < 12)) { float(640, 300, '🗺️ Pindah cabang hanya bisa di awal hari / saat tutup toko', '#e65100'); SFX.err(); return false; }
+  H.stores[H.cur] = {}; STORE_KEYS.forEach(k => { H.stores[H.cur][k] = S[k]; });
+  const st = H.stores[id] || newStore(); delete H.stores[id]; STORE_KEYS.forEach(k => { S[k] = st[k]; });
+  H.cur = id; ensureAllStocks(S); staticKey = ''; spriteCache.clear(); newDay(); save(); SFX.chime();
+  float(640, 300, `📍 Sekarang di ${curLoc().name}`, '#1565c0'); return true;
+}
+
+// ---------- simulasi pasif ----------
+function storeSim(id) {
+  const H = HQ(), loc = locById(id), b = H.br[id], mgr = b.mgr && D.managers.find(m => m.id === b.mgr.tier);
+  const season = loc.season && loc.season.months.includes(new Date().getMonth() + 1) ? loc.season.mult : 1, st = H.stores[id];
+  const shelfF = id === 'pusat' && st ? 0.7 + 0.04 * st.shelves + 0.05 * st.merch.length + 0.04 * st.spg.length : 1;
+  const cust = loc.foot * (1 + 0.08 * b.up.fas) * (1 + mktBonus()) * season * shelfF * rnd(0.88, 1.12);
+  const basket = loc.basket * (1 + 0.08 * b.up.stok);
+  const eff = (mgr ? mgr.skill : 0.5) * (1 + 0.05 * b.up.tim) * (0.9 + 0.2 * H.morale / 100) * (1 + (vipOn() ? D.vip.branchBonus : 0));
+  const rev = Math.round(cust * basket * eff), gross = rev * D.branchRules.marginAuto, rent = b.own ? 0 : loc.rent, sal = mgr ? mgr.salary : 0;
+  return { rev, gross, rent, sal, profit: Math.round(gross - rent - sal), cust: Math.round(cust), noMgr: !mgr };
+}
+function bizDaily(def) {
+  const lv = bizLv(def.id); if (!lv) return null;
+  const rf = def.rep ? 0.7 + S.rep / 100 * 0.6 : 1;
+  const inc = def.inc * D.bizMult[lv - 1] * rf * rnd(0.75, 1.25), up = def.upkeep * (1 + 0.3 * (lv - 1));
+  const incident = def.risk && Math.random() < def.risk;
+  return { inc: Math.round(inc), up: Math.round(up), incident, net: Math.round(inc - up - (incident ? up * 4 : 0)) };
+}
+function investTick(shock) {
+  const H = HQ(), mk = fxSum('market');
+  D.invest.forEach(i => {
+    let px = H.inv.px[i.id]; px *= Math.exp(i.mu - 0.5 * i.sd * i.sd + i.sd * gauss() + (i.riskN >= 3 ? mk : 0) + (shock && i.riskN >= 3 ? shock : 0));
+    px = Math.max(i.id === 'aptk' ? 1 : i.start * 0.05, px); H.inv.px[i.id] = px; H.inv.hist[i.id].push(px); if (H.inv.hist[i.id].length > 24) H.inv.hist[i.id].shift();
+  });
+}
+const invValue = () => D.invest.reduce((a, i) => a + ((HQ().inv.pos[i.id] || { u: 0 }).u * HQ().inv.px[i.id]), 0);
+function passiveDay(rep, offline) {
+  const H = HQ();
+  Object.keys(H.br).forEach(id => {
+    if (id === H.cur || !H.br[id].open) return; const r = storeSim(id);
+    S.cash += r.profit; brRecord(id, r.rev, r.profit); plAdd('rev', 'Cabang (otomatis)', r.rev); plAdd('exp', 'HPP cabang', r.rev - r.gross); plAdd('exp', 'Sewa & gaji cabang', r.rent + r.sal);
+    rep.lines.push(`${locById(id).icon} ${locById(id).city}${id === 'pusat' ? ' (pusat, ditinggal)' : ''}: omset ${rpShort(r.rev)} · laba ${r.profit >= 0 ? '' : '−'}${rpShort(Math.abs(r.profit))}${r.noMgr ? ' ⚠️ tanpa manajer' : ''}`); rep.passive += r.profit;
+    if (r.profit > 0) H.weekly.cnt.branchDay++;
+  });
+  D.biz.forEach(def => { const r = bizDaily(def); if (!r) return; S.cash += r.net; plAdd('rev', 'Bisnis sampingan', r.inc); plAdd('exp', 'Operasional bisnis', r.up + (r.incident ? r.up * 4 : 0)); rep.passive += r.net;
+    rep.lines.push(`${def.icon} ${def.name}: ${r.net >= 0 ? '+' : '−'}${rpShort(Math.abs(r.net))}${r.incident ? ' ⚠️ insiden!' : ''}`); });
+  const before = invValue(); investTick(offline ? 0 : 0); const after = invValue(); if (before > 0) rep.lines.push(`📈 Portofolio investasi: ${after >= before ? '+' : '−'}${rpShort(Math.abs(after - before))} (nilai ${rpShort(after)})`);
+  Object.keys(H.loans).forEach(id => { const L = D.loans.find(x => x.id === id), pr = H.loans[id]; if (!L || !(pr > 0)) return; const i = Math.round(pr * L.rate * (vipOn() ? 1 - D.loanRules.primeDiscount : 1)); S.cash -= i; plAdd('exp', 'Bunga pinjaman', i); rep.lines.push(`🏦 Bunga ${L.name}: −${rpShort(i)}`); });
+  Object.keys(H.assets).forEach(id => { H.assets[id].v = Math.round(H.assets[id].v * (1 + D.assetRules.appreciation)); });
+  if (H.rnd.cur) { H.rnd.cur.left--; if (H.rnd.cur.left <= 0) { const r = D.rnd.find(x => x.id === H.rnd.cur.id); H.rnd.done.push(r.id); H.rnd.cur = null; syncRnd(S); ensureAllStocks(S); rep.lines.push(`🔬 Riset selesai: <b>${r.name}</b> → produk baru di kategori Inovasi (Upgrade → Atur Rak)`); } }
+  ['traffic', 'cost', 'patience', 'slow', 'market'].forEach(k => { H.fx[k].forEach(f => f.left--); H.fx[k] = H.fx[k].filter(f => f.left > 0); });
+  H.morale = Math.max(0, H.morale - 3);
+}
+function hqCatchUp() {
+  const H = HQ(), el = Date.now() - (H.lastTs || Date.now()), n = Math.max(0, Math.min(6, Math.floor(el / 600000)));
+  if (!n || (Object.keys(H.br).length < 2 && !D.biz.some(b => bizLv(b.id)) && invValue() <= 0)) return null;
+  const rep = { lines: [], passive: 0 }; const cash0 = S.cash; for (let i = 0; i < n; i++) passiveDay(rep, true);
+  return { n, gain: S.cash - cash0, lines: rep.lines.slice(-8) };
+}
+function offlineModal(o, next) {
+  modal(`<h2>🌙 Selama kamu pergi…</h2><div class="card center"><div style="font-size:42px">🏛️</div>Cabang & bisnismu terus berjalan <b>${o.n} hari</b> (setiap ±10 menit offline = 1 hari, maks 6).<br><b class="price">${o.gain >= 0 ? '+' : '−'}${rp(Math.abs(o.gain))}</b> bersih.</div><div class="muted" style="font-size:13px">${o.lines.join('<br>')}</div><div class="row end"><button class="btn" id="ok">Lanjut</button></div>`);
+  $('#ok').onclick = () => { closeModal(); next(); };
+}
+
+// ---------- akhir hari & awal hari ----------
+function hqEndDay(ops, wages) {
+  const H = HQ(), rep = { lines: [], passive: 0 }, prof = day.income - day.spent - ops - wages;
+  brRecord(H.cur, day.income, prof); plAdd('rev', 'Penjualan toko', day.income); plAdd('exp', 'Stok toko', day.spent); plAdd('exp', 'Operasional & sewa', ops); plAdd('exp', 'Gaji', wages);
+  if (prof > 0 && H.cur !== 'pusat') H.weekly.cnt.branchDay++;
+  passiveDay(rep, false);
+  // tender
+  H.tenders = H.tenders.filter(t => { if (S.day > t.due) { changeRep(-D.tenderRules.repFail); rep.lines.push(`📦 Tender ${esc(t.client)} GAGAL (lewat tenggat) · reputasi −${D.tenderRules.repFail}`); return false; } return true; });
+  if (!H.fx.slow.length) {} 
+  // neg cash
+  if (S.cash < 0) { H.neg++; if (H.neg >= D.loanRules.negDaysLimit) { H.neg = 0; changeRep(-D.loanRules.penaltyRep); rep.lines.push(`📞 Penagih utang datang! Kas negatif ${D.loanRules.negDaysLimit} hari → reputasi −${D.loanRules.penaltyRep}`); } else rep.lines.push(`⚠️ Kas negatif (${H.neg}/${D.loanRules.negDaysLimit} hari)`); } else H.neg = 0;
+  // tujuan mingguan
+  H.weekly.goals.forEach(g => { if (!g.done && weeklyProg(g) >= g.n) { g.done = true; S.cash += g.reward.cash || 0; if (g.reward.xp) addXP(g.reward.xp); if (g.reward.rep) changeRep(g.reward.rep); plAdd('rev', 'Hadiah tujuan mingguan', g.reward.cash || 0); rep.lines.push(`🎯 Tujuan mingguan selesai: ${g.text} → +${rp(g.reward.cash || 0)}`); SFX.level(); } });
+  const net = invValue();
+  const html = rep.lines.length ? `<div class="card hqrep"><b>🏛️ Kantor Pusat — ringkasan pasif hari ini</b> <span class="muted">(${rp(rep.passive)} dari cabang/bisnis)</span><div class="muted" style="font-size:13px;margin-top:4px">${rep.lines.join('<br>')}</div></div>` : '';
+  return { html, passive: rep.passive };
+}
+function weeklyProg(g) {
+  const H = HQ(), b = H.weekly.base;
+  if (g.key === 'omset') return S.stats.totalOmset - (b.omset || 0); if (g.key === 'served') return S.totalServed - (b.served || 0);
+  if (g.key === 'rxOk') return S.stats.rxOk - (b.rxOk || 0); if (g.key === 'upRel') return S.stats.upRel - (b.upRel || 0);
+  return H.weekly.cnt[g.key] || 0;
+}
+function rollWeekly() {
+  const H = HQ(), wk = Math.floor((S.day - 1) / 7) + 1; if (H.weekly.wk === wk) return;
+  const pool = D.weeklyPool.filter(g => !g.needBranch || branchesOpen().length), picks = shuffle(pool).slice(0, 3);
+  H.weekly = { wk, base: { omset: S.stats.totalOmset, served: S.totalServed, rxOk: S.stats.rxOk, upRel: S.stats.upRel }, cnt: { tender: 0, csr: 0, branchDay: 0 }, goals: picks.map(g => { const n = g.n(S.level); return { key: g.key, n, text: g.text(n), reward: g.reward(n), done: false }; }) };
+}
+function hqStartDay() {
+  const H = HQ(); if (H.startDay === S.day) return; H.startDay = S.day; rollWeekly();
+  if (S.day >= 4 && H.tenders.length < D.tenderRules.maxActive && S.day - H.tenderLast >= 4 && Math.random() < 0.5) { H.tenderLast = S.day; return tenderOffer(); }
+  if (S.day >= 3 && !H.evt.pending && S.day - H.evt.lastDay >= 2 && Math.random() < 0.45) { const e = pickEvent(); if (e) { H.evt.pending = e.id; H.evt.lastDay = S.day; showEvent(); } }
+}
+
+// ---------- EVENT ACAK ----------
+const hasExpired = () => D.products.some(p => expiredQty(p.id) > 0);
+const EVENTS = [
+  { id: 'flu', icon: '🤧', title: 'Wabah Flu di Kota!', text: 'Puskesmas melaporkan lonjakan flu & batuk-pilek. Warga mencari obat bebas dan vitamin.', w: 3, ch: [
+    { label: 'Siapkan stok darurat + promo vitamin', cost: 4000000, desc: 'Pengunjung +30% selama 5 hari', fn: () => { fxAdd('traffic', 0.30, 5, 'flu'); return 'Promo vitamin jalan! Pengunjung +30% 5 hari. Pastikan stok obat bebas cukup.'; } },
+    { label: 'Bagi masker gratis (CSR)', cost: 1500000, desc: 'Reputasi +3, pengunjung +18% 4 hari', fn: () => { S.rep = Math.min(100, S.rep + 3); fxAdd('traffic', 0.18, 4, 'flu'); return 'Warga senang. Reputasi +3, pengunjung +18% 4 hari.'; } },
+    { label: 'Jalan seperti biasa', desc: 'Pengunjung +10% 5 hari (stok bisa cepat habis)', fn: () => { fxAdd('traffic', 0.10, 5, 'flu'); return 'Pengunjung +10% 5 hari.'; } }] },
+  { id: 'bpom', icon: '📋', title: 'Inspeksi BPOM Mendadak', text: 'Petugas BPOM akan memeriksa apotek besok: kedaluwarsa, penyimpanan & kebersihan.', w: 2, ch: [
+    { label: 'Rapikan & audit semuanya dulu', cost: 1000000, desc: 'Pasti lolos: reputasi +4', fn: () => { D.products.forEach(p => removeExpired(p.id)); S.clean = 100; changeRep(4); return 'Semua barang ED dibuang, toko dibersihkan. Lolos dengan pujian! Reputasi +4.'; } },
+    { label: 'Hadapi apa adanya', desc: 'Lolos jika tak ada barang ED & kebersihan ≥60; jika tidak: denda Rp5 jt, reputasi −8', fn: () => { if (!hasExpired() && S.clean >= 60) { changeRep(4); return 'Lolos tanpa temuan! Reputasi +4.'; } S.cash -= 5000000; plAdd('exp', 'Denda & event', 5000000); changeRep(-8); return 'Ditemukan barang ED / toko kurang bersih. Denda Rp5.000.000 & reputasi −8.'; } }] },
+  { id: 'saingan', icon: '🏪', title: 'Pesaing Buka di Seberang Jalan', text: 'Apotek baru dengan promo besar-besaran membuka pintu tepat di dekatmu.', w: 2, ch: [
+    { label: 'Perang harga: diskon & flyer', cost: 3000000, desc: 'Pengunjung +20% 4 hari', fn: () => { fxAdd('traffic', 0.20, 4, 'saingan'); return 'Flyer disebar! Pengunjung +20% 4 hari.'; } },
+    { label: 'Tingkatkan pelayanan & ramah', cost: 5000000, desc: 'Reputasi +3, pelanggan lebih sabar 7 hari, moral +10', fn: () => { changeRep(3); fxAdd('patience', 0.10, 7, 'saingan'); HQ().morale = Math.min(100, HQ().morale + 10); return 'Pelayanan prima! Reputasi +3, antre lebih sabar 7 hari.'; } },
+    { label: 'Abaikan saja', desc: 'Pengunjung −12% 6 hari', fn: () => { fxAdd('traffic', -0.12, 6, 'saingan'); return 'Sebagian pelanggan pindah. Pengunjung −12% 6 hari.'; } }] },
+  { id: 'supplier', icon: '🚚', title: 'Supplier Terlambat', text: 'Distributor utama kehabisan armada. Pengiriman stok tertunda.', w: 2, ch: [
+    { label: 'Pakai supplier alternatif', desc: 'Biaya stok +25% selama 4 hari', fn: () => { fxAdd('cost', 0.25, 4, 'sup'); return 'Supplier alternatif lebih mahal (+25% biaya stok 4 hari), tapi tepat waktu.'; } },
+    { label: 'Tunggu saja', desc: 'Pengiriman tunai 2,5× lebih lama 3 hari', fn: () => { fxAdd('slow', 1.5, 3, 'sup'); return 'Pengiriman restock tunai jadi 2,5× lebih lama selama 3 hari. 💎 tetap instan.'; } },
+    { label: 'Beli darurat di apotek tetangga', cost: 3000000, desc: '+6 unit untuk 8 produk acak', fn: () => { shuffle(D.products.filter(p => unlockedCats().includes(p.cat))).slice(0, 8).forEach(p => addStock(p.id, 6)); return 'Stok darurat masuk: +6 unit untuk 8 produk.'; } }] },
+  { id: 'viral', icon: '📱', title: 'Ulasanmu Viral!', text: 'Sebuah video tentang apotekmu menyebar cepat di media sosial. Reaksinya…', w: 2, ch: [
+    { label: 'Manfaatkan: bikin promo kilat', cost: 2000000, desc: 'Pengunjung +25% 3 hari (jika positif) / redam isu (jika negatif)', fn: () => { if (Math.random() < 0.65) { fxAdd('traffic', 0.25, 3, 'viral'); return 'Videonya POSITIF! Antrean mengular. Pengunjung +25% 3 hari. 😍'; } changeRep(-2); return 'Ternyata videonya kritik soal antrean. Promo meredam: reputasi hanya −2.'; } },
+    { label: 'Balas dengan ramah & minta maaf bila perlu', desc: 'Reputasi +2 (aman)', fn: () => { changeRep(2); return 'Balasan sopanmu dipuji netizen. Reputasi +2.'; } },
+    { label: 'Abaikan', desc: 'Tak ada efek, tak ada peluang', fn: () => 'Viral lewat begitu saja.' }] },
+  { id: 'libur', icon: '🏖️', title: 'Libur Panjang!', text: 'Warga berbondong-bondong belanja kebutuhan kesehatan sebelum liburan.', w: 2, ch: [
+    { label: 'Karyawan lembur', desc: 'Pengunjung +25% 4 hari, moral −12', fn: () => { fxAdd('traffic', 0.25, 4, 'libur'); HQ().morale = Math.max(0, HQ().morale - 12); return 'Lembur! Pengunjung +25% 4 hari, moral −12.'; } },
+    { label: 'Buka normal', desc: 'Pengunjung +8% 4 hari', fn: () => { fxAdd('traffic', 0.08, 4, 'libur'); return 'Pengunjung +8% 4 hari.'; } },
+    { label: 'Tutup lebih awal agar tim libur', desc: 'Moral +12, pengunjung −8% 3 hari', fn: () => { HQ().morale = Math.min(100, HQ().morale + 12); fxAdd('traffic', -0.08, 3, 'libur'); return 'Tim bahagia (moral +12). Pengunjung −8% 3 hari.'; } }] },
+  { id: 'pajak', icon: '🧾', title: 'Pemeriksaan Pajak', text: 'Kantor pajak meminta laporan keuangan tahun ini.', w: 1, ch: [
+    { label: 'Sewa konsultan pajak', cost: 2000000, desc: 'Aman', fn: () => 'Laporan rapi, tidak ada temuan.' },
+    { label: 'Urus sendiri', desc: '50%: aman · 50%: denda Rp6 jt', fn: () => { if (Math.random() < 0.5) return 'Beruntung, tidak ada temuan.'; S.cash -= 6000000; plAdd('exp', 'Denda & event', 6000000); return 'Ada kekurangan laporan. Denda Rp6.000.000.'; } }] },
+  { id: 'pasar', icon: '📉', title: 'Gejolak Pasar Saham', text: 'Bursa bergejolak. Saham farmasi anjlok ±15% hari ini (fiktif).', w: 2, need: () => true, ch: [
+    { label: 'Tenang, tahan investasi', desc: 'Tidak melakukan apa-apa', fn: () => { investTick(-0.12); fxAdd('market', 0.01, 3, 'pasar'); return 'Pasar turun, tapi kamu tahan. Rebound pelan 3 hari.'; } },
+    { label: 'Jual semua saham & koin (amankan kas)', desc: 'Cairkan sebelum turun (biaya 1%)', fn: () => { const v = sellRisky(); investTick(-0.12); return `Terjual aman: kas +${rp(v)}.`; } },
+    { label: 'Beli saat murah (Rp5 jt di MDKJ)', cost: 5000000, desc: 'Berisiko!', fn: () => { investTick(-0.12); const px = HQ().inv.px.mdkj, u = 5000000 * 0.99 / px, p = HQ().inv.pos.mdkj || { u: 0, cost: 0 }; p.u += u; p.cost += 5000000; HQ().inv.pos.mdkj = p; fxAdd('market', 0.012, 4, 'pasar'); return 'Kamu membeli MDKJ di harga diskon. Semoga rebound!'; } }] }
+];
+function sellRisky() { const H = HQ(); let tot = 0; D.invest.filter(i => i.riskN >= 3).forEach(i => { const p = H.inv.pos[i.id]; if (!p || !p.u) return; const v = Math.round(p.u * H.inv.px[i.id] * (1 - D.investRules.fee)); tot += v; plAdd(v - p.cost >= 0 ? 'rev' : 'exp', 'Investasi (realisasi)', Math.abs(v - p.cost)); S.cash += v; delete H.inv.pos[i.id]; }); return tot; }
+function pickEvent() { const pool = EVENTS.filter(e => !e.need || e.need()); const bag = pool.flatMap(e => Array(e.w).fill(e)); return pick(bag); }
+function showEvent() {
+  const H = HQ(), e = EVENTS.find(x => x.id === H.evt.pending); if (!e) { H.evt.pending = null; return; }
+  modal(`<h2>${e.icon} ${e.title}</h2><div class="card">${e.text}</div><div class="grid">${e.ch.map((c, i) => `<button class="opt evc" data-ev="${i}" ${c.cost && S.cash < c.cost ? 'disabled' : ''}><b>${c.label}</b>${c.cost ? ` <span class="price">${rp(c.cost)}</span>` : ''}<br><span class="muted">${c.desc}</span></button>`).join('')}</div><div class="muted" style="font-size:13px">Pilihan ini memengaruhi beberapa hari ke depan.</div>`);
+  $$('[data-ev]').forEach(b => b.onclick = () => { const c = e.ch[+b.dataset.ev]; if (c.cost) { if (S.cash < c.cost) return SFX.err(); S.cash -= c.cost; plAdd('exp', 'Denda & event', c.cost); }
+    const res = c.fn(); H.evt.pending = null; H.evt.log.unshift({ day: S.day, icon: e.icon, title: e.title, pick: c.label, res }); H.evt.log = H.evt.log.slice(0, 8); SFX.ok(); save();
+    modal(`<h2>${e.icon} ${e.title}</h2><div class="card"><b>Kamu memilih:</b> ${c.label}<br>${res}</div><div class="row end"><button class="btn" id="x">Lanjut</button></div>`); bindClose(); });
+}
+// ---------- TENDER ----------
+function tenderOffer() {
+  const H = HQ(), pool = D.products.filter(p => ['obat', 'vitamin', 'perawatan', 'alkes', 'minuman', 'makanan', 'bayi', 'sanitasi'].includes(p.cat) && p.sell <= 160000 && unlockedCats().includes(p.cat));
+  if (pool.length < 3) return; const items = {}; shuffle(pool).slice(0, 3).forEach(p => items[p.id] = rint(10, 28));
+  const val = Object.entries(items).reduce((a, [id, n]) => a + prodById[id].sell * n, 0), t = { id: 't' + S.day + rint(10, 99), client: pick(D.tenderClients), items, due: S.day + D.tenderRules.daysLimit, reward: Math.round(val * D.tenderRules.markup / 10000) * 10000 };
+  modal(`<h2>📦 Tender Baru!</h2><div class="card"><b>${esc(t.client)}</b> membuka tender pengadaan:<ul>${Object.entries(items).map(([id, n]) => `<li>${prodById[id].name} × <b>${n}</b></li>`).join('')}</ul>Tenggat: <b>hari ${t.due}</b> (${D.tenderRules.daysLimit} hari) · Hadiah <b class="price">${rp(t.reward)}</b> (×${D.tenderRules.markup} harga jual) + reputasi +${D.tenderRules.repWin}. Gagal = reputasi −${D.tenderRules.repFail}.</div>
+    <div class="row end"><button class="btn sec" id="no">Tolak</button><button class="btn gold" id="yes">Ambil tender</button></div>`);
+  $('#yes').onclick = () => { H.tenders.push(t); SFX.ok(); save(); closeModal(); }; $('#no').onclick = closeModal;
+}
+function tenderCan(t) { return Object.entries(t.items).every(([id, n]) => qty(id) - expiredQty(id) >= n); }
+
+// ---------- NET WORTH ----------
+function netWorth() {
+  const H = HQ(), parts = {};
+  parts.Kas = S.cash; parts.Investasi = Math.round(invValue());
+  parts['Bisnis sampingan'] = D.biz.reduce((a, d) => { const lv = bizLv(d.id); return a + (lv ? Math.round((d.cost || d.dia * D.diamond.exchangeValue) * (1 + 0.5 * (lv - 1)) * D.bizSellBack) : 0); }, 0);
+  parts.Gedung = Object.values(H.assets).reduce((a, x) => a + x.v, 0);
+  parts['Gaya hidup'] = Math.round(H.life.reduce((a, id) => { const x = D.lifestyle.find(l => l.id === id); return a + (x.price || x.dia * D.diamond.exchangeValue) * D.lifeValue; }, 0));
+  parts.Cabang = Math.round(Object.entries(H.br).reduce((a, [id, b]) => a + b.invested * 0.6, 0));
+  const stockOf = st => D.products.reduce((a, p) => a + ((st[p.id] || []).reduce((s, b) => s + b.q, 0)) * p.buy, 0);
+  parts.Stok = Math.round(stockOf(S.stock) + Object.values(H.stores).reduce((a, s) => a + stockOf(s.stock), 0));
+  parts['Pinjaman'] = -Object.values(H.loans).reduce((a, v) => a + v, 0);
+  return { total: Object.values(parts).reduce((a, v) => a + v, 0), parts };
+}
+const prestige = () => HQ().life.reduce((a, id) => a + D.lifestyle.find(l => l.id === id).pres, 0);
+const prestigeTitle = () => { const p = prestige(); return D.prestigeTitles.filter(t => p >= t[0]).pop()[1]; };
+
+// ---------- UI: KANTOR PUSAT ----------
+let hqTab = 'ringkas', hqSel = null, hqDue = false;
+const spark = (arr, w = 120, h = 36) => { const mn = Math.min(...arr), mx = Math.max(...arr), sp = (mx - mn) || 1; const pts = arr.map((v, i) => `${(i / (arr.length - 1 || 1) * w).toFixed(1)},${(h - 2 - (v - mn) / sp * (h - 4)).toFixed(1)}`).join(' '); return `<svg width="${w}" height="${h}" class="spark"><polyline fill="none" stroke="${arr[arr.length - 1] >= arr[0] ? '#2e7d32' : '#c62828'}" stroke-width="2" points="${pts}"/></svg>`; };
+const pct = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
+const sgn = n => (n >= 0 ? '' : '−') + rpShort(Math.abs(n));
+function plTable(pl, title) {
+  if (!pl) return `<div class="muted">${title}: belum ada data.</div>`;
+  const rev = Object.entries(pl.rev), exp = Object.entries(pl.exp), R = rev.reduce((a, [, v]) => a + v, 0), E = exp.reduce((a, [, v]) => a + v, 0);
+  return `<table class="rep small"><tr><th colspan="2">${title}</th></tr>${rev.map(([k, v]) => `<tr><td>＋ ${k}</td><td>${rp(v)}</td></tr>`).join('')}${exp.map(([k, v]) => `<tr><td class="muted">－ ${k}</td><td>${rp(-v)}</td></tr>`).join('')}<tr><td><b>Laba bersih</b></td><td style="color:${R - E >= 0 ? '#0b7a5a' : '#d84343'}"><b>${rp(R - E)}</b></td></tr></table>`;
+}
+function hqMap() {
+  const H = HQ(), land = 'M70 118 Q120 78 230 86 Q330 70 420 92 Q520 96 600 118 L640 142 Q560 150 470 142 Q380 160 280 148 Q170 156 90 144 Z';
+  const pins = D.locations.map(l => { const b = H.br[l.id], st = b ? 'own' : l.premium ? 'prem' : S.level >= locMinLevel(l) ? 'avail' : 'lock', col = { own: '#0b7a5a', prem: '#7b1fa2', avail: '#f5b301', lock: '#9e9e9e' }[st];
+    return `<g class="pin" data-bp="${l.id}" style="cursor:pointer"><circle cx="${l.x}" cy="${l.y}" r="${l.id === H.cur ? 15 : 12}" fill="${col}" stroke="#fff" stroke-width="3"/><text x="${l.x}" y="${l.y + 5}" text-anchor="middle" font-size="13">${l.icon}</text><text x="${l.x}" y="${l.y + 28}" text-anchor="middle" font-size="11" font-weight="800" fill="#37474f">${l.short}${l.id === H.cur ? ' ◀ kamu' : ''}</text></g>`; }).join('');
+  return `<svg viewBox="0 0 700 180" class="brmap"><rect width="700" height="180" rx="14" fill="#e3f2fd"/><path d="${land}" fill="#c8e6c9" stroke="#81c784" stroke-width="3"/><path d="M548 120 Q575 108 612 118 Q624 130 600 138 Q568 142 548 130 Z" fill="#c8e6c9" stroke="#81c784" stroke-width="3"/>${pins}</svg>
+    <div class="muted" style="font-size:12px">● hijau = sudah dibuka · kuning = bisa dibuka · ungu = lokasi PREMIUM 💎 · abu = terkunci level.</div>`;
+}
+function hqBranchCards(pays) {
+  const H = HQ();
+  return D.locations.map(l => {
+    const b = H.br[l.id], sel = hqSel === l.id, lvReq = locMinLevel(l);
+    const traits = `🏠 sewa ${rp(l.rent)}/hr · 🚶 pejalan ${l.foot} · 🛒 belanja ${rpShort(l.basket)} · ${l.mix.rx > 0.02 ? '📄 resep ↑ ' : l.mix.rx < -0.02 ? '📄 resep ↓ ' : ''}${l.mix.sw > 0.02 ? '💬 keluhan ↑ ' : ''}<br><span class="muted">Permintaan: ${l.demand.length ? l.demand.map(c => (catById[c] || { name: c }).name.replace(' 💎', '')).join(', ') : 'campuran'}</span>`;
+    let status = '';
+    if (b) {
+      const st = b.st, sim = l.id !== H.cur ? storeSim(l.id) : null, mg = b.mgr && D.managers.find(m => m.id === b.mgr.tier);
+      status = `<div>Omset hari ini <b>${rpShort(st.dO)}</b> · bulan ini <b>${rpShort(st.mO)}</b> · total ${rpShort(st.tO)}<br>Laba hari ini <b style="color:${st.dP >= 0 ? '#0b7a5a' : '#d84343'}">${sgn(st.dP)}</b> · bulan ini <b style="color:${st.mP >= 0 ? '#0b7a5a' : '#d84343'}">${sgn(st.mP)}</b> · total ${sgn(st.tP)}</div>
+        <div class="muted">👤 ${mg ? esc(b.mgr.name) + ' (' + mg.name.replace('Apoteker Manajer ', '') + ')' : l.id === H.cur ? 'kamu yang jaga (tanpa manajer — pasang manajer agar tetap untung saat ditinggal)' : '<b style="color:#d84343">Tanpa manajer (performa 50%)</b>'}${b.own ? ' · 🏢 gedung milik sendiri' : ''}${sim ? ` · perkiraan pasif ±${sgn(sim.profit)}/hari` : ' · <b>sedang kamu mainkan</b>'}</div>
+        <div class="row" style="margin-top:6px"><button class="btn small ${sel ? '' : 'sec'}" data-a="sel" data-v="${l.id}">⚙️ Kelola</button>${l.id === H.cur ? '<span class="ptag ok">📍 SEDANG DIMAINKAN</span>' : `<button class="btn small gold" data-a="play" data-v="${l.id}">🎮 Main di sini</button><span class="muted" style="font-size:12px">(otomatis bila ditinggal)</span>`}</div>`;
+    } else if (S.level < lvReq) status = `<span class="muted">🔒 Buka di Level ${lvReq}${hasPass() ? '' : ' (Paket Pionir 400💎: −4 level)'}</span>`;
+    else if (branchesOpen().length >= branchSlots()) status = `<span class="muted">🔒 Slot cabang penuh (${branchesOpen().length}/${branchSlots()}). Beli slot 💎 di bawah.</span>`;
+    else { const c = locCost(l); if (l.dia) { pays['open_' + l.id] = { dia: c, ok: () => openBranchNow(l.id, true) }; status = `<span class="ptag">💎 PREMIUM</span> ${diaBtn('open_' + l.id, c)}`; } else { pays['open_' + l.id] = { cost: c, ok: () => openBranchNow(l.id, false) }; status = payBtns('open_' + l.id, c); } }
+    return `<div class="card brc ${l.premium ? 'prem' : ''} ${sel ? 'sel' : ''}"><div class="row between"><b>${l.icon} ${l.name}</b>${l.premium ? '<span class="ptag">💎 PREMIUM</span>' : ''}</div><div class="muted" style="font-size:13px">${l.desc}</div><div style="font-size:13px;margin:4px 0">${traits}</div>${status}</div>`;
+  }).join('');
+}
+function hqBranchDetail(pays) {
+  const H = HQ(), id = hqSel, l = id && locById(id), b = l && H.br[id]; if (!b) return '';
+  const ups = D.brUpgrades.map(u => { const lv = b.up[u.id], c = lv < D.brMaxLv ? upCost(u.id, lv) : 0; if (c) pays['up_' + u.id] = { cost: c, ok: () => { b.up[u.id]++; b.invested += cashCost(c); } };
+    return `<div class="card row"><span style="font-size:28px">${u.icon}</span><div style="flex:1"><b>${u.name}</b> <span class="muted">Lv ${lv}/${D.brMaxLv}</span><br><span class="muted" style="font-size:13px">${u.desc}</span></div>${c ? payBtns('up_' + u.id, c) : '<span class="price">✅ Maks</span>'}</div>`; }).join('');
+  const mg = b.mgr, opts = D.managers.map(m => { const cur = mg && mg.tier === m.id; pays['mg_' + m.id] = m.dia ? { dia: m.dia, ok: () => { b.mgr = { tier: m.id, name: pick(D.mgrNames) }; } } : { cost: m.hire, ok: () => { b.mgr = { tier: m.id, name: pick(D.mgrNames) }; } };
+    return `<div class="card row ${m.dia ? 'prem' : ''}"><div style="flex:1"><b>${m.name}</b> ${m.dia ? '<span class="ptag">💎 EKSKLUSIF</span>' : ''} ${cur ? '<span class="ptag ok">BERTUGAS</span>' : ''}<br><span class="muted" style="font-size:13px">Performa ×${m.skill} · ${m.salary ? 'gaji ' + rp(m.salary) + '/hari' : 'tanpa gaji'} · ${m.desc}</span></div>${cur ? '' : m.dia ? diaBtn('mg_' + m.id, m.dia) : payBtns('mg_' + m.id, m.hire)}</div>`; }).join('');
+  let bld = ''; if (id !== 'pusat' || true) { const pr = buildingPrice(l); pays['own_' + id] = { cost: pr, ok: () => { H.assets[id] = { v: pr }; b.own = true; b.invested += cashCost(pr); } };
+    bld = b.own ? `<div class="card row"><div style="flex:1">🏢 <b>Gedung milik sendiri</b> — tidak bayar sewa ${rp(l.rent)}/hari. Nilai ${rp(H.assets[id] ? H.assets[id].v : 0)}.</div><button class="btn sec small" data-a="sellBld" data-v="${id}">Jual gedung (${Math.round(D.branchRules.sellBuilding * 100)}%)</button></div>`
+      : `<div class="card row"><div style="flex:1">🏢 <b>Beli gedung</b> — berhenti bayar sewa ${rp(l.rent)}/hari; gedung naik nilai tiap hari & masuk kekayaan.</div>${payBtns('own_' + id, pr)}</div>`; }
+  const sim = id !== H.cur ? storeSim(id) : null;
+  return `<div class="card prem"><h3 style="margin:0 0 6px">⚙️ Kelola ${l.icon} ${l.name}</h3>${sim ? `<div class="muted">Simulasi 1 hari (otomatis): ±${sim.cust} pelanggan · omset ${rpShort(sim.rev)} · sewa ${rpShort(sim.rent)} · gaji ${rpShort(sim.sal)} → <b>laba ±${sgn(sim.profit)}</b></div>` : ''}
+    <h4 style="margin:8px 0 2px">Upgrade cabang</h4>${ups}<h4 style="margin:8px 0 2px">Manajer</h4>${opts}${bld}</div>`;
+}
+function openHQ(tab = 'ringkas', sel = null) {
+  const H = HQ(); hqTab = tab; if (sel !== undefined && sel !== null) hqSel = sel; else if (tab !== 'cabang') hqSel = null;
+  const pays = {}; let body = '';
+  const tabs = [['ringkas', '📊 Ringkasan'], ['cabang', '🗺️ Cabang'], ['invest', '📈 Investasi'], ['bisnis', '🏭 Bisnis'], ['program', '📣 Program'], ['uang', '💰 Pinjaman & Aset'], ['event', '🎪 Event & Tender']];
+  const nw = netWorth(), rep = pays;
+  if (tab === 'ringkas') {
+    const parts = Object.entries(nw.parts).filter(([, v]) => v);
+    body = `<div class="row top" style="gap:14px"><div class="card center" style="flex:1"><div class="muted">Kekayaan bersih pemilik</div><div style="font-size:34px;font-weight:900;color:#0b7a5a">${rp(nw.total)}</div><span class="ptag">${prestigeTitle()}</span> <span class="muted">· prestise ${prestige()}</span>
+        <div class="muted" style="font-size:12px;text-align:left;margin-top:6px">${parts.map(([k, v]) => `${k}: <b>${sgn(v)}</b>`).join(' · ')}</div></div>
+      <div class="card" style="flex:1"><b>🧑‍🤝‍🧑 Moral karyawan</b> ${H.morale}/100<div class="hbar wide"><div style="width:${H.morale}%"></div></div><span class="muted" style="font-size:12px">Memengaruhi kesabaran pelanggan & performa cabang (moral turun 3/hari).</span>
+        <div style="margin-top:6px"><b>📣 Efek aktif</b>: ${[...H.fx.traffic.map(f => `🚶${pct(f.v)} ${f.left}h`), ...H.fx.patience.map(f => `😌${pct(f.v)} ${f.left}h`), ...H.fx.cost.map(f => `💸${pct(f.v)} ${f.left}h`), ...H.fx.slow.map(f => `🐌 ${f.left}h`)].join(' · ') || '<span class="muted">tidak ada</span>'}</div></div></div>
+      <div class="row top" style="gap:14px">${plTable(H.pl.cur, `📒 Laba-rugi bulan game ke-${H.pl.m} (30 hari)`)}${plTable(H.pl.prev, '📒 Bulan sebelumnya')}</div>
+      <p class="muted" style="font-size:13px">💡 Ide: cabang & bisnis menghasilkan kas pasif tiap hari; investasi menumbuhkan uang menganggur (dengan risiko); program marketing/CSR/R&D memperkuat toko. Lokasi, slot & fitur eksklusif <b>💎</b> jauh lebih hemat daripada kas.</p>`;
+  } else if (tab === 'cabang') {
+    const slotN = H.slotsBought, nextSlot = D.branchRules.slotDia[slotN];
+    if (nextSlot) pays.slot = { dia: nextSlot, ok: () => { H.slotsBought++; } };
+    body = `${hqMap()}<div class="row"><span class="pill dark" style="margin-left:0">Slot cabang ${branchesOpen().length}/${branchSlots()}${hasPass() ? ' (termasuk bonus Paket Pionir)' : ''}</span>${nextSlot ? `<span class="muted">Slot tambahan:</span> ${diaBtn('slot', nextSlot)}` : '<span class="muted">Slot maksimal tercapai.</span>'}${hasPass() ? '' : '<span class="muted" style="font-size:12px">Paket Pionir 💎400 (menu Fitur Khusus): buka cabang lebih awal + 1 slot gratis.</span>'}</div>
+      ${hqSel ? hqBranchDetail(pays) : ''}<div class="grid">${hqBranchCards(pays)}</div>
+      <div class="muted" style="font-size:13px">Cabang yang tidak kamu mainkan berjalan <b>otomatis</b> tiap hari game (dan ±1 hari per 10 menit saat offline, maks 6). Pindah cabang bisa di awal hari / saat tutup toko; stok, rak & staf tiap cabang terpisah.</div>`;
+  } else if (tab === 'invest') {
+    const cap = i => (i.id === 'depo' ? D.investRules.depoCap : D.investRules.capBase + D.investRules.capPerLevel * S.level);
+    body = `<div class="demo">⚠️ Pasar FIKTIF & hanya permainan — bukan saran investasi. Harga berubah tiap hari game. Biaya jual/beli ${D.investRules.fee * 100}%. Batas per instrumen mengikuti levelmu.</div><div class="grid">${D.invest.map(i => {
+      const px = H.inv.px[i.id], hist = H.inv.hist[i.id], chg = hist.length > 1 ? px / hist[hist.length - 2] - 1 : 0, pos = H.inv.pos[i.id] || { u: 0, cost: 0 }, val = pos.u * px, gain = val - pos.cost;
+      return `<div class="card"><div class="row between"><b>${i.icon} ${i.name}</b><span class="ptag ${i.riskN <= 2 ? 'ok' : ''}">${i.risk}</span></div><div class="muted" style="font-size:13px">${i.desc}</div>
+        <div class="row between"><div>Harga <b>${rp(px)}</b> <span style="color:${chg >= 0 ? '#2e7d32' : '#c62828'}">${pct(chg)}</span></div>${spark(hist)}</div>
+        <div style="font-size:13px">Punya: <b>${rpShort(val)}</b>${pos.u ? ` · modal ${rpShort(pos.cost)} · <b style="color:${gain >= 0 ? '#2e7d32' : '#c62828'}">${gain >= 0 ? 'untung' : 'rugi'} ${rpShort(Math.abs(gain))}</b>` : ''} <span class="muted">(batas ${rpShort(cap(i))})</span></div>
+        <div class="row"><button class="btn small" data-a="invBuy" data-v="${i.id}|1000000" ${S.cash < 1000000 ? 'disabled' : ''}>Beli 1jt</button><button class="btn small" data-a="invBuy" data-v="${i.id}|5000000" ${S.cash < 5000000 ? 'disabled' : ''}>5jt</button><button class="btn small" data-a="invBuy" data-v="${i.id}|20000000" ${S.cash < 20000000 ? 'disabled' : ''}>20jt</button>
+        <button class="btn small sec" data-a="invSell" data-v="${i.id}|0.5" ${pos.u ? '' : 'disabled'}>Jual ½</button><button class="btn small sec" data-a="invSell" data-v="${i.id}|1" ${pos.u ? '' : 'disabled'}>Jual semua</button></div></div>`; }).join('')}</div>`;
+  } else if (tab === 'bisnis') {
+    body = `<p class="muted">Bisnis sampingan menghasilkan kas pasif tiap hari (acak ±25%), tapi punya biaya operasional & risiko insiden. Naikkan level untuk pendapatan lebih besar.</p><div class="grid">${D.biz.map(d => {
+      const lv = bizLv(d.id), locked = S.level < d.minLevel, price = d.cost || 0, upc = d.cost ? Math.round(d.cost * D.bizUpMult * (lv) / 100000) * 100000 : 0;
+      const next = lv < 3 ? (lv ? (d.cost ? upc : d.dia * 2) : (d.cost || d.dia)) : 0, key = lv ? 'bu_' + d.id : 'bb_' + d.id;
+      if (next) pays[key] = d.cost ? { cost: next, ok: () => { H.biz[d.id] = lv + 1; } } : { dia: lv ? Math.round(d.dia * 0.8) : d.dia, ok: () => { H.biz[d.id] = lv + 1; } };
+      const est = lv ? d.inc * D.bizMult[lv - 1] * (d.rep ? 0.7 + S.rep / 100 * 0.6 : 1) - d.upkeep * (1 + 0.3 * (lv - 1)) : d.inc * 1 - d.upkeep;
+      return `<div class="card ${d.exclusive ? 'prem' : ''}"><div class="row between"><b>${d.icon} ${d.name}</b>${d.exclusive ? '<span class="ptag">💎 EKSKLUSIF</span>' : ''}${lv ? `<span class="ptag ok">Lv ${lv}/3</span>` : ''}</div><div class="muted" style="font-size:13px">${d.desc}</div>
+        <div style="font-size:13px">${d.inc ? `Pendapatan ±${rpShort(d.inc * D.bizMult[Math.max(0, lv - 1)])}/hr · ` : ''}biaya ${rpShort(d.upkeep)}/hr${d.risk ? ` · risiko insiden ${Math.round(d.risk * 100)}%/hr` : ''}${d.inc && !lv ? ` → bersih ±${rpShort(est)}/hr` : ''}${lv && d.inc ? ` → bersih ±${rpShort(est)}/hr` : ''}</div>
+        <div class="row">${locked ? `<span class="muted">🔒 Level ${d.minLevel}</span>` : next ? (d.cost ? payBtns(key, next, lv ? '⬆️ ' : 'Beli ') : diaBtn(key, lv ? Math.round(d.dia * 0.8) : d.dia)) : '<span class="price">✅ Level maksimal</span>'}${lv ? `<button class="btn sec small" data-a="bizSell" data-v="${d.id}">Jual (${Math.round(D.bizSellBack * 100)}%)</button>` : ''}</div></div>`; }).join('')}</div>`;
+  } else if (tab === 'program') {
+    const lab = bizLv('lab') > 0, cur = H.rnd.cur;
+    body = `<h3>📣 Marketing</h3><div class="grid">${D.marketing.map(m => { const on = H.fx.traffic.find(f => f.tag === 'mkt_' + m.id); return `<div class="card row"><span style="font-size:30px">${m.icon}</span><div style="flex:1"><b>${m.name}</b> ${on ? `<span class="ptag ok">aktif ${on.left} hari</span>` : ''}<br><span class="muted" style="font-size:13px">${m.desc}</span></div><button class="btn small" data-a="mkt" data-v="${m.id}" ${S.cash < m.cost ? 'disabled' : ''}>${rpShort(m.cost)}</button></div>`; }).join('')}</div><div class="muted" style="font-size:12px">Total bonus marketing dibatasi +${D.marketingCap * 100}%.</div>
+      <h3>🤲 CSR — reputasi & citra</h3><div class="grid">${D.csr.map(c => { const left = (H.csrAt[c.id] || -99) + c.cd - S.day; return `<div class="card row"><span style="font-size:30px">${c.icon}</span><div style="flex:1"><b>${c.name}</b><br><span class="muted" style="font-size:13px">Reputasi +${c.rep} · +${c.xp} XP · jeda ${c.cd} hari</span></div><button class="btn small" data-a="csr" data-v="${c.id}" ${S.cash < c.cost || left > 0 ? 'disabled' : ''}>${left > 0 ? left + ' hr lagi' : rpShort(c.cost)}</button></div>`; }).join('')}</div>
+      <h3>🧑‍🤝‍🧑 Karyawan (moral ${H.morale}/100 · pelatihan ${H.train}/5)</h3><div class="grid">${D.staffProg.map(c => `<div class="card row"><span style="font-size:30px">${c.icon}</span><div style="flex:1"><b>${c.name}</b><br><span class="muted" style="font-size:13px">${c.desc}</span></div><button class="btn small" data-a="staff" data-v="${c.id}" ${S.cash < c.cost || (c.train && H.train >= 5) ? 'disabled' : ''}>${rpShort(c.cost)}</button></div>`).join('')}</div>
+      <h3>🔬 R&D — produk eksklusif ${lab ? '<span class="ptag ok">Lab: riset −35% waktu</span>' : ''}</h3>${cur ? `<div class="card prem"><b>Sedang riset: ${D.rnd.find(r => r.id === cur.id).name}</b> — sisa ${cur.left} hari <button class="btn gold small" data-a="rndFast" data-v="1" ${S.diamonds < diaDisc(D.rndFast.dia * cur.left) ? 'disabled' : ''}>⚡ Riset kilat 💎 ${diaDisc(D.rndFast.dia * cur.left)}</button></div>` : ''}<div class="grid">${D.rnd.map(r => { const done = H.rnd.done.includes(r.id), days = Math.max(1, Math.round(r.days * (lab ? 1 - D.rndFast.labCut : 1))), need = r.lab && !lab;
+      return `<div class="card ${done ? 'got' : ''}"><b>${r.name}</b> ${done ? '<span class="ptag ok">SELESAI</span>' : ''}<br><span class="muted" style="font-size:13px">Membuka: ${r.products.map(id => D.rndProducts.find(p => p.id === id).name).join(', ')} · ${days} hari${r.lab ? ' · butuh Laboratorium' : ''}</span>
+        ${done ? '' : `<div class="row"><button class="btn small" data-a="rnd" data-v="${r.id}" ${S.cash < r.cost || cur || need ? 'disabled' : ''}>${need ? '🔒 Butuh Lab' : rpShort(r.cost)}</button></div>`}</div>`; }).join('')}</div>
+      <div class="muted" style="font-size:13px">Produk Inovasi: pasang kategorinya di rak lewat Upgrade → Atur Rak. Margin ±45% (lebih tinggi dari produk biasa).</div>`;
+  } else if (tab === 'uang') {
+    const nwv = nw.total;
+    body = `<h3>🏦 Pinjaman — ekspansi lebih cepat, ada bunganya</h3><div class="grid">${D.loans.map(L => { const pr = H.loans[L.id] || 0, room = Math.max(0, L.max - pr), locked = S.level < L.minLevel, rate = L.rate * (vipOn() ? 1 - D.loanRules.primeDiscount : 1);
+      return `<div class="card"><b>${L.icon} ${L.name}</b><br><span class="muted" style="font-size:13px">${L.desc}${vipOn() ? ' (Prime: −25% bunga)' : ''}</span><div style="font-size:13px">Pinjaman: <b>${rp(pr)}</b> · bunga/hari ${rp(Math.round(pr * rate))} · plafon sisa ${rpShort(room)}</div>
+        <div class="row">${locked ? `<span class="muted">🔒 Level ${L.minLevel}</span>` : `<button class="btn small" data-a="loan" data-v="${L.id}|10000000" ${room < 10000000 ? 'disabled' : ''}>Pinjam 10jt</button><button class="btn small" data-a="loan" data-v="${L.id}|${room}" ${room < 1000000 ? 'disabled' : ''}>Maks (${rpShort(room)})</button>`}<button class="btn sec small" data-a="repay" data-v="${L.id}|10000000" ${pr && S.cash >= Math.min(pr, 10000000) ? '' : 'disabled'}>Bayar 10jt</button><button class="btn sec small" data-a="repay" data-v="${L.id}|${pr}" ${pr && S.cash >= pr ? '' : 'disabled'}>Lunasi</button></div></div>`; }).join('')}</div>
+      <div class="muted" style="font-size:13px">⚠️ Kas negatif ${D.loanRules.negDaysLimit} hari berturut-turut → penagih utang datang (reputasi −${D.loanRules.penaltyRep}). Bunga dipotong otomatis tiap hari.</div>
+      <h3>🏢 Aset — gedung</h3><div class="grid">${Object.keys(H.br).map(id => { const l = locById(id), b = H.br[id], pr = buildingPrice(l); pays['asset_' + id] = { cost: pr, ok: () => { H.assets[id] = { v: pr }; b.own = true; b.invested += cashCost(pr); } };
+      return `<div class="card row"><div style="flex:1"><b>${l.icon} Gedung ${l.name}</b><br><span class="muted" style="font-size:13px">${b.own ? `Milik sendiri · nilai ${rp(H.assets[id].v)} (+${D.assetRules.appreciation * 100}%/hari)` : `Sewa ${rp(l.rent)}/hari → harga beli ${rp(pr)}`}</span></div>${b.own ? `<button class="btn sec small" data-a="sellBld" data-v="${id}">Jual</button>` : payBtns('asset_' + id, pr)}</div>`; }).join('')}</div>
+      <h3>👑 Gaya hidup & koleksi — prestise <span class="ptag">${prestigeTitle()} · ${prestige()}</span></h3><div class="muted" style="font-size:13px">Barang gaya hidup menaikkan prestise tapi menyusut: hanya dihitung ${D.lifeValue * 100}% di kekayaan bersih.</div><div class="grid">${D.lifestyle.map(x => { const own = H.life.includes(x.id); if (!own) pays['life_' + x.id] = x.dia ? { dia: x.dia, ok: () => { H.life.push(x.id); } } : { cost: x.price, ok: () => { H.life.push(x.id); } };
+      return `<div class="card row ${x.dia ? 'prem' : ''}"><span style="font-size:32px">${x.icon}</span><div style="flex:1"><b>${x.name}</b> ${x.dia ? '<span class="ptag">💎 EKSKLUSIF</span>' : ''}<br><span class="muted" style="font-size:13px">Prestise +${x.pres}</span></div>${own ? '<span class="price">✅ Dimiliki</span>' : x.dia ? diaBtn('life_' + x.id, x.dia) : payBtns('life_' + x.id, x.price)}</div>`; }).join('')}</div>`;
+  } else {
+    const pend = H.evt.pending;
+    body = `${pend ? `<div class="demo">📣 Ada event menunggu keputusan! <button class="btn small gold" data-a="showEvt" data-v="1">Putuskan</button></div>` : ''}
+      <h3>🎯 Tujuan mingguan (minggu ${H.weekly.wk})</h3><div class="grid">${H.weekly.goals.map(g => { const p = Math.min(g.n, weeklyProg(g)); return `<div class="card ${g.done ? 'got' : ''}"><b>${g.done ? '✅' : '⬜'} ${g.text}</b><div class="hbar wide"><div style="width:${p / g.n * 100}%"></div></div><span class="muted" style="font-size:13px">${key52(g, p)} · hadiah ${rpShort(g.reward.cash || 0)}${g.reward.rep ? ' + rep' : ''}</span></div>`; }).join('') || '<span class="muted">Mulai hari baru untuk mendapat tujuan.</span>'}</div>
+      <h3>📦 Tender & pesanan massal</h3>${H.tenders.length ? `<div class="grid">${H.tenders.map(t => { const can = tenderCan(t); return `<div class="card"><b>${esc(t.client)}</b> <span class="muted">· tenggat hari ${t.due}</span><ul style="margin:4px 0">${Object.entries(t.items).map(([id, n]) => `<li>${prodById[id].name} × ${n} <span class="muted">(stok ${Math.max(0, qty(id) - expiredQty(id))})</span></li>`).join('')}</ul><div class="row between"><b class="price">${rp(t.reward)}</b><button class="btn small gold" data-a="tender" data-v="${t.id}" ${can ? '' : 'disabled'}>${can ? '🚚 Kirim dari stok toko ini' : 'Stok kurang'}</button></div></div>`; }).join('')}</div>` : '<div class="muted">Belum ada tender aktif. Tender baru datang tiap ±4–8 hari.</div>'}
+      <h3>🗞️ Kejadian terakhir</h3>${H.evt.log.length ? H.evt.log.map(l => `<div class="card small">${l.icon} <b>Hari ${l.day}: ${l.title}</b> — ${esc(l.pick)}<br><span class="muted">${l.res}</span></div>`).join('') : '<div class="muted">Belum ada kejadian.</div>'}`;
+  }
+  modal(`<h2>🏛️ Kantor Pusat <span class="muted" style="font-size:14px">· ${curLoc().icon} ${curLoc().name} · 💰 ${rp(S.cash)} · 💎 ${S.diamonds.toLocaleString('id-ID')}</span></h2><div class="tabs wrap">${tabs.map(([k, l]) => `<button class="btn small ${tab === k ? '' : 'sec'}" data-hq="${k}">${l}${k === 'event' && (H.evt.pending || H.tenders.length) ? ' •' : ''}</button>`).join('')}</div>${body}<div class="row end">${closeBtn()}</div>`, true);
+  $$('[data-hq]').forEach(b => b.onclick = () => openHQ(b.dataset.hq, null));
+  $$('[data-bp]').forEach(g => g.onclick = () => { hqSel = H.br[g.dataset.bp] ? g.dataset.bp : null; openHQ('cabang', hqSel); });
+  Object.values(pays).forEach(h => h.after = () => openHQ(hqTab, hqSel)); bindPay(pays);
+  $$('[data-a]').forEach(b => b.onclick = () => { const r = HQACT[b.dataset.a](...(b.dataset.v || '').split('|')); if (r === 'noreload') return; save(); if (S.hq) openHQ(hqTab, hqSel); });
+  bindClose();
+}
+const key52 = (g, p) => g.key === 'omset' ? `${rpShort(p)} / ${rpShort(g.n)}` : `${p} / ${g.n}`;
+const HQACT = {
+  sel: id => { hqSel = hqSel === id ? null : id; },
+  play: id => { if (switchStore(id)) { closeModal(); return 'noreload'; } return 'noreload'; },
+  sellBld: id => { const H = HQ(), a = H.assets[id]; if (!a) return; const v = Math.round(a.v * D.branchRules.sellBuilding); S.cash += v; delete H.assets[id]; H.br[id].own = false; float(640, 300, `🏢 Gedung terjual +${rp(v)}`, '#0b7a5a'); SFX.ok(); },
+  invBuy: (id, amt) => { const H = HQ(), i = D.invest.find(x => x.id === id), a = +amt; if (S.cash < a) return SFX.err(); const cap = i.id === 'depo' ? D.investRules.depoCap : D.investRules.capBase + D.investRules.capPerLevel * S.level, held = (H.inv.pos[id] ? H.inv.pos[id].u * H.inv.px[id] : 0);
+    if (held + a > cap) { float(640, 300, 'Melewati batas investasi (naik level untuk menaikkan)', '#e65100'); return SFX.err(); }
+    S.cash -= a; const p = H.inv.pos[id] || { u: 0, cost: 0 }; p.u += a * (1 - D.investRules.fee) / H.inv.px[id]; p.cost += a; H.inv.pos[id] = p; SFX.ok(); },
+  invSell: (id, frac) => { const H = HQ(), p = H.inv.pos[id]; if (!p || !p.u) return; const f = +frac, u = p.u * f, v = Math.round(u * H.inv.px[id] * (1 - D.investRules.fee)), costPart = p.cost * f; S.cash += v; plAdd(v - costPart >= 0 ? 'rev' : 'exp', 'Investasi (realisasi)', Math.abs(v - costPart)); p.u -= u; p.cost -= costPart; if (f >= 0.999 || p.u < 1e-9) delete H.inv.pos[id]; float(640, 300, `Terjual ${rp(v)} (${v - costPart >= 0 ? 'untung ' : 'rugi '}${rpShort(Math.abs(v - costPart))})`, v >= costPart ? '#0b7a5a' : '#d84343'); SFX.ok(); },
+  bizSell: id => { const d = D.biz.find(x => x.id === id), lv = bizLv(id); if (!lv) return; const v = Math.round((d.cost || d.dia * D.diamond.exchangeValue) * (1 + 0.5 * (lv - 1)) * D.bizSellBack); if (!confirm(`Jual ${d.name} seharga ${rp(v)}?`)) return 'noreload'; S.cash += v; delete HQ().biz[id]; SFX.ok(); },
+  mkt: id => { const m = D.marketing.find(x => x.id === id); if (S.cash < m.cost) return SFX.err(); S.cash -= m.cost; plAdd('exp', 'Marketing & CSR', m.cost); fxAdd('traffic', m.traffic, m.days, 'mkt_' + id);
+    if (m.rep) changeRep(m.rep); if (m.risk && Math.random() < m.risk) { changeRep(-5); float(640, 300, '😬 Influencer terkena kontroversi! Reputasi −5', '#d84343'); } else float(640, 300, `${m.icon} ${m.name} berjalan!`, '#1565c0'); SFX.ok(); },
+  csr: id => { const c = D.csr.find(x => x.id === id), H = HQ(); if (S.cash < c.cost) return SFX.err(); S.cash -= c.cost; plAdd('exp', 'Marketing & CSR', c.cost); H.csrAt[id] = S.day; changeRep(c.rep); addXP(c.xp); H.weekly.cnt.csr++; float(640, 300, `${c.icon} ${c.name}: reputasi +${c.rep}`, '#0b7a5a'); SFX.level(); },
+  staff: id => { const c = D.staffProg.find(x => x.id === id), H = HQ(); if (S.cash < c.cost) return SFX.err(); S.cash -= c.cost; plAdd('exp', 'Gaji', c.cost); H.morale = Math.min(100, H.morale + c.morale); if (c.train) H.train = Math.min(5, H.train + 1); float(640, 300, `${c.icon} Moral tim naik!`, '#0b7a5a'); SFX.ok(); },
+  rnd: id => { const r = D.rnd.find(x => x.id === id), H = HQ(), lab = bizLv('lab') > 0; if (S.cash < r.cost || H.rnd.cur || (r.lab && !lab)) return SFX.err(); S.cash -= r.cost; plAdd('exp', 'R&D', r.cost); H.rnd.cur = { id, left: Math.max(1, Math.round(r.days * (lab ? 1 - D.rndFast.labCut : 1))) }; float(640, 300, `🔬 Riset dimulai: ${r.name}`, '#00695c'); SFX.ok(); },
+  rndFast: () => { const H = HQ(), c = H.rnd.cur; if (!c) return; const cost = diaDisc(D.rndFast.dia * c.left); if (S.diamonds < cost) return SFX.err(); S.diamonds -= cost; S.stats.diaSpent += cost; addXP(cost * D.diamond.bonusXpPerDia); c.left = 0; const r = D.rnd.find(x => x.id === c.id); H.rnd.done.push(r.id); H.rnd.cur = null; syncRnd(S); ensureAllStocks(S); float(640, 300, `⚡ Riset kilat selesai: ${r.name}`, '#7b1fa2'); SFX.level(); cloudSave(true); },
+  loan: (id, amt) => { const L = D.loans.find(x => x.id === id), H = HQ(), a = Math.round(+amt); if (a <= 0 || (H.loans[id] || 0) + a > L.max) return SFX.err(); H.loans[id] = (H.loans[id] || 0) + a; S.cash += a; float(640, 300, `🏦 Pinjaman cair +${rp(a)}`, '#1565c0'); SFX.ok(); },
+  repay: (id, amt) => { const H = HQ(), pr = H.loans[id] || 0, a = Math.min(pr, Math.round(+amt)); if (a <= 0 || S.cash < a) return SFX.err(); S.cash -= a; H.loans[id] = pr - a; if (H.loans[id] <= 0) delete H.loans[id]; SFX.ok(); },
+  tender: tid => { const H = HQ(), t = H.tenders.find(x => x.id === tid); if (!t || !tenderCan(t)) return SFX.err(); Object.entries(t.items).forEach(([id, n]) => { removeExpired(id); take(id, n); }); S.cash += t.reward; plAdd('rev', 'Tender', t.reward); changeRep(D.tenderRules.repWin); addXP(80); H.tenders = H.tenders.filter(x => x !== t); H.weekly.cnt.tender++; H.tenderDone++; float(640, 300, `📦 Tender selesai +${rp(t.reward)}`, '#0b7a5a'); SFX.level(); },
+  showEvt: () => { showEvent(); return 'noreload'; }
+};
+
 function defaultState() {
-  return { v: 5, sv: '5.1', cash: 1500000, diamonds: D.startDiamonds ?? 5, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
+  return { v: 5, sv: '5.2', cash: 1500000, diamonds: D.startDiamonds ?? 5, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
     theme: 'standar', ownedThemes: ['standar'], vehicle: null, ownedVehicles: [],
     stock: freshStock(1), ratings: [], reviews: [], members: 0, muted: false,
     starterBought: false, tutorialDone: false, totalServed: 0, notice: null,
@@ -67,9 +449,12 @@ function defaultState() {
     shelfCats: D.shelfOrder.slice(), frameId: '', logoId: '', ownedFrames: [], ownedLogos: [], premiumSpg: [],
     boost: { x2Until: 0, autoDay: 0, fastDay: 0, shield: 0, supDay: 0 }, branchPass: false, devGrant1M: false, walletApplied: 0, walletCashApplied: 0, orders: [],
     // v5.1
-    comp: { own: { magang: 0, senior: 0, ahli: 0 }, active: '', skins: [], skin: '' }, vipUntil: 0, vipClaim: '', perks: { premShelf: false }, freeDia: { d: '', n: 0 } };
+    comp: { own: { magang: 0, senior: 0, ahli: 0 }, active: '', skins: [], skin: '' }, vipUntil: 0, vipClaim: '', perks: { premShelf: false }, freeDia: { d: '', n: 0 },
+    // v5.2
+    hq: defaultHQ() };
 }
 function sanitize(m) {
+  m.hq = sanitizeHQ(m.hq); syncRnd(m);
   D.products.forEach(p => { if (!Array.isArray(m.stock[p.id])) m.stock[p.id] = batchesFor(p, m.day); });
   m.ownedThemes = (m.ownedThemes || ['standar']).filter(t => D.themes.some(x => x.id === t)); if (!m.ownedThemes.includes('standar')) m.ownedThemes.unshift('standar');
   if (!m.ownedThemes.includes(m.theme)) m.theme = 'standar';
@@ -91,10 +476,11 @@ function sanitize(m) {
   D.companions.forEach(d => { m.comp.own[d.id] = Math.max(0, Math.min(d.maxLv, Math.floor(+m.comp.own[d.id] || 0))); });
   if (!(m.comp.own[m.comp.active] > 0)) { const best = [...D.companions].reverse().find(d => m.comp.own[d.id] > 0); m.comp.active = best ? best.id : ''; }
   m.comp.skins = (m.comp.skins || []).filter(id => D.compSkins.some(x => x.id === id)); if (!m.comp.skins.includes(m.comp.skin)) m.comp.skin = '';
-  m.vipUntil = Math.max(0, +m.vipUntil || 0); m.vipClaim = m.vipClaim || ''; m.freeDia = Object.assign({ d: '', n: 0 }, m.freeDia || {}); m.sv = '5.1';
+  m.vipUntil = Math.max(0, +m.vipUntil || 0); m.vipClaim = m.vipClaim || ''; m.freeDia = Object.assign({ d: '', n: 0 }, m.freeDia || {}); m.sv = '5.2'; ensureAllStocks(m);
   m.v = 5; return m;
 }
-function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && (s.v === 5 || s.v === 4)) { const old = !s.sv, m = sanitize(Object.assign(defaultState(), s)); if (old) m.notice = V51_NOTICE; return m; } } catch (e) {} return null; }
+function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && (s.v === 5 || s.v === 4)) { const old = s.sv !== '5.2', m = sanitize(Object.assign(defaultState(), s)); if (old) m.notice = (s.sv ? '' : V51_NOTICE + ' ') + V52_NOTICE; return m; } } catch (e) {} return null; }
+const V52_NOTICE = 'Update v5.2! 🏛️ Kantor Pusat baru (tombol HQ): buka cabang di Bandung, Surabaya, Bali & lainnya, kelola omset lewat investasi, bisnis sampingan, marketing, CSR, R&D, pinjaman & aset, plus event acak dan tender. Progresmu tetap aman.';
 const V51_NOTICE = 'Game diperbarui ke v5.1! Baru: 🧑‍⚕️ Apoteker Pendamping yang menangani kasir sendiri (menu 👥 Tim), 👑 Prime Pass, Koleksi Premium eksklusif, dan 💎 kini 3× lebih bernilai (tukar ke kas hanya 1 💎 = Rp12.500). Top-up sementara "Segera hadir" dan tidak ada permata gratis lagi. Progresmu tetap aman.';
 function readLegacy() { // simpanan versi lama di perangkat ini → { state, key } (tidak dihapus di sini)
   try { const s = JSON.parse(localStorage.getItem(LEGACY_KEYS[0])); if (s && s.v === 3) { const m = sanitize(Object.assign(defaultState(), s, { v: 4 })); m.notice = 'Progres v3 kamu dipindahkan ke v4: akun, SPG, merchandise, ulasan & peringkat bulanan.'; return { state: m, key: LEGACY_KEYS[0] }; } } catch (e) {}
@@ -109,7 +495,7 @@ function readLegacy() { // simpanan versi lama di perangkat ini → { state, key
 }
 let session = null; // { kind: 'guest'|'user', uid, email, key }
 let cloudDirty = false, lastCloud = 0, lastAuto = 0, syncState = '', autoT = 0;
-function save() { if (!session) return; S.savedAt = Date.now(); try { localStorage.setItem(session.key, JSON.stringify(S)); } catch (e) {} cloudDirty = true; }
+function save() { if (!session) return; S.savedAt = Date.now(); if (S.hq) S.hq.lastTs = S.savedAt; try { localStorage.setItem(session.key, JSON.stringify(S)); } catch (e) {} cloudDirty = true; }
 let S = defaultState();
 
 // ---------- STOK (FEFO) ----------
@@ -119,7 +505,7 @@ const nextBatch = id => S.stock[id].filter(b => b.q > 0).sort((a, b) => a.ed - b
 function take(id, n) { let exp = 0; const bs = S.stock[id].sort((a, b) => a.ed - b.ed); for (const b of bs) { if (n <= 0) break; const k = Math.min(n, b.q); b.q -= k; n -= k; if (b.ed < S.day) exp += k; } S.stock[id] = bs.filter(b => b.q > 0); return exp; }
 function addStock(id, n) { S.stock[id].push({ q: n, ed: S.day + rint(5, 12) }); }
 const pendingQty = id => (S.orders || []).filter(o => o.id === id).reduce((a, o) => a + o.n, 0);
-function orderStock(id, n) { S.orders.push({ id, n, eta: day ? day.t + D.restockDelay : 0 }); }
+function orderStock(id, n) { S.orders.push({ id, n, eta: day ? day.t + D.restockDelay * (1 + fxSum('slow')) : 0 }); }
 function deliverOrders(all) { const now = day ? day.t : 1e9; let got = 0; S.orders = S.orders.filter(o => { if (all || o.eta <= now) { addStock(o.id, o.n); got += o.n; return false; } return true; }); if (got && floats && !all) { float(160, 600, `🚚 Stok tiba +${got}`, '#0277bd'); SFX.pop(); } return got; }
 function removeExpired(id) { const n = expiredQty(id); S.stock[id] = S.stock[id].filter(b => b.ed >= S.day); return n; }
 function edLabel(id) {
@@ -225,7 +611,7 @@ function newDay() {
     weather: w, promoCat, rushShown: false, todayReviews: [], counted: 0, capex: 0, compServed: 0, compEsc: 0, spgStat: {}, dirt: [], inspAt: S.day >= 4 && Math.random() < 0.2 ? rnd(40, 120) : null, inspDone: false,
     missions: pool.slice(0, 3).map(m => { const n = m.n(); return { key: m.key, n, text: m.text(n), reward: m.reward, done: false }; }) };
   customers = []; floats = []; flies = []; spawnT = 1.5;
-  delivery = { orders: makeOrders(), busy: 0, current: null };
+  delivery = { orders: makeOrders(), busy: 0, current: null }; hqDue = true;
 }
 function makeOrders() {
   const v = D.vehicles.find(v => v.id === S.vehicle); if (!v) return [];
@@ -241,8 +627,9 @@ function clockText() { const m = 8 * 60 + Math.min(1, day.t / day.len) * 13 * 60
 function spawnCustomer(force) {
   if (customers.length >= 10) return;
   const r = Math.random(), ev = curEvent(), swRate = (day.weather === 'hujan' ? 0.27 : 0.19) + (ev && ev.sw || 0);
-  const type = force || (r < 1 - 0.2 - swRate ? 'shop' : r < 0.8 ? 'rx' : 'sw');
-  const c = { id: nextId++, type, x: -30, y: DOOR.y, path: [], state: 'enter', patience: 0, maxPatience: 34 * (1 + mod('patience') + (vipOn() ? D.vip.patience : 0)), items: [], wait: 0, phase: Math.random() * 6, reach: 0, member: Math.random() < Math.min(0.6, 0.2 + S.members * 0.01) };
+  const lm = curLoc().mix, rxA = Math.max(0.05, swRate + (lm.rx || 0)), swB = Math.max(0.08, 0.2 + (lm.sw || 0));
+  const type = force || (r < 1 - swB - rxA ? 'shop' : r < 1 - swB ? 'rx' : 'sw');
+  const c = { id: nextId++, type, x: -30, y: DOOR.y, path: [], state: 'enter', patience: 0, maxPatience: 34 * (1 + mod('patience') + (vipOn() ? D.vip.patience : 0) + 0.05 * brLv('tim') + fxSum('patience') + (HQ().morale - 50) / 500), items: [], wait: 0, phase: Math.random() * 6, reach: 0, member: Math.random() < Math.min(0.6, 0.2 + S.members * 0.01) };
   if (type === 'shop') {
     c.look = P.random(); c.vip = Math.random() < 0.08; if (c.vip) c.maxPatience = 20;
     if (vipOn() && Math.random() < D.vip.sultan) { c.sultan = true; c.vip = false; c.maxPatience = 28; float(150, 560, '👑 Pelanggan Sultan datang!', '#7b1fa2'); }
@@ -252,6 +639,7 @@ function spawnCustomer(force) {
     if (day.weather === 'panas' && idx('minuman').length && Math.random() < 0.3) s = pick(idx('minuman'));
     if (day.weather === 'hujan' && Math.random() < 0.25) s = 0;
     if (ev && ev.prefer && Math.random() < 0.25) { const ix = ev.prefer.flatMap(idx); if (ix.length) s = pick(ix); }
+    { const dm = curLoc().demand; if (dm.length && Math.random() < 0.35) { const ix = dm.flatMap(idx); if (ix.length) s = pick(ix); } }
     for (const sp of S.spg) { const role = spgRole(sp.role); if (role.cat && idx(role.cat).length && Math.random() < 0.2) { s = idx(role.cat)[0]; c.spg = sp.role; } }
     if (c.sultan) { const px = idx('premium'); if (px.length && Math.random() < 0.7) s = pick(px); }
     const sr = shelfRect(s); c.shelf = s; c.toPick = c.sultan ? rint(4, 6) : c.vip ? rint(3, 5) : rint(1, 3);
@@ -317,7 +705,7 @@ function staticDirty() { /* sprite rak dihitung ulang otomatis dari tanda tangan
 function float(x, y, text, color = '#0b7a5a') { floats.push({ x, y, text, color, t: 0 }); }
 const boostX2 = () => S.boost && S.boost.x2Until > Date.now();
 function earn(n, x, y) {
-  const k = (boostX2() ? 2 : 1) * (vipOn() ? 1 + D.vip.sales : 1), got = Math.round(n * k); // booster/Prime: kas naik — omset peringkat TETAP dihitung normal (adil)
+  const k = (boostX2() ? 2 : 1) * (vipOn() ? 1 + D.vip.sales : 1) * (1 + salesBonus()), got = Math.round(n * k); // booster/Prime: kas naik — omset peringkat TETAP dihitung normal (adil)
   S.cash += got; day.income += got; S.stats.totalOmset += n;
   const add = Math.max(0, Math.min(n, D.omsetDayCap(S.level) - day.counted)); day.counted += add; S.monthOmset += add; // batas wajar per hari (anti-curang dasar)
   if (x != null) float(x, y, '+' + rp(got) + (boostX2() ? ' ⚡×2' : vipOn() ? ' 👑' : ''), '#b07d00');
@@ -859,11 +1247,12 @@ function openMenu() {
     <li>🧺 Tiap pelanggan membawa <b>keranjang</b>. Di <b>Kasir</b>: scan semua barang, terapkan promo, scan kartu member, tawarkan produk, lalu tagih. 📄💬 Resep/keluhan di <b>Meja Apoteker</b> → tarik produk ke keranjang.</li>
     <li>🛍️ Tawarkan <b>produk pendamping</b> yang relevan. 👥 Rekrut <b>SPG</b> & pasang <b>merchandise</b> pakai omset. 🧹 Ketuk noda lantai untuk membersihkan. 🌡️ Catat suhu tiap hari (cek termometer di dinding).</li>
     <li>🧑‍⚕️ <b>Apoteker Pendamping</b> (menu 👥 Tim) menangani kasir sendiri; Magang dari omset, Senior & Ahli eksklusif 💎. 👑 <b>Prime Pass</b> di 💎 Permata.</li>
+    <li>🏛️ <b>Kantor Pusat (HQ)</b>: buka cabang di kota lain, investasi, bisnis sampingan, marketing, CSR, R&D, pinjaman, aset & gaya hidup — plus event acak & tender. Cabang berjalan otomatis saat kamu tidak di sana.</li>
     <li>📍 Balas ulasan pelanggan. 🏆 Kejar peringkat omset bulanan: juara 1/2/3 dapat bonus 30%/20%/15% omset + 5 💎.</li></ul>
     <div class="row"><button class="btn" id="prof">👤 Profil, Bingkai & Logo</button><button class="btn sec" id="ach">🏅 Prestasi & Cabang</button><button class="btn sec" id="home">📲 Layar penuh / Layar Utama</button></div>
     <p class="muted">Versi ${GAME_VERSION} · Hari ke-${S.day}, total dilayani ${S.totalServed}.</p>
     <div class="row between"><button class="btn red" id="reset">Ulang dari awal</button>${closeBtn()}</div>`);
-  $('#reset').onclick = () => { if (confirm('Hapus semua progres apotek ini? (nama apotek, 💎, bingkai/logo, Prime & seragam tetap)')) { const keep = { apotekName: S.apotekName, playerName: S.playerName, claimed: S.claimed, month: S.month, diamonds: S.diamonds, ownedFrames: S.ownedFrames, ownedLogos: S.ownedLogos, frameId: S.frameId, logoId: S.logoId, vipUntil: S.vipUntil, vipClaim: S.vipClaim, devGrant1M: S.devGrant1M, freeDia: S.freeDia, login: S.login, perks: S.perks, comp: { own: {}, active: '', skins: S.comp.skins, skin: S.comp.skin }, branchPass: S.branchPass, walletApplied: S.walletApplied, walletCashApplied: S.walletCashApplied, starterBought: S.starterBought }; S = Object.assign(defaultState(), keep); newDay(); staticKey = ''; save(); cloudSave(true); closeModal(); } };
+  $('#reset').onclick = () => { if (confirm('Hapus semua progres apotek ini? (nama apotek, 💎, bingkai/logo, Prime, seragam, slot cabang 💎 & koleksi 💎 tetap)')) { const keep = { apotekName: S.apotekName, playerName: S.playerName, claimed: S.claimed, month: S.month, diamonds: S.diamonds, ownedFrames: S.ownedFrames, ownedLogos: S.ownedLogos, frameId: S.frameId, logoId: S.logoId, vipUntil: S.vipUntil, vipClaim: S.vipClaim, devGrant1M: S.devGrant1M, freeDia: S.freeDia, login: S.login, perks: S.perks, comp: { own: {}, active: '', skins: S.comp.skins, skin: S.comp.skin }, branchPass: S.branchPass, walletApplied: S.walletApplied, walletCashApplied: S.walletCashApplied, starterBought: S.starterBought }; const hq0 = defaultHQ(); hq0.slotsBought = S.hq.slotsBought; hq0.life = S.hq.life.filter(id => (D.lifestyle.find(x => x.id === id) || {}).dia); keep.hq = hq0; S = Object.assign(defaultState(), keep); syncRnd(S); ensureAllStocks(S); newDay(); staticKey = ''; save(); cloudSave(true); closeModal(); } };
   $('#home').onclick = () => homeHint(true);
   $('#ach').onclick = openAchievements; $('#prof').onclick = openProfile;
   if ($('#logout')) $('#logout').onclick = logout;
@@ -885,7 +1274,8 @@ function tutorial(next) {
 }
 function endDayReport() {
   day.reportShown = true;
-  const ops = 60000 + S.shelves * 12000 + (S.vehicle ? 25000 : 0) + S.merch.length * 8000, wages = Math.round((S.spg.reduce((a, sp) => a + spgRole(sp.role).salary, 0) + compWage()) * (vipOn() ? 1 - D.vip.wages : 1)); S.cash -= ops + wages;
+  const ops = hqRent() + 60000 + S.shelves * 12000 + (S.vehicle ? 25000 : 0) + S.merch.length * 8000, wages = Math.round((S.spg.reduce((a, sp) => a + spgRole(sp.role).salary, 0) + compWage()) * (vipOn() ? 1 - D.vip.wages : 1)); S.cash -= ops + wages;
+  const hqr = hqEndDay(ops, wages);
   const perfect = day.rxBad + day.swBad === 0 && day.lost === 0 && day.expiredSold === 0 && day.served >= 5, pg = perfect ? freeDia(1) : 0;
   const profit = day.income - day.spent - ops - wages;
   const roi = S.spg.map(sp => { const r = spgRole(sp.role), st = spgStat(sp.role); return r.staff ? `<tr><td>🧹 ${esc(sp.name)} (${r.name})</td><td>kebersihan ${Math.round(S.clean)}% · gaji ${rp(r.salary)}</td></tr>` : `<tr><td>👥 ${esc(sp.name)} (${r.name})</td><td>terbantu ${rp(st.sales)} · laba kotor ${rp(st.margin)} · gaji ${rp(r.salary)} → ROI <span style="color:${st.margin >= r.salary ? '#0b7a5a' : '#d84343'}">${Math.round((st.margin - r.salary) / r.salary * 100)}%</span></td></tr>`; }).join('');
@@ -901,11 +1291,13 @@ function endDayReport() {
       <tr><td>🧑‍⚕️ Ditangani apoteker pendamping${day.compEsc ? ' · diserahkan ke kamu' : ''}</td><td>${day.compServed}${day.compEsc ? ' · ' + day.compEsc : ''}</td></tr><tr><td>Misi selesai · Rating</td><td>${day.missions.filter(m => m.done).length}/3 · ⭐${avgRating().toFixed(1)}</td></tr></table></div>
     ${roi ? `<table class="rep small">${roi}</table><div class="muted" style="font-size:13px">ROI SPG = (laba kotor penjualan yang dibantu − gaji) ÷ gaji. Angka perkiraan.</div>` : ''}
     ${day.todayReviews.slice(-2).map(r => `<div class="card review"><span class="stars">${starsTxt(r.stars)}</span> <b>${esc(r.name)}</b>: ${esc(r.text)}</div>`).join('')}
+    ${hqr.html}
     ${perfect ? `<p class="demo">🌟 Hari sempurna!${pg ? ' +' + pg + ' 💎' : ''}</p>` : ''}
-    <div class="row end"><button class="btn sec" id="stk">📦 Cek Stok</button><button class="btn" id="nx">Hari Berikutnya ▶</button></div>`, true);
+    <div class="row end"><button class="btn sec" id="hqb">🏛️ Kantor Pusat</button><button class="btn sec" id="stk">📦 Cek Stok</button><button class="btn" id="nx">Hari Berikutnya ▶</button></div>`, true);
   S.day++; rollMonth(); checkAch(); save(); cloudSave(); submitLB();
   $('#nx').onclick = () => { newDay(); closeModal(); SFX.chime(); };
   $('#stk').onclick = () => { newDay(); openStock(); };
+  $('#hqb').onclick = () => { newDay(); openHQ('ringkas'); };
 }
 
 // ---------- INPUT ----------
@@ -920,7 +1312,7 @@ cv.addEventListener('pointerdown', e => {
   for (let i = 0; i < 10; i++) { const r = shelfRect(i); if (inR(r.x, r.y0 - r.h, r.w + SH.dx, r.h + SH.depth)) { if (i < S.shelves) openStock(shelfCat(i)); else openUpgrade('rak'); return; } }
   if (p.x > 955 && p.y < 150) openStock('keras');
 });
-$$('#toolbar button').forEach(b => b.onclick = () => { SFX.click(); ({ stok: () => openStock(), upgrade: () => openUpgrade(), spg: openSPG, antar: openDelivery, misi: openMissions, ulasan: openReviews, rank: openLeaderboard, diamond: openDiamond, menu: openMenu })[b.dataset.act](); });
+$$('#toolbar button').forEach(b => b.onclick = () => { SFX.click(); ({ stok: () => openStock(), upgrade: () => openUpgrade(), spg: openSPG, antar: openDelivery, misi: openMissions, ulasan: openReviews, rank: openLeaderboard, diamond: openDiamond, hq: () => openHQ(hqTab === 'cabang' ? 'cabang' : 'ringkas'), menu: openMenu })[b.dataset.act](); });
 $('#h-mute').onclick = () => { S.muted = !S.muted; save(); if (!S.muted) SFX.click(); };
 $('#h-fs').onclick = () => toggleFullscreen();
 
@@ -1131,6 +1523,7 @@ function drawOverlay() {
   if (kq) { const ac = activeComp(); txt(ctx, ac ? `🤝 ${ac.def.person} di kasir · ketuk untuk ambil alih` : '👆 Ketuk untuk scan & bayar', 1272, KASIR.y1 + 18, 15, ac ? '#1565c0' : '#b07d00', 'right'); }
   if (cq) txt(ctx, '👆 Ketuk untuk melayani', 1035, 362, 15, '#b07d00');
   ctx.globalAlpha = 1;
+  if (branchesOpen().length) { const l = curLoc(); rr(ctx, 12, 70, 20 + l.name.length * 8.4, 26, 13, '#0b5a43cc'); txt(ctx, `${l.icon} ${l.name}`, 24, 83, 13, '#fff', 'left'); }
   if (isRush() && !day.ended) { rr(ctx, 350, 620, 300, 30, 15, '#ff7043'); txt(ctx, '⏰ JAM SIBUK! Pelanggan membludak', 500, 635, 14, '#fff'); }
   if (day.ended && !day.reportShown) { rr(ctx, 440, 300, 400, 60, 16, 'rgba(0,0,0,.65)'); txt(ctx, '🌙 Toko tutup… melayani sisa pelanggan', 640, 330, 19, '#fff'); }
 }
@@ -1157,7 +1550,7 @@ const fastOn = () => S.boost && S.boost.fastDay === S.day;
 function curEvent() { const wk = Math.floor((S.day - 1) / 7); return wk >= 1 ? D.events[(wk - 1) % D.events.length] : null; }
 function trafficMult() {
   let m = 1 + (avgRating() - 3.5) * 0.15 + mod('traffic') + S.spg.filter(s => s.role !== 'cleaner').length * 0.04 + ((curEvent() || {}).traffic || 0) + (vipOn() ? D.vip.traffic : 0);
-  if (S.clean < 50) m -= 0.08; return Math.max(0.6, m);
+  if (S.clean < 50) m -= 0.08; return Math.max(0.6, m) * locTrafficMult() * (1 + mktBonus());
 }
 function rollMonth() { const m = monthKey(); if (S.month !== m) { S.lastMonth = { month: S.month, omset: Math.round(S.monthOmset) }; S.month = m; S.monthOmset = 0; } }
 const prevMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; };
@@ -1168,7 +1561,7 @@ const vipOn = () => (S.vipUntil || 0) > Date.now();
 const diaDisc = d => vipOn() ? Math.max(1, Math.round(d * (1 - D.diamond.primeDiscount))) : d;
 const diaPrice = cost => diaDisc(Math.max(1, Math.ceil(cost / D.diamond.directValue)));
 const cashCost = cost => Math.round(cost * D.cashSurcharge / 1000) * 1000;
-const buyMult = () => (S.boost && S.boost.supDay === S.day ? 0.8 : 1);
+const buyMult = () => (S.boost && S.boost.supDay === S.day ? 0.8 : 1) * (1 + Math.min(0.5, fxSum('cost'))) * (1 - 0.04 * brLv('stok'));
 function freeDia(n) { // 💎 gratis berulang: dibatasi per hari (WIB). Prestasi sekali-pakai & juara bulanan tidak lewat sini.
   const t = wibDate(); if (!S.freeDia || S.freeDia.d !== t) S.freeDia = { d: t, n: 0 };
   const g = Math.max(0, Math.min(Math.floor(n), D.freeDiaDailyCap - S.freeDia.n)); S.freeDia.n += g; S.diamonds += g; return g;
@@ -1435,13 +1828,10 @@ function checkAch() {
   for (const a of D.achievements) if (!S.ach[a.id] && a.test(S, avgRating())) { S.ach[a.id] = S.day; S.diamonds += a.dia; if (floats) float(640, 270, `🏅 Prestasi: ${a.name}! +${a.dia} 💎`, '#6a1b9a'); SFX.level(); }
 }
 function openAchievements() {
-  const b = D.branch2, pl = Math.min(1, S.level / b.level), po = Math.min(1, S.stats.totalOmset / b.omset);
   modal(`<h2>🏅 Prestasi</h2><div class="grid3">${D.achievements.map(a => `<div class="card ach ${S.ach[a.id] ? 'got' : ''}"><span class="aicon">${a.icon}</span><div><b>${a.name}</b><br><span class="muted">${a.desc} · +${a.dia} 💎</span></div></div>`).join('')}</div>
-    <h3>🏬 Cabang ke-2 — segera hadir</h3><div class="card"><b>Buka cabang baru di kota lain</b> <span class="muted">(fitur berikutnya)</span><br>
-      ${S.branchPass ? '🎟️ <b>Slot awal sudah dipesan</b> — syarat level turun ke 12 saat fitur rilis.<br>' : ''}Syarat: Level ${S.branchPass ? 12 : b.level} <div class="hbar wide"><div style="width:${pl * 100}%"></div></div> Total omset ${rpShort(b.omset)} <div class="hbar wide"><div style="width:${po * 100}%"></div></div>
-      <span class="muted">Progresmu: Lv ${S.level} · omset ${rpShort(S.stats.totalOmset)}</span></div>
+    <h3>🏛️ Kantor Pusat & Cabang</h3><div class="card">Cabang dibuka: <b>${branchesOpen().length}/${branchSlots()}</b> · Kekayaan bersih: <b>${rp(netWorth().total)}</b> · ${prestigeTitle()}<br><button class="btn small" id="gohq">Buka Kantor Pusat</button></div>
     <div class="row end"><button class="btn sec" id="bk">Kembali</button>${closeBtn()}</div>`, true);
-  $('#bk').onclick = openMenu; bindClose();
+  $('#bk').onclick = openMenu; $('#gohq').onclick = () => openHQ(); bindClose();
 }
 function openQuiz() {
   if (S.quizDay === S.day) return openMissions();
@@ -1559,7 +1949,7 @@ async function startUser(u) {
   let cloud = null, failed = false;
   try { cloud = await Promise.race([BK.loadPlayer(u.uid), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))]); } catch (e) { failed = true; console.warn('loadPlayer gagal', e && (e.code || e.message)); }
   const cache = readKey(KEY_USER(u.uid)); let st = null;
-  if (cloud && cloud.stateJson) { try { const raw = JSON.parse(cloud.stateJson), old = !raw.sv; st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = V51_NOTICE; } catch (e) {} }
+  if (cloud && cloud.stateJson) { try { const raw = JSON.parse(cloud.stateJson), old = raw.sv !== '5.2'; st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = (raw.sv ? '' : V51_NOTICE + ' ') + V52_NOTICE; } catch (e) {} }
   if (cache && (!st || (cache.savedAt || 0) > (st.savedAt || 0))) st = cache;
   if (st && cloud && cloud.devGrant1M) st.devGrant1M = true; // jangan pernah beri hadiah DEV dua kali
   walletDoc = cloud;
@@ -1579,11 +1969,11 @@ async function startUser(u) {
   $('#fresh').onclick = () => nameScreen(defaultState(), begin);
 }
 function begin(st) {
-  S = sanitize(st); rollMonth(); staticKey = ''; spriteCache.clear(); newDay(); save();
+  S = sanitize(st); rollMonth(); staticKey = ''; spriteCache.clear(); const offR = hqCatchUp(); S.hq.lastTs = Date.now(); newDay(); save();
   if (session.kind === 'user') { cloudSave(true); submitLB(); }
   closeModal();
   if (session.kind === 'user' && walletDoc) { applyWallet(walletDoc); walletDoc = null; }
-  const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward, vipDaily, n => { if (!devCheck()) n(); else pendingNext = n; }];
+  const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward, n => offR ? offlineModal(offR, n) : n(), vipDaily, n => { if (!devCheck()) n(); else pendingNext = n; }];
   const go = () => { const f = steps.shift(); if (f) f(go); }; go();
 }
 async function logout() {
@@ -1666,6 +2056,7 @@ function tick(now) {
   if (!paused) {
     if (S.orders.length) deliverOrders(false);
     updateCompanion(dt);
+    if (hqDue && day.t > 1.2 && !day.ended) { hqDue = false; hqStartDay(); }
     day.t += dt;
     if (!day.ended) {
       spawnT -= dt;
@@ -1696,5 +2087,5 @@ requestAnimationFrame(t => { lastT = t; tick(t); });
   let u = null; try { u = BK ? await BK.waitAuth() : null; } catch (e) {}
   if (u) startUser(u); else if (localStorage.getItem('asm_guest') === '1') startGuest(); else authScreen();
 })();
-window.__game = { vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
+window.__game = { openHQ, HQACT, hqEndDay, hqStartDay, netWorth, storeSim, switchStore, openBranchNow, locCost, branchSlots, hqCatchUp, EVENTS, showEvent, tenderOffer, rollWeekly, passiveDay, investTick, curLoc, locMinLevel, sanitizeHQ, hqRent, bizDaily, get HQ() { return S.hq; }, vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
 })();
