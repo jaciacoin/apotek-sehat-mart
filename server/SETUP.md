@@ -1,6 +1,6 @@
 # Setup Top-up QRIS / Virtual Account — Apotek Sehat Mart
 
-Status: **kode siap, BELUM di-deploy**. Game tetap **MODE DEMO** sampai langkah 6 selesai.
+Status: **kode siap, BELUM di-deploy**. Sampai langkah 6 selesai, top-up tampil "Segera hadir" (nonaktif, TIDAK memberi permata — mode demo gratis sudah dihapus di v5.1).
 Tidak ada server key, signature key, atau nomor rekening di repo. Semua rahasia disimpan sebagai *secret* Cloudflare Worker.
 
 ## Kenapa Midtrans
@@ -71,7 +71,7 @@ Isi `web/payment-config.js`:
 ```js
 window.PAYMENT_CONFIG = { endpoint: 'https://asm-pay.<akun>.workers.dev', provider: 'midtrans', clientKey: '<CLIENT KEY sandbox>', production: false };
 ```
-Commit & push. Toko Permata otomatis keluar dari mode demo (hanya untuk pemain yang login email).
+Commit & push. Tombol top-up otomatis aktif (hanya untuk pemain yang login email).
 
 ### 7. Kunci Firestore untuk fase pembayaran
 Firebase Console → Firestore → Rules → tempel isi `server/firestore.rules.payments` → **Publish**.
