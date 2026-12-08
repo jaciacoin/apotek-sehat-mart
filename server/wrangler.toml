@@ -1,0 +1,11 @@
+# Cloudflare Worker — server top-up Apotek Sehat Mart. BELUM DI-DEPLOY.
+# Rahasia TIDAK ditulis di sini: pakai `npx wrangler secret put NAMA` (lihat SETUP.md).
+name = "asm-pay"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+MIDTRANS_PRODUCTION = "false"                 # ubah ke "true" setelah akun Midtrans production aktif
+FIREBASE_PROJECT_ID = "apotek-sehat-mart"
+FIREBASE_WEB_API_KEY = "ISI_WEB_API_KEY_FIREBASE" # kunci web publik (sama dengan apiKey di web/firebase-config.js)
+ALLOWED_ORIGIN = "https://jaciacoin.github.io"
