@@ -71,7 +71,14 @@ window.People = (() => {
       rr(ctx, -14, top + 17, 6, 5, 2, L.skin); rr(ctx, 8, top + 17, 6, 5, 2, L.skin);
     } else {
       ctx.save(); ctx.translate(-13, top + 5); ctx.rotate(-sw * 0.35); rr(ctx, -3, 0, 6, 19, 3, armCol); rr(ctx, -3, 17, 6, 5, 3, L.skin); ctx.restore();
-      ctx.save(); ctx.translate(13, top + 5); ctx.rotate(sw * 0.35); rr(ctx, -3, 0, 6, 19, 3, armCol); rr(ctx, -3, 17, 6, 5, 3, L.skin); ctx.restore();
+      ctx.save(); ctx.translate(13, top + 5); ctx.rotate(opts.reach ? -2.5 : sw * 0.35); rr(ctx, -3, 0, 6, 19, 3, armCol); rr(ctx, -3, 17, 6, 5, 3, L.skin); ctx.restore();
+    }
+    if (opts.basket) { // keranjang belanja merah dengan isi
+      const bx = -24, by = top + 16;
+      opts.basket.slice(0, 5).forEach((c, i) => rr(ctx, bx + 2 + i * 3.5, by - 6 - (i % 2) * 2, 5, 8, 1, c));
+      ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 20, by); ctx.lineTo(bx + 17, by + 11); ctx.lineTo(bx + 3, by + 11); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#b71c1c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx + 10, by, 7, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(bx + 4, by + 3, 12, 1.5); ctx.fillRect(bx + 5, by + 7, 10, 1.5);
     }
     // leher + kepala
     const hy = top - 9;

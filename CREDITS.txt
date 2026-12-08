@@ -1,11 +1,12 @@
 APOTEK SEHAT MART — Kredit Aset
 
 Semua grafis (karakter manusia, rak/gondola, kulkas, meja apoteker, kasir, lantai, pintu otomatis)
-digambar secara prosedural dengan HTML5 Canvas oleh kode game ini sendiri (people.js, game.js).
+digambar secara prosedural dengan HTML5 Canvas oleh kode game ini sendiri (people.js, art.js, game.js).
+Ilustrasi produk (botol, blister, kotak, tube, sachet, dll.) & ikon aplikasi juga digambar Canvas (art.js).
 Tidak ada aset gambar pihak ketiga, tidak ada aset berbayar.
 
 Suara: dibuat langsung dengan Web Audio API (oscillator) di game.js, tanpa file audio pihak ketiga.
-Ikon kecil produk memakai emoji bawaan sistem/perangkat pemain (font emoji perangkat).
+Emoji hanya dipakai untuk ikon tombol/HUD (font emoji perangkat).
 Font: memakai font sistem (Nunito bila terpasang, selain itu Segoe UI/Roboto/sans-serif).
 
 Semua merek obat & produk di dalam game adalah FIKTIF.

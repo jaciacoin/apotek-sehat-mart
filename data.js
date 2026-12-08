@@ -27,6 +27,11 @@ window.GAME_DATA = {
     { id: 'zinko', cat: 'vitamin', name: 'ZinkoPlus', gen: 'Zinc + Vit C', unit: 'botol 30 tablet', emoji: '💠', sell: 45000, buy: 32000 },
     { id: 'multikids', cat: 'vitamin', name: 'Multivita Kids', gen: 'Multivitamin anak', unit: 'botol 60 ml', emoji: '🍬', sell: 55000, buy: 39000 },
     { id: 'omegol', cat: 'vitamin', name: 'Omegol Minyak Ikan', gen: 'Omega-3', unit: 'botol 60 kapsul', emoji: '🐟', sell: 125000, buy: 88000 },
+    { id: 'dvita', cat: 'vitamin', name: 'D-Vita 1000 IU', gen: 'Vitamin D3', unit: 'botol 30 kapsul', emoji: '🌞', sell: 65000, buy: 46000 },
+    { id: 'kalsifit', cat: 'vitamin', name: 'Kalsifit', gen: 'Kalsium + Vit D3', unit: 'botol 30 tablet', emoji: '🦴', sell: 85000, buy: 60000 },
+    { id: 'probio', cat: 'vitamin', name: 'ProBio Flora', gen: 'Probiotik', unit: 'kotak 10 sachet', emoji: '🦠', sell: 75000, buy: 53000 },
+    { id: 'multipro', cat: 'vitamin', name: 'MultiPro Dewasa', gen: 'Multivitamin', unit: 'botol 30 tablet', emoji: '💊', sell: 95000, buy: 67000 },
+    { id: 'madu', cat: 'makanan', name: 'Madu Sehat Hutan', gen: '250 g', unit: 'jar', emoji: '🍯', sell: 55000, buy: 38000 },
     { id: 'air', cat: 'minuman', name: 'Air Mineral Jernih', gen: '600 ml', unit: 'botol', emoji: '💧', sell: 4000, buy: 2600 },
     { id: 'isotonik', cat: 'minuman', name: 'Isotonik Segar', gen: '500 ml', unit: 'botol', emoji: '🥤', sell: 8000, buy: 5500 },
     { id: 'kedelai', cat: 'minuman', name: 'Susu Kedelai', gen: '250 ml', unit: 'kotak', emoji: '🥛', sell: 9500, buy: 6500 },
@@ -73,15 +78,15 @@ window.GAME_DATA = {
 
   // RESEP. ok = produk yang benar (merek atau generiknya). qty = jumlah satuan jual (strip/botol).
   prescriptions: [
-    { r: 'Gastrafil susp. fl I', s: 'S 3 dd 1 cth a.c.', ok: ['gastrafil', 'g_sukral'], qty: 1, lasa: 'gastrolax', rule: '3x sehari 1 sendok teh, SEBELUM makan, kocok dahulu', wrong: ['3x sehari 1 sendok teh, SESUDAH makan', '1x sehari 3 sendok teh, sebelum tidur'] },
-    { r: 'Amoxa 500 mg No. XX', s: 'S 3 dd 1 caps p.c. (habiskan)', ok: ['amoxa', 'g_amox'], qty: 2, lasa: 'amoxin', rule: '3x sehari 1 kapsul SESUDAH makan, DIHABISKAN', wrong: ['3x sehari 1 kapsul, berhenti jika sudah enak', '1x sehari 3 kapsul sekaligus'] },
-    { r: 'Paracel syr. fl I', s: 'S 3 dd 1 cth p.r.n. (demam)', ok: ['paracelsyr'], qty: 1, lasa: 'paracel', rule: '3x sehari 1 sendok teh, BILA PERLU saat demam', wrong: ['3x sehari 1 sendok makan, rutin terus', '1x sehari 1 sendok teh pagi'] },
-    { r: 'Tensiva 5 mg No. XXX', s: 'S 1 dd 1 tab', ok: ['tensiva', 'g_amlo'], qty: 3, lasa: 'tenzym', rule: '1x sehari 1 tablet, rutin di jam yang sama', wrong: ['3x sehari 1 tablet sesudah makan', '1 tablet hanya bila pusing'] },
-    { r: 'Glukomin 500 mg No. XXX', s: 'S 2 dd 1 tab p.c.', ok: ['glukomin', 'g_metf'], qty: 3, lasa: 'gastrolax', rule: '2x sehari 1 tablet SESUDAH makan', wrong: ['2x sehari 1 tablet saat perut kosong', '1x sehari 2 tablet malam'] },
-    { r: 'Alerdin 10 mg No. X', s: 'S 1 dd 1 tab h.s.', ok: ['alerdin'], qty: 1, lasa: 'amoxa', rule: '1x sehari 1 tablet MALAM sebelum tidur', wrong: ['3x sehari 1 tablet sebelum makan', '1x sehari 1 tablet pagi hari'] },
-    { r: 'Omezol 20 mg No. X', s: 'S 1 dd 1 caps a.c. (pagi)', ok: ['omezol', 'g_omep'], qty: 1, lasa: 'omegol', rule: '1x sehari 1 kapsul SEBELUM makan pagi', wrong: ['1x sehari 1 kapsul sesudah makan malam', '3x sehari 1 kapsul'] },
-    { r: 'Dermakor cream tube I', s: 'S u.e. 2 dd (oles tipis)', ok: ['dermakor'], qty: 1, lasa: 'dermalax', rule: 'Oles tipis 2x sehari — PEMAKAIAN LUAR', wrong: ['Diminum 2x sehari 1 sendok', 'Oles tebal tiap jam'] },
-    { r: 'Inhafresh inhaler I', s: 'S p.r.n. 1–2 puff (sesak)', ok: ['inhafresh'], qty: 1, lasa: 'alerdin', rule: '1–2 semprot BILA SESAK, sesuai petunjuk dokter', wrong: ['Disemprot ke hidung 3x sehari', 'Ditelan 2 tablet bila sesak'] }
+    { r: 'Gastrafil susp. fl I', s: 'S 3 dd 1 cth a.c.', ok: ['gastrafil', 'g_sukral'], qty: 1, lasa: 'gastrolax', up: ['probio'], rule: '3x sehari 1 sendok teh, SEBELUM makan, kocok dahulu', wrong: ['3x sehari 1 sendok teh, SESUDAH makan', '1x sehari 3 sendok teh, sebelum tidur'] },
+    { r: 'Amoxa 500 mg No. XX', s: 'S 3 dd 1 caps p.c. (habiskan)', ok: ['amoxa', 'g_amox'], qty: 2, lasa: 'amoxin', up: ['probio', 'vitace'], rule: '3x sehari 1 kapsul SESUDAH makan, DIHABISKAN', wrong: ['3x sehari 1 kapsul, berhenti jika sudah enak', '1x sehari 3 kapsul sekaligus'] },
+    { r: 'Paracel syr. fl I', s: 'S 3 dd 1 cth p.r.n. (demam)', ok: ['paracelsyr'], qty: 1, lasa: 'paracel', up: ['termo', 'multikids', 'isotonik'], rule: '3x sehari 1 sendok teh, BILA PERLU saat demam', wrong: ['3x sehari 1 sendok makan, rutin terus', '1x sehari 1 sendok teh pagi'] },
+    { r: 'Tensiva 5 mg No. XXX', s: 'S 1 dd 1 tab', ok: ['tensiva', 'g_amlo'], qty: 3, lasa: 'tenzym', up: ['tensi', 'kalsifit', 'dvita'], rule: '1x sehari 1 tablet, rutin di jam yang sama', wrong: ['3x sehari 1 tablet sesudah makan', '1 tablet hanya bila pusing'] },
+    { r: 'Glukomin 500 mg No. XXX', s: 'S 2 dd 1 tab p.c.', ok: ['glukomin', 'g_metf'], qty: 3, lasa: 'gastrolax', up: ['oat', 'multipro'], rule: '2x sehari 1 tablet SESUDAH makan', wrong: ['2x sehari 1 tablet saat perut kosong', '1x sehari 2 tablet malam'] },
+    { r: 'Alerdin 10 mg No. X', s: 'S 1 dd 1 tab h.s.', ok: ['alerdin'], qty: 1, lasa: 'amoxa', up: ['masker', 'vitace'], rule: '1x sehari 1 tablet MALAM sebelum tidur', wrong: ['3x sehari 1 tablet sebelum makan', '1x sehari 1 tablet pagi hari'] },
+    { r: 'Omezol 20 mg No. X', s: 'S 1 dd 1 caps a.c. (pagi)', ok: ['omezol', 'g_omep'], qty: 1, lasa: 'omegol', up: ['probio', 'oat'], rule: '1x sehari 1 kapsul SEBELUM makan pagi', wrong: ['1x sehari 1 kapsul sesudah makan malam', '3x sehari 1 kapsul'] },
+    { r: 'Dermakor cream tube I', s: 'S u.e. 2 dd (oles tipis)', ok: ['dermakor'], qty: 1, lasa: 'dermalax', up: ['sabun'], rule: 'Oles tipis 2x sehari — PEMAKAIAN LUAR', wrong: ['Diminum 2x sehari 1 sendok', 'Oles tebal tiap jam'] },
+    { r: 'Inhafresh inhaler I', s: 'S p.r.n. 1–2 puff (sesak)', ok: ['inhafresh'], qty: 1, lasa: 'alerdin', up: ['masker', 'air'], rule: '1–2 semprot BILA SESAK, sesuai petunjuk dokter', wrong: ['Disemprot ke hidung 3x sehari', 'Ditelan 2 tablet bila sesak'] }
   ],
   abbreviations: [
     ['R/', 'Recipe = ambillah'], ['S', 'Signa = aturan pakai'], ['dd', 'kali sehari (3 dd 1 = 3x sehari 1)'],
@@ -92,16 +97,16 @@ window.GAME_DATA = {
 
   // SWAMEDIKASI. need = daftar slot; tiap slot boleh salah satu id. need null = harus RUJUK.
   complaints: [
-    { who: 'Mas Dimas, 28 th', look: 'mahasiswa', text: 'Kak, aku demam ringan sama pusing sejak tadi pagi. Nggak ada keluhan lain.', need: [['paracel', 'flubat']], tag: 'flu', explain: 'Demam ringan & pusing pada dewasa tanpa tanda bahaya: penurun panas bebas + istirahat & minum cukup. Ke dokter bila >3 hari.' },
-    { who: 'Bu Rina, 40 th', look: 'ibu_hijab', text: 'Lambungku perih, kembung, tadi telat makan siang.', need: [['maggel']], explain: 'Maag ringan karena telat makan: antasida, makan teratur. Rujuk bila BAB hitam atau muntah darah.' },
-    { who: 'Pak Joko, 45 th', look: 'bapak_kantor', text: 'Saya mencret 3x hari ini, masih bisa makan minum.', need: [['orasol']], explain: 'Diare ringan dewasa: utamakan cairan (oralit) agar tidak dehidrasi. Rujuk bila berdarah, demam tinggi, atau lemas berat.' },
-    { who: 'Kak Sari, 30 th', look: 'ibu_hijab', text: 'Batuk berdahak 2 hari, nggak sesak, nggak demam.', need: [['ekspekto']], tag: 'flu', explain: 'Batuk berdahak ringan: pengencer dahak + banyak minum air hangat. Rujuk bila >2 minggu, sesak, atau batuk darah.' },
-    { who: 'Mas Bayu, 25 th', look: 'pemuda', text: 'Kehujanan kemarin, sekarang pilek bersin-bersin, badan agak meriang.', need: [['flubat']], tag: 'flu', explain: 'Flu ringan dewasa: obat flu bebas, istirahat, minum hangat. Perhatikan peringatan kantuk pada kemasan.' },
-    { who: 'Pak Andi, 33 th', look: 'bapak_kantor', text: 'Jari saya kegores pisau pas masak, lecet kecil aja. Perlu apa ya?', need: [['povidin'], ['plester']], explain: 'Luka lecet kecil: bersihkan, beri antiseptik, lalu tutup plester. Rujuk bila luka dalam/kotor berat.' },
-    { who: 'Kak Tia, 22 th', look: 'mahasiswa', text: 'Sariawan di bibir dalam, perih buat makan.', need: [['oralin', 'vitace']], explain: 'Sariawan ringan: gel sariawan atau vitamin C, jaga kebersihan mulut. Rujuk bila >2 minggu.' },
-    { who: 'Bu Endang, 38 th', look: 'ibu_hijab', text: 'Musim hujan gini anak-anak gampang sakit, mau vitamin buat jaga daya tahan sekeluarga.', need: [['vitace', 'zinko']], tag: 'flu', explain: 'Vitamin C/zinc boleh untuk menjaga daya tahan; tetap utamakan makan bergizi & tidur cukup.' },
-    { who: 'Mas Raka, 27 th', look: 'pemuda', text: 'Habis futsal, haus banget & lemes dikit, keringetan.', need: [['isotonik', 'air']], tag: 'panas', explain: 'Setelah olahraga: ganti cairan dengan air/isotonik. Rujuk bila pingsan atau kram berat.' },
-    { who: 'Bu Wulan (anak 7 th)', look: 'ibu_hijab', text: 'Anakku demam ringan baru tadi siang, masih aktif main dan mau makan.', need: [['paracelsyr']], tag: 'flu', explain: 'Demam ringan anak yang masih aktif: penurun panas sirup anak sesuai takaran pada kemasan/umur. Rujuk bila >3 hari atau ada tanda bahaya.' },
+    { who: 'Mas Dimas, 28 th', look: 'mahasiswa', text: 'Kak, aku demam ringan sama pusing sejak tadi pagi. Nggak ada keluhan lain.', need: [['paracel', 'flubat']], tag: 'flu', up: ['termo', 'vitace', 'air', 'isotonik'], explain: 'Demam ringan & pusing pada dewasa tanpa tanda bahaya: penurun panas bebas + istirahat & minum cukup. Ke dokter bila >3 hari.' },
+    { who: 'Bu Rina, 40 th', look: 'ibu_hijab', text: 'Lambungku perih, kembung, tadi telat makan siang.', need: [['maggel']], up: ['probio', 'oat'], explain: 'Maag ringan karena telat makan: antasida, makan teratur. Rujuk bila BAB hitam atau muntah darah.' },
+    { who: 'Pak Joko, 45 th', look: 'bapak_kantor', text: 'Saya mencret 3x hari ini, masih bisa makan minum.', need: [['orasol']], up: ['probio', 'air'], explain: 'Diare ringan dewasa: utamakan cairan (oralit) agar tidak dehidrasi. Rujuk bila berdarah, demam tinggi, atau lemas berat.' },
+    { who: 'Kak Sari, 30 th', look: 'ibu_hijab', text: 'Batuk berdahak 2 hari, nggak sesak, nggak demam.', need: [['ekspekto']], tag: 'flu', up: ['madu', 'vitace', 'jahe'], explain: 'Batuk berdahak ringan: pengencer dahak + banyak minum air hangat. Rujuk bila >2 minggu, sesak, atau batuk darah.' },
+    { who: 'Mas Bayu, 25 th', look: 'pemuda', text: 'Kehujanan kemarin, sekarang pilek bersin-bersin, badan agak meriang.', need: [['flubat']], tag: 'flu', up: ['vitace', 'zinko', 'masker', 'jahe'], explain: 'Flu ringan dewasa: obat flu bebas, istirahat, minum hangat. Perhatikan peringatan kantuk pada kemasan.' },
+    { who: 'Pak Andi, 33 th', look: 'bapak_kantor', text: 'Jari saya kegores pisau pas masak, lecet kecil aja. Perlu apa ya?', need: [['povidin'], ['plester']], up: ['sabun', 'sanitizer'], explain: 'Luka lecet kecil: bersihkan, beri antiseptik, lalu tutup plester. Rujuk bila luka dalam/kotor berat.' },
+    { who: 'Kak Tia, 22 th', look: 'mahasiswa', text: 'Sariawan di bibir dalam, perih buat makan.', need: [['oralin', 'vitace']], up: ['air', 'multipro'], explain: 'Sariawan ringan: gel sariawan atau vitamin C, jaga kebersihan mulut. Rujuk bila >2 minggu.' },
+    { who: 'Bu Endang, 38 th', look: 'ibu_hijab', text: 'Musim hujan gini anak-anak gampang sakit, mau vitamin buat jaga daya tahan sekeluarga.', need: [['vitace', 'zinko']], tag: 'flu', up: ['multikids', 'dvita', 'zinko', 'multipro'], explain: 'Vitamin C/zinc boleh untuk menjaga daya tahan; tetap utamakan makan bergizi & tidur cukup.' },
+    { who: 'Mas Raka, 27 th', look: 'pemuda', text: 'Habis futsal, haus banget & lemes dikit, keringetan.', need: [['isotonik', 'air']], tag: 'panas', up: ['air', 'isotonik', 'botol'], explain: 'Setelah olahraga: ganti cairan dengan air/isotonik. Rujuk bila pingsan atau kram berat.' },
+    { who: 'Bu Wulan (anak 7 th)', look: 'ibu_hijab', text: 'Anakku demam ringan baru tadi siang, masih aktif main dan mau makan.', need: [['paracelsyr']], tag: 'flu', up: ['termo', 'multikids'], explain: 'Demam ringan anak yang masih aktif: penurun panas sirup anak sesuai takaran pada kemasan/umur. Rujuk bila >3 hari atau ada tanda bahaya.' },
     { who: 'Bu Yuni, 26 th', look: 'ibu_bayi', text: 'Bayiku umur 3 minggu pilek, hidungnya mampet. Ada obat pilek buat dia?', need: null, redflag: true, tag: 'flu', explain: 'Bayi baru lahir TIDAK boleh diberi obat pilek/flu tanpa dokter. Sarankan periksa ke dokter.' },
     { who: 'Bu Lestari, hamil 7 bln', look: 'hamil', text: 'Aku mual muntah terus dari kemarin, nggak bisa makan minum, lemes banget.', need: null, redflag: true, explain: 'Ibu hamil dengan muntah terus & lemas berisiko dehidrasi. Harus segera ke dokter/bidan.' },
     { who: 'Bu Maya, hamil 3 bln', look: 'hamil', text: 'Mau beli obat jerawat yang paling ampuh dong, yang diminum.', need: null, redflag: true, explain: 'Beberapa obat jerawat minum berbahaya bagi janin. Ibu hamil harus konsultasi dokter dulu.' },
@@ -109,7 +114,7 @@ window.GAME_DATA = {
     { who: 'Mbak Nita, 35 th', look: 'ibu_hijab', text: 'Kepalaku tiba-tiba sakit hebat banget, paling parah seumur hidup, sampai muntah.', need: null, redflag: true, explain: 'TANDA BAHAYA: sakit kepala hebat mendadak + muntah perlu pemeriksaan dokter segera (IGD).' },
     { who: 'Bu Wati (anak 6 th)', look: 'ibu_hijab', text: 'Anakku demam tinggi sudah 4 hari, muncul bintik merah di kulit.', need: null, redflag: true, tag: 'flu', explain: 'Demam tinggi beberapa hari + bintik merah pada anak perlu diperiksa dokter (cek kemungkinan DBD).' },
     { who: 'Pak Budi, 50 th', look: 'bapak_kantor', text: 'Saya BAB hitam kayak aspal sejak kemarin, badan lemas.', need: null, redflag: true, explain: 'TANDA BAHAYA: BAB hitam bisa tanda perdarahan saluran cerna. Segera ke dokter/IGD.' },
-    { who: 'Mas Rudi, 24 th', look: 'pemuda', text: 'Kak, minta antibiotik dong buat flu, biar cepet sembuh.', need: null, redflag: false, tag: 'flu', explain: 'Antibiotik obat keras, wajib resep dokter, dan tidak untuk flu biasa (virus). Tolak sopan & sarankan ke dokter.' }
+    { who: 'Mas Rudi, 24 th', look: 'pemuda', text: 'Kak, minta antibiotik dong buat flu, biar cepet sembuh.', need: null, redflag: false, tag: 'flu', up: ['vitace', 'zinko', 'masker'], explain: 'Antibiotik obat keras, wajib resep dokter, dan tidak untuk flu biasa (virus). Tolak sopan & sarankan ke dokter.' }
   ],
 
   themes: [
@@ -138,3 +143,23 @@ window.GAME_DATA = {
     1: ['Dapat barang KEDALUWARSA! 😡', 'Obatnya salah, bahaya!', 'Ditinggal nunggu lama, kecewa.']
   }
 };
+
+// Ilustrasi produk (digambar di Canvas oleh art.js): [bentuk, warna]
+window.GAME_DATA.looks = {
+  paracel: ['blister', '#e53935'], paracelsyr: ['bottle', '#ff7043'], maggel: ['bottle', '#43a047'], orasol: ['sachet', '#1e88e5'], ekspekto: ['bottle', '#8d6e63'],
+  flubat: ['blister', '#fbc02d'], povidin: ['bottle', '#6d4c41'], oralin: ['tube', '#ec407a'],
+  vitace: ['tube', '#ff9800'], zinko: ['bottle', '#26a69a'], multikids: ['bottle', '#ab47bc'], omegol: ['jar', '#fbc02d'], dvita: ['bottle', '#fdd835'],
+  kalsifit: ['bottle', '#eceff1'], probio: ['box', '#66bb6a'], multipro: ['bottle', '#3949ab'],
+  air: ['pet', '#81d4fa'], isotonik: ['pet', '#29b6f6'], kedelai: ['box', '#fff3e0'], jahe: ['pet', '#ffb74d'],
+  granola: ['pack', '#d7a86e'], oat: ['box', '#c5e1a5'], almond: ['pack', '#a1887f'], roti: ['pack', '#ffcc80'], madu: ['jar', '#ffb300'],
+  termo: ['device', '#eceff1'], masker: ['box', '#90caf9'], plester: ['box', '#ffccbc'], tensi: ['device', '#5c6bc0'],
+  sabun: ['box', '#4db6ac'], sanitizer: ['bottle', '#b2ebf2'], sunscreen: ['tube', '#fff176'], pasta: ['tube', '#80cbc4'],
+  popok: ['pack', '#f8bbd0'], telon: ['bottle', '#a5d6a7'], bedak: ['bottle', '#bbdefb'], tisu: ['pack', '#fff9c4'],
+  gkapsul: ['key', '#e53935'], ggigi: ['key', '#ffffff'], gsteto: ['key', '#78909c'], botol: ['pet', '#ce93d8'],
+  gastrafil: ['bottle', '#ef9a9a'], g_sukral: ['bottle', '#e0e0e0'], gastrolax: ['bottle', '#ffcc80'], amoxa: ['box', '#ef5350'], g_amox: ['box', '#bdbdbd'],
+  amoxin: ['bottle', '#ffab91'], tensiva: ['box', '#42a5f5'], g_amlo: ['box', '#cfd8dc'], tenzym: ['box', '#90caf9'], glukomin: ['box', '#26a69a'],
+  g_metf: ['box', '#e0e0e0'], omezol: ['box', '#7e57c2'], g_omep: ['box', '#d1c4e9'], dermakor: ['tube', '#f48fb1'], dermalax: ['box', '#ffe082'],
+  inhafresh: ['inhaler', '#29b6f6'], alerdin: ['box', '#ffb74d']
+};
+// Produk "umum" yang cukup wajar ditawarkan ke siapa saja (peluang diterima sedang)
+window.GAME_DATA.generalUpsell = ['vitace', 'multipro', 'air', 'masker', 'sanitizer', 'dvita'];

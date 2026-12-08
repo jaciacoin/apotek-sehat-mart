@@ -9,6 +9,10 @@ File:
 - data.js                : produk, kategori, resep, kasus swamedikasi, tema, kendaraan, paket permata
 - game.js                : logika game
 - people.js              : karakter manusia (digambar Canvas)
+- art.js                 : ilustrasi produk 2.5D (Canvas)
+- manifest.json, sw.js   : PWA (Tambahkan ke Layar Utama, fullscreen landscape, offline)
+- icons/                 : ikon aplikasi 192/512/180 px
 - version.json           : versi build
 - payment.js             : SATU-SATUNYA hook pembayaran (sekarang MODE DEMO, tanpa SDK). Nanti diisi Midtrans/Xendit lewat backend.
 Progres disimpan di localStorage browser.
+Layar penuh: tombol ⛶ di HUD (Android/PC). iPhone: Safari > Bagikan > Tambahkan ke Layar Utama.
