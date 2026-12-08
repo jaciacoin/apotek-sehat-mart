@@ -1,0 +1,79 @@
+Kredit foto — Toko Aset Mewah (web/assets/luxury/)
+Semua foto dari Wikimedia Commons, lisensi bebas yang mengizinkan penggunaan komersial. Diubah: diperkecil ke lebar 800 px, dikonversi WebP; beberapa logo/pelat diburamkan atau dipotong. Nama item di game generik (bukan merek). Foto CC BY-SA: versi hasil ubahan ini juga dirilis dengan CC BY-SA yang sama.
+
+sportbike.webp
+  Judul : File:BMW S1000 RR Studio.JPG
+  Sumber: https://commons.wikimedia.org/wiki/File:BMW_S1000_RR_Studio.JPG
+  Penulis: Stefan Krause, Germany
+  Lisensi: CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
+  Perubahan: diperkecil 800px, WebP, logo & tulisan merek diburamkan
+
+cruiser.webp
+  Judul : File:DSC 9351 A sleek matte-black cruiser motorcycle parked outdoors its chrome handlebars and round mirror catching the light while another sportbike sits nearby.jpg
+  Sumber: https://commons.wikimedia.org/wiki/File:DSC_9351_A_sleek_matte-black_cruiser_motorcycle_parked_outdoors_its_chrome_handlebars_and_round_mirror_catching_the_light_while_another_sportbike_sits_nearby.jpg
+  Penulis: PattayaPatrol
+  Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Perubahan: diperkecil 800px, WebP, logo tangki/mesin & tulisan motor lain diburamkan
+
+supercar.webp
+  Judul : File:2022 Lamborghini side profile Huracan STO.jpg
+  Sumber: https://commons.wikimedia.org/wiki/File:2022_Lamborghini_side_profile_Huracan_STO.jpg
+  Penulis: MrWalkr
+  Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Perubahan: diperkecil 800px, WebP, emblem kap & tulisan model diburamkan
+
+sedan.webp
+  Judul : File:Genesis G70 FL Sport Grey 1.jpg
+  Sumber: https://commons.wikimedia.org/wiki/File:Genesis_G70_FL_Sport_Grey_1.jpg
+  Penulis: Damian B Oh
+  Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Perubahan: diperkecil 800px, WebP, emblem & pelat diburamkan
+
+suv.webp
+  Judul : File:Genesis GV60 1X7A5758.jpg
+  Sumber: https://commons.wikimedia.org/wiki/File:Genesis_GV60_1X7A5758.jpg
+  Penulis: Alexander Migl
+  Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Perubahan: diperkecil 800px, WebP, emblem, pelat & papan iklan diburamkan
+
+classic.webp
+  Judul : File:Cadillac Series 62 Convertible - 2.jpg
+  Sumber: https://commons.wikimedia.org/wiki/File:Cadillac_Series_62_Convertible_-_2.jpg
+  Penulis: Alf van Beem
+  Lisensi: CC0 http://creativecommons.org/publicdomain/zero/1.0/deed.en
+  Perubahan: diperkecil 800px, WebP, dipotong (crop) bagian atas
+
+yacht.webp
+  Judul : File:Motor yacht 'Davina' in Sozopol port.jpg
+  Sumber: https://commons.wikimedia.org/wiki/File:Motor_yacht_%27Davina%27_in_Sozopol_port.jpg
+  Penulis: Biser Todorov
+  Lisensi: CC BY 4.0 https://creativecommons.org/licenses/by/4.0
+  Perubahan: diperkecil 800px, WebP
+
+villa.webp
+  Judul : File:Swimming Pool of Lembongan Cliff Villas - 2015.03 - panoramio.jpg
+  Sumber: https://commons.wikimedia.org/wiki/File:Swimming_Pool_of_Lembongan_Cliff_Villas_-_2015.03_-_panoramio.jpg
+  Penulis: rheins
+  Lisensi: CC BY 3.0 https://creativecommons.org/licenses/by/3.0
+  Perubahan: diperkecil 800px, WebP
+
+jet.webp
+  Judul : File:Embraer Phenom 300 VH-NJC (1).jpg
+  Sumber: https://commons.wikimedia.org/wiki/File:Embraer_Phenom_300_VH-NJC_(1).jpg
+  Penulis: DaHuzyBru
+  Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Perubahan: diperkecil 800px, WebP
+
+tourbillon.webp
+  Judul : File:Spirograph tourbillon.jpg
+  Sumber: https://commons.wikimedia.org/wiki/File:Spirograph_tourbillon.jpg
+  Penulis: Mentalitanissarda
+  Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Perubahan: diperkecil 800px, WebP
+
+watch2.webp
+  Judul : File:Seiko Prospex SPB143J1.png
+  Sumber: https://commons.wikimedia.org/wiki/File:Seiko_Prospex_SPB143J1.png
+  Penulis: Deerpeter
+  Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Perubahan: diperkecil 800px, WebP

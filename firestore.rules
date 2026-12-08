@@ -1,5 +1,5 @@
 rules_version = '2';
-// Aturan keamanan Firestore — Apotek Sehat Mart v5 (DRAF, belum dipublikasikan).
+// Aturan keamanan Firestore — Apotek Sehat Mart v5.3 (v5.3 menambah playerCodes & gifts — perlu dipublikasikan ulang).
 // Fase sekarang (top-up masih DEMO). Untuk fase pembayaran asli pakai server/firestore.rules.payments.
 // Tempel di Firebase Console → Firestore Database → Rules → Publish.
 service cloud.firestore {
@@ -34,6 +34,154 @@ service cloud.firestore {
         && (request.resource.data.get('dev', false) == false || isDev())
         && request.resource.data.updatedAt == request.time
         && (resource == null || request.resource.data.omset >= resource.data.omset);
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+    // v5.3: kode pemain publik → uid (untuk kirim hadiah). Dibaca semua yang login, ditulis pemiliknya saja.
+    match /playerCodes/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && code.matches('^[A-Z0-9]{6}$')
+        && request.resource.data.uid == request.auth.uid
+        && codeFields();
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && codeFields();
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    function codeFields() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'apotekName', 'apotekLower', 'name', 'updatedAt'])
+        && d.apotekName is string && d.apotekName.size() >= 1 && d.apotekName.size() <= 24
+        && d.apotekLower == d.apotekName.lower()
+        && d.name is string && d.name.size() <= 24
+        && d.updatedAt == request.time;
+    }
+    // v5.3: hadiah antar pemain gifts/{giftId}. Dibuat hanya oleh pengirim; dibaca pengirim/penerima;
+    // penerima hanya boleh mengubah claimed false→true; tidak bisa dihapus.
+    // CATATAN: saldo pengirim ada di klien (stateJson) → rules tidak bisa membuktikan saldo cukup;
+    // batas harian & umur akun dicek di klien. Verifikasi penuh butuh server (Worker) — lihat design_doc §17.
+    match /gifts/{giftId} {
+      allow read: if signedIn() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow create: if signedIn()
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasOnly(['from', 'to', 'type', 'amount', 'msg', 'fromName', 'fromApotek', 'fromCode', 'createdAt', 'claimed'])
+        && request.resource.data.keys().hasAll(['from', 'to', 'type', 'amount', 'createdAt', 'claimed'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string && request.resource.data.to != request.auth.uid
+        && exists(/databases/$(database)/documents/players/$(request.resource.data.to))
+        && get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('level', 0) >= 8
+        && request.resource.data.amount is int
+        && ((request.resource.data.type == 'diamond' && request.resource.data.amount >= 1 && request.resource.data.amount <= 50)
+          || (request.resource.data.type == 'cash' && request.resource.data.amount >= 100000 && request.resource.data.amount <= 5000000))
+        && request.resource.data.get('msg', '') is string && request.resource.data.get('msg', '').size() <= 60
+        && request.resource.data.get('fromName', '') is string && request.resource.data.get('fromName', '').size() <= 24
+        && request.resource.data.get('fromApotek', '') is string && request.resource.data.get('fromApotek', '').size() <= 24
+        && request.resource.data.get('fromCode', '') is string && request.resource.data.get('fromCode', '').size() <= 6
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.claimed == false;
+      allow update: if signedIn() && resource.data.to == request.auth.uid
+        && resource.data.claimed == false && request.resource.data.claimed == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimed', 'claimedAt'])
+        && request.resource.data.claimedAt == request.time;
+      allow delete: if false;
+    }
+    // ===== v5.3 SOSIAL: teman, blokir, chat 1:1, laporan, profil publik =====
+    // Permintaan pertemanan: friendReqs/{from_to}
+    match /friendReqs/{rid} {
+      allow read: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+      allow create: if signedIn()
+        && rid == request.auth.uid + '_' + request.resource.data.to
+        && request.resource.data.keys().hasOnly(['from', 'to', 'fromName', 'fromApotek', 'fromCode', 'status', 'createdAt'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string && request.resource.data.to != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.get('fromName', '') is string && request.resource.data.get('fromName', '').size() <= 24
+        && request.resource.data.get('fromApotek', '') is string && request.resource.data.get('fromApotek', '').size() <= 24
+        && request.resource.data.get('fromCode', '') is string && request.resource.data.get('fromCode', '').size() <= 6
+        && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(database)/documents/blocks/$(request.resource.data.to)/list/$(request.auth.uid));
+      allow update: if signedIn() && resource.data.to == request.auth.uid && resource.data.status == 'pending'
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt'])
+        && request.resource.data.respondedAt == request.time;
+      allow delete: if signedIn() && (resource.data.to == request.auth.uid || resource.data.from == request.auth.uid);
+    }
+    // Daftar teman milik masing-masing pemain (hanya pemilik yang menulis → pertemanan harus dua arah)
+    match /friends/{uid}/list/{fid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && fid != uid
+        && request.resource.data.keys().hasOnly(['name', 'apotekName', 'code', 'since'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 24
+        && request.resource.data.apotekName is string && request.resource.data.apotekName.size() <= 24
+        && request.resource.data.code is string && request.resource.data.code.size() <= 6
+        && request.resource.data.since == request.time;
+    }
+    match /blocks/{uid}/list/{bid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid && bid != uid
+        && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+    }
+    // Chat 1:1: chats/{uidA_uidB} (uid diurutkan). Hanya dua peserta; harus saling berteman & tidak diblokir.
+    match /chats/{chatId} {
+      function cp() { return chatId.split('_'); }
+      function inChat() { return signedIn() && cp().size() == 2 && cp()[0] < cp()[1] && (cp()[0] == request.auth.uid || cp()[1] == request.auth.uid); }
+      function otherUid() { return cp()[0] == request.auth.uid ? cp()[1] : cp()[0]; }
+      function mutual() {
+        return exists(/databases/$(database)/documents/friends/$(request.auth.uid)/list/$(otherUid()))
+          && exists(/databases/$(database)/documents/friends/$(otherUid())/list/$(request.auth.uid))
+          && !exists(/databases/$(database)/documents/blocks/$(otherUid())/list/$(request.auth.uid));
+      }
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create, update: if inChat() && mutual()
+        && request.resource.data.keys().hasOnly(['members', 'last', 'lastFrom', 'lastAt'])
+        && request.resource.data.members == [cp()[0], cp()[1]]
+        && request.resource.data.lastFrom == request.auth.uid
+        && request.resource.data.last is string && request.resource.data.last.size() >= 1 && request.resource.data.last.size() <= 200
+        && request.resource.data.lastAt == request.time
+        && (resource == null || request.time > resource.data.lastAt + duration.value(1, 's')); // batas laju sederhana
+      allow delete: if false;
+      match /messages/{mid} {
+        allow read: if inChat();
+        allow create: if inChat() && mutual()
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 200
+          && request.resource.data.at == request.time
+          && getAfter(/databases/$(database)/documents/chats/$(chatId)).data.lastAt == request.time; // wajib satu batch dgn update chat → batas laju berlaku
+        allow update, delete: if false;
+      }
+    }
+    // Laporan penyalahgunaan: hanya boleh dibuat, tidak bisa dibaca/diubah klien.
+    match /reports/{rid} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'target', 'reason', 'text', 'chatId', 'createdAt'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.target is string && request.resource.data.target != request.auth.uid
+        && request.resource.data.reason in ['spam', 'kasar', 'penipuan', 'lainnya']
+        && request.resource.data.text is string && request.resource.data.text.size() <= 300
+        && request.resource.data.chatId is string && request.resource.data.chatId.size() <= 80
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
+    }
+    // Profil publik (ringkasan, BUKAN simpanan). Dibaca pemain login, ditulis pemilik maks 1×/5 menit.
+    match /publicProfiles/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'apotekName', 'level', 'frameId', 'logoId', 'code', 'rep', 'rating', 'branches', 'monthKey', 'monthOmset', 'lux', 'prestige', 'title', 'snap', 'ipo', 'updatedAt'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 24
+        && request.resource.data.apotekName is string && request.resource.data.apotekName.size() <= 24
+        && request.resource.data.level is int && request.resource.data.level >= 1 && request.resource.data.level <= 500
+        && request.resource.data.get('frameId', '') is string && request.resource.data.get('frameId', '').size() <= 16
+        && request.resource.data.get('logoId', '') is string && request.resource.data.get('logoId', '').size() <= 16
+        && request.resource.data.get('code', '') is string && request.resource.data.get('code', '').size() <= 6
+        && request.resource.data.get('rep', 0) is number && request.resource.data.get('rating', 0) is number
+        && request.resource.data.get('branches', []) is list && request.resource.data.get('branches', []).size() <= 60
+        && request.resource.data.get('lux', []) is list && request.resource.data.get('lux', []).size() <= 20
+        && request.resource.data.get('monthOmset', 0) is number
+        && request.resource.data.get('title', '') is string && request.resource.data.get('title', '').size() <= 40
+        && request.resource.data.get('snap', '') is string && request.resource.data.get('snap', '').size() <= 150000
+        && request.resource.data.get('ipo', {}) is map && request.resource.data.get('ipo', {}).size() <= 4
+        && request.resource.data.updatedAt == request.time
+        && (resource == null || request.time > resource.data.updatedAt + duration.value(5, 'm'));
       allow delete: if signedIn() && request.auth.uid == uid;
     }
     function currentMonthWIB() {

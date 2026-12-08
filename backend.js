@@ -12,7 +12,7 @@
 //   menyinkron ulang ke server utama saat pulih. Data tidak dihapus dari antrean sebelum server utama menerima.
 const SDK = '10.14.1';
 const CDN = `https://www.gstatic.com/firebasejs/${SDK}/`;
-const V = '5.2.0';
+const V = '5.3.0';
 const params = new URLSearchParams(location.search);
 const isLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
 const WAL_KEY = 'asm_wal_v5';
@@ -47,7 +47,7 @@ function mockAdapter() {
   const db = () => JSON.parse(localStorage.getItem(KEY) || '{"users":{},"players":{},"lb":{},"current":null}');
   const put = d => localStorage.setItem(KEY, JSON.stringify(d));
   let listeners = [];
-  const toU = u => u ? { uid: u.uid, email: u.email, emailVerified: !!u.verified } : null;
+  const toU = u => u ? { uid: u.uid, email: u.email, emailVerified: !!u.verified, createdAt: u.createdAt || 0 } : null;
   const cur = () => { const d = db(); if (!d.current) return null; return toU(Object.values(d.users).find(u => u.uid === d.current)); };
   const emit = () => listeners.forEach(f => f(cur()));
   // simulasi gangguan: localStorage.asm_mock_fail = 'quota' | 'unavailable' | ''
@@ -57,7 +57,7 @@ function mockAdapter() {
     mode: 'mock', reason: 'mock',
     waitAuth: async () => cur(), onAuth: f => { listeners.push(f); }, currentUser: cur,
     async signUp(email, pw) { const d = db(); email = email.toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(email)) throw errObj('auth/invalid-email'); if (d.users[email]) throw errObj('auth/email-already-in-use'); if (pw.length < 6) throw errObj('auth/weak-password');
-      const uid = 'mock_' + Math.random().toString(36).slice(2, 10); d.users[email] = { uid, email, pw, verified: false, verifySent: 0 }; d.current = uid; put(d); emit(); return cur(); },
+      const uid = 'mock' + Math.random().toString(36).slice(2, 10); d.users[email] = { uid, email, pw, verified: false, verifySent: 0, createdAt: Date.now() }; d.current = uid; put(d); emit(); return cur(); },
     async signIn(email, pw) { const d = db(), u = d.users[email.toLowerCase()]; if (!u || u.pw !== pw) throw errObj('auth/invalid-credential'); d.current = u.uid; put(d); emit(); return cur(); },
     async resetPassword(email) { if (!/^\S+@\S+\.\S+$/.test(email)) throw errObj('auth/invalid-email'); return true; },
     async signOut() { const d = db(); d.current = null; put(d); emit(); },
@@ -71,7 +71,37 @@ function mockAdapter() {
     async entry(month, uid) { await gate(); return ((db().lb[month]) || {})[uid] || null; },
     async rank(month, uid) { await gate(); const i = sorted(month).findIndex(e => e.uid === uid); return i < 0 ? null : i + 1; },
     _seed(month, entries) { const d = db(); d.lb[month] = Object.assign(d.lb[month] || {}, entries); put(d); },
-    _verify(email) { const d = db(); const u = d.users[email.toLowerCase()]; if (u) { u.verified = true; put(d); } }
+    _verify(email) { const d = db(); const u = d.users[email.toLowerCase()]; if (u) { u.verified = true; put(d); } },
+    _age(email, days) { const d = db(); const u = d.users[email.toLowerCase()]; if (u) { u.createdAt = Date.now() - days * 864e5; put(d); } },
+    social: { // meniru friendReqs, friends, blocks, chats, reports, publicProfiles
+      async sendReq(to, info) { await gate(); const d = db(), u = cur(); if (!u || to === u.uid) throw errObj('permission-denied'); d.blocks = d.blocks || {}; if ((d.blocks[to] || {})[u.uid]) throw errObj('permission-denied'); d.reqs = d.reqs || {}; const id = u.uid + '_' + to; d.reqs[id] = { from: u.uid, to, ...info, status: 'pending', createdAt: Date.now() }; put(d); return id; },
+      async listReqs(uid) { await gate(); return Object.entries(db().reqs || {}).filter(([, r]) => r.to === uid || r.from === uid).map(([id, r]) => ({ id, ...r })); },
+      async respond(id, status) { await gate(); const d = db(), r = (d.reqs || {})[id], u = cur(); if (!r || !u || r.to !== u.uid || r.status !== 'pending') throw errObj('permission-denied'); r.status = status; r.respondedAt = Date.now(); put(d); return true; },
+      async deleteReq(id) { await gate(); const d = db(); delete (d.reqs || {})[id]; put(d); return true; },
+      async addFriend(uid, fid, info) { await gate(); const d = db(); d.friends = d.friends || {}; (d.friends[uid] = d.friends[uid] || {})[fid] = { ...info, since: Date.now() }; put(d); return true; },
+      async removeFriend(uid, fid) { await gate(); const d = db(); if (d.friends && d.friends[uid]) delete d.friends[uid][fid]; put(d); return true; },
+      async listFriends(uid) { await gate(); return Object.entries((db().friends || {})[uid] || {}).map(([fid, f]) => ({ uid: fid, ...f })); },
+      async block(uid, bid) { await gate(); const d = db(); d.blocks = d.blocks || {}; (d.blocks[uid] = d.blocks[uid] || {})[bid] = { at: Date.now() }; put(d); return true; },
+      async unblock(uid, bid) { await gate(); const d = db(); if (d.blocks && d.blocks[uid]) delete d.blocks[uid][bid]; put(d); return true; },
+      async listBlocks(uid) { await gate(); return Object.keys((db().blocks || {})[uid] || {}); },
+      async sendMsg(cid, from, text) { await gate(); const d = db(), [a, b] = cid.split('_'), other = from === a ? b : a, F = d.friends || {};
+        if (!(F[from] || {})[other] || !(F[other] || {})[from] || ((d.blocks || {})[other] || {})[from]) throw errObj('permission-denied');
+        d.chats = d.chats || {}; const c = d.chats[cid] || { members: [a, b], msgs: [] }; if (c.lastAt && Date.now() - c.lastAt < 1000) throw errObj('permission-denied', 'Terlalu cepat');
+        c.msgs.push({ id: 'm' + Date.now(), from, text, at: Date.now() }); c.last = text; c.lastFrom = from; c.lastAt = Date.now(); d.chats[cid] = c; put(d); return true; },
+      async listChats(uid) { await gate(); return Object.entries(db().chats || {}).filter(([, c]) => c.members.includes(uid)).map(([id, c]) => ({ id, members: c.members, last: c.last, lastFrom: c.lastFrom, lastAt: c.lastAt })); },
+      watchMsgs(cid, cb) { let last = ''; const f = () => { const c = (db().chats || {})[cid], m = c ? c.msgs.slice(-50) : [], k = m.length + ':' + (c ? c.lastAt : 0); if (k !== last) { last = k; cb(m); } }; f(); const t = setInterval(f, 700); return () => clearInterval(t); },
+      async report(r) { await gate(); const d = db(); d.reports = d.reports || []; d.reports.push({ ...r, createdAt: Date.now() }); put(d); return true; },
+      async setPublic(uid, p) { await gate(); const d = db(), u = cur(); if (!u || u.uid !== uid) throw errObj('permission-denied'); d.pub = d.pub || {}; const old = d.pub[uid]; if (old && Date.now() - old.updatedAt < 300000 && !localStorage.asm_mock_nopubwait) throw errObj('permission-denied', 'maks 1×/5 menit'); d.pub[uid] = { ...p, updatedAt: Date.now() }; put(d); return true; },
+      async getPublic(uid) { await gate(); return (db().pub || {})[uid] || null; }
+    },
+    gift: { // meniru koleksi gifts/{id} & playerCodes/{code}
+      async setCode(code, v) { await gate(); const d = db(); d.codes = d.codes || {}; if (d.codes[code] && d.codes[code].uid !== v.uid) throw errObj('permission-denied'); d.codes[code] = { uid: v.uid, apotekName: v.apotekName, apotekLower: v.apotekName.toLowerCase(), name: v.name }; put(d); return true; },
+      async getCode(code) { await gate(); const c = (db().codes || {})[code]; return c ? { code, ...c } : null; },
+      async findApotek(q) { await gate(); q = q.trim().toLowerCase(); return Object.entries(db().codes || {}).filter(([, c]) => c.apotekLower === q).slice(0, 10).map(([code, c]) => ({ code, ...c })); },
+      async send(g) { await gate(); const d = db(); const u = cur(); if (!u || u.uid !== g.from || g.to === g.from) throw errObj('permission-denied'); d.gifts = d.gifts || {}; const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); d.gifts[id] = { ...g, createdAt: Date.now(), claimed: false }; put(d); return id; },
+      async inbox(uid) { await gate(); return Object.entries(db().gifts || {}).filter(([, g]) => g.to === uid && !g.claimed).slice(0, 30).map(([id, g]) => ({ id, ...g })); },
+      async claim(id) { await gate(); const d = db(), g = (d.gifts || {})[id], u = cur(); if (!g || !u || g.to !== u.uid) throw errObj('permission-denied'); if (g.claimed) throw errObj('already-claimed', 'Sudah diklaim'); g.claimed = true; g.claimedAt = Date.now(); put(d); return g; }
+    }
   };
 }
 
@@ -82,7 +112,7 @@ async function firebaseAdapter(cfg) {
   const auth = A.getAuth(app); auth.languageCode = 'id';
   // v5: cache memori (antrean & retry dikelola sendiri oleh WAL di bawah → status kuota terlihat jelas)
   const db = F.getFirestore(app);
-  const toUser = u => u ? { uid: u.uid, email: u.email, emailVerified: !!u.emailVerified } : null;
+  const toUser = u => u ? { uid: u.uid, email: u.email, emailVerified: !!u.emailVerified, createdAt: Date.parse((u.metadata && u.metadata.creationTime) || '') || 0 } : null;
   let first; const firstAuth = new Promise(r => first = r);
   A.onAuthStateChanged(auth, u => first(toUser(u)));
   const entries = m => F.collection(db, 'leaderboard', m, 'entries');
@@ -108,7 +138,36 @@ async function firebaseAdapter(cfg) {
     async writeLB(month, uid, e) { await F.setDoc(F.doc(db, 'leaderboard', month, 'entries', uid), { name: e.name, apotekName: e.apotekName, omset: e.omset, level: e.level, frameId: e.frameId || '', logoId: e.logoId || '', dev: !!e.dev, updatedAt: F.serverTimestamp() }); return true; },
     async top(month, n = 50) { const s = await F.getDocs(F.query(entries(month), F.orderBy('omset', 'desc'), F.limit(n))); return s.docs.map(d => ({ uid: d.id, ...d.data() })); },
     async entry(month, uid) { const s = await F.getDoc(F.doc(db, 'leaderboard', month, 'entries', uid)); return s.exists() ? s.data() : null; },
-    async rank(month, uid, omset) { const c = await F.getCountFromServer(F.query(entries(month), F.where('omset', '>', omset))); return c.data().count + 1; }
+    async rank(month, uid, omset) { const c = await F.getCountFromServer(F.query(entries(month), F.where('omset', '>', omset))); return c.data().count + 1; },
+    social: { // v5.3 teman, chat, laporan, profil publik — divalidasi firestore.rules
+      async sendReq(to, info) { const u = auth.currentUser, id = u.uid + '_' + to; await withTimeout(F.setDoc(F.doc(db, 'friendReqs', id), { from: u.uid, to, fromName: info.fromName || '', fromApotek: info.fromApotek || '', fromCode: info.fromCode || '', status: 'pending', createdAt: F.serverTimestamp() })); return id; },
+      async listReqs(uid) { const q1 = F.query(F.collection(db, 'friendReqs'), F.where('to', '==', uid), F.limit(30)), q2 = F.query(F.collection(db, 'friendReqs'), F.where('from', '==', uid), F.limit(30));
+        const [a, b] = await withTimeout(Promise.all([F.getDocs(q1), F.getDocs(q2)])); return [...a.docs, ...b.docs].map(d => ({ id: d.id, ...d.data() })); },
+      respond: (id, status) => withTimeout(F.updateDoc(F.doc(db, 'friendReqs', id), { status, respondedAt: F.serverTimestamp() })),
+      deleteReq: id => withTimeout(F.deleteDoc(F.doc(db, 'friendReqs', id))),
+      addFriend: (uid, fid, info) => withTimeout(F.setDoc(F.doc(db, 'friends', uid, 'list', fid), { name: info.name || '', apotekName: info.apotekName || '', code: info.code || '', since: F.serverTimestamp() })),
+      removeFriend: (uid, fid) => withTimeout(F.deleteDoc(F.doc(db, 'friends', uid, 'list', fid))),
+      async listFriends(uid) { const s = await withTimeout(F.getDocs(F.query(F.collection(db, 'friends', uid, 'list'), F.limit(100)))); return s.docs.map(d => ({ uid: d.id, ...d.data() })); },
+      block: (uid, bid) => withTimeout(F.setDoc(F.doc(db, 'blocks', uid, 'list', bid), { at: F.serverTimestamp() })),
+      unblock: (uid, bid) => withTimeout(F.deleteDoc(F.doc(db, 'blocks', uid, 'list', bid))),
+      async listBlocks(uid) { const s = await withTimeout(F.getDocs(F.query(F.collection(db, 'blocks', uid, 'list'), F.limit(100)))); return s.docs.map(d => d.id); },
+      async sendMsg(cid, from, text) { const [a, b] = cid.split('_'), bt = F.writeBatch(db);
+        bt.set(F.doc(db, 'chats', cid), { members: [a, b], last: text, lastFrom: from, lastAt: F.serverTimestamp() });
+        bt.set(F.doc(F.collection(db, 'chats', cid, 'messages')), { from, text, at: F.serverTimestamp() }); await withTimeout(bt.commit()); return true; },
+      async listChats(uid) { const s = await withTimeout(F.getDocs(F.query(F.collection(db, 'chats'), F.where('members', 'array-contains', uid), F.limit(30)))); return s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, lastAt: x.lastAt && x.lastAt.toMillis ? x.lastAt.toMillis() : 0 }; }); },
+      watchMsgs(cid, cb, err) { return F.onSnapshot(F.query(F.collection(db, 'chats', cid, 'messages'), F.orderBy('at', 'desc'), F.limit(50)), s => cb(s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, at: x.at && x.at.toMillis ? x.at.toMillis() : Date.now() }; }).reverse()), e => err && err(e)); },
+      report: r => withTimeout(F.addDoc(F.collection(db, 'reports'), { from: r.from, target: r.target, reason: r.reason, text: (r.text || '').slice(0, 300), chatId: r.chatId || '', createdAt: F.serverTimestamp() })),
+      setPublic: (uid, p) => withTimeout(F.setDoc(F.doc(db, 'publicProfiles', uid), { ...p, updatedAt: F.serverTimestamp() })),
+      async getPublic(uid) { const s = await withTimeout(F.getDoc(F.doc(db, 'publicProfiles', uid))); if (!s.exists()) return null; const x = s.data(); return { ...x, updatedAt: x.updatedAt && x.updatedAt.toMillis ? x.updatedAt.toMillis() : 0 }; }
+    },
+    gift: { // v5.3 hadiah antar pemain — divalidasi firestore.rules (gifts/{id}, playerCodes/{code})
+      setCode: (code, v) => withTimeout(F.setDoc(F.doc(db, 'playerCodes', code), { uid: v.uid, apotekName: v.apotekName, apotekLower: v.apotekName.toLowerCase(), name: v.name, updatedAt: F.serverTimestamp() })),
+      async getCode(code) { const s = await withTimeout(F.getDoc(F.doc(db, 'playerCodes', code))); return s.exists() ? { code, ...s.data() } : null; },
+      async findApotek(q) { const s = await withTimeout(F.getDocs(F.query(F.collection(db, 'playerCodes'), F.where('apotekLower', '==', q.trim().toLowerCase()), F.limit(10)))); return s.docs.map(d => ({ code: d.id, ...d.data() })); },
+      async send(g) { const r = await withTimeout(F.addDoc(F.collection(db, 'gifts'), { from: g.from, to: g.to, type: g.type, amount: g.amount, msg: g.msg || '', fromName: g.fromName || '', fromApotek: g.fromApotek || '', fromCode: g.fromCode || '', createdAt: F.serverTimestamp(), claimed: false })); return r.id; },
+      async inbox(uid) { const s = await withTimeout(F.getDocs(F.query(F.collection(db, 'gifts'), F.where('to', '==', uid), F.where('claimed', '==', false), F.limit(30)))); return s.docs.map(d => { const x = d.data(); return { id: d.id, ...x, createdAt: x.createdAt && x.createdAt.toMillis ? x.createdAt.toMillis() : 0 }; }); },
+      claim: id => withTimeout(F.runTransaction(db, async tx => { const ref = F.doc(db, 'gifts', id), s = await tx.get(ref); if (!s.exists()) throw errObj('not-found'); const g = s.data(); if (g.claimed) throw errObj('already-claimed', 'Sudah diklaim'); tx.update(ref, { claimed: true, claimedAt: F.serverTimestamp() }); return g; }))
+    }
   };
 }
 
@@ -220,7 +279,7 @@ function resilient(primary, secondary) {
     async submitLeaderboard(month, uid, e) { enqueue({ key: 'lb:' + month + ':' + uid, kind: 'lb', month, uid, data: e }); return true; },
     flush, syncStatus: status, onSync: f => listeners.push(f),
     getTop: (m, n) => read('top', m, n), getEntry: (m, u) => read('entry', m, u), getMyRank: (m, u, o) => read('rank', m, u, o),
-    _adapter: primary, _seed: primary._seed, _verify: primary._verify, _wal: wal
+    gift: primary.gift, social: primary.social, _adapter: primary, _seed: primary._seed, _verify: primary._verify, _age: primary._age, _wal: wal
   };
 }
 

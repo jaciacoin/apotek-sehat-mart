@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.2.0';
+const GAME_VERSION = '5.3.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -24,7 +24,7 @@ const rint = (a, b) => Math.floor(rnd(a, b + 1));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const rp = n => (n < 0 ? '-Rp' : 'Rp') + String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-const rpShort = n => n >= 1e6 ? 'Rp' + (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' jt' : rp(n);
+const rpShort = n => n >= 1e12 ? 'Rp' + (n / 1e12).toFixed(n >= 1e13 ? 0 : 1).replace('.', ',') + ' T' : n >= 1e9 ? 'Rp' + (n / 1e9).toFixed(n >= 1e10 ? 0 : 1).replace('.', ',') + ' M' : n >= 1e6 ? 'Rp' + (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' jt' : rp(n);
 const rpTag = n => n >= 1000 ? 'Rp' + Math.round(n / 1000) + 'rb' : 'Rp' + n;
 const prodById = Object.fromEntries(D.products.map(p => [p.id, p]));
 const catById = Object.fromEntries(D.categories.map(c => [c.id, c]));
@@ -56,8 +56,10 @@ const batches = day => [{ q: rint(4, 6), ed: day + rint(2, 4) }, { q: rint(5, 8)
 const batchesFor = (p, day) => (p.cat === 'premium' || p.cat === 'inovasi') ? [] : batches(day); // Koleksi Premium mulai kosong (beli sendiri)
 function freshStock(day) { const st = {}; D.products.forEach(p => st[p.id] = batchesFor(p, day)); return st; }
 // ================= v5.2: CABANG, KANTOR PUSAT (KELOLA OMSET), EVENT & TENDER =================
-const STORE_KEYS = ['stock', 'shelves', 'shelfCats', 'theme', 'ownedThemes', 'vehicle', 'ownedVehicles', 'spg', 'merch', 'orders', 'clean'];
-const locById = id => D.locations.find(l => l.id === id);
+const STORE_KEYS = ['stock', 'shelves', 'shelfCats', 'theme', 'ownedThemes', 'vehicle', 'ownedVehicles', 'spg', 'merch', 'orders', 'clean', 'interior', 'impulse', 'mp', 'kas'];
+const locMemo = {};
+const baseId = id => String(id || '').split('_')[0];
+const locById = id => { if (locMemo[id]) return locMemo[id]; const [b, n] = String(id).split('_'), l = D.locations.find(x => x.id === b); if (!l) return undefined; return (locMemo[id] = n ? Object.assign({}, l, { id, base: b, n: +n, name: `${l.name} #${n}`, short: `${l.short} ${n}` }) : l); };
 const blankSt = () => ({ dO: 0, dP: 0, mO: 0, mP: 0, mKey: 0, tO: 0, tP: 0, days: 0 });
 const newBr = (mgr, day0, inv) => ({ open: true, mgr, up: { fas: 0, stok: 0, tim: 0 }, own: false, st: blankSt(), openedDay: day0, invested: inv || 0 });
 function defaultHQ() {
@@ -73,7 +75,7 @@ function sanitizeHQ(h) {
   h.rnd.done = h.rnd.done.filter(id => D.rnd.some(r => r.id === id)); if (h.rnd.cur && !D.rnd.some(r => r.id === h.rnd.cur.id)) h.rnd.cur = null;
   h.weekly = Object.assign({ wk: 0, goals: [], base: {}, cnt: { tender: 0, csr: 0, branchDay: 0 } }, h.weekly || {}); h.pl = Object.assign({ m: 1, cur: { rev: {}, exp: {} }, prev: null }, h.pl || {});
   D.invest.forEach(i => { if (!(h.inv.px[i.id] > 0)) h.inv.px[i.id] = i.start; if (!Array.isArray(h.inv.hist[i.id]) || !h.inv.hist[i.id].length) h.inv.hist[i.id] = [h.inv.px[i.id]]; });
-  Object.keys(h.br).forEach(id => { if (!locById(id)) delete h.br[id]; });
+  Object.keys(h.br).forEach(id => { if (!locById(id)) delete h.br[id]; }); h.lux = Array.isArray(h.lux) ? h.lux.filter(id => D.luxury.some(x => x.id === id)) : [];
   if (!h.br.pusat) h.br.pusat = newBr(null, 1, 0);
   Object.values(h.br).forEach(b => { b.up = Object.assign({ fas: 0, stok: 0, tim: 0 }, b.up || {}); b.st = Object.assign(blankSt(), b.st || {}); Object.keys(b.up).forEach(k => { b.up[k] = Math.max(0, Math.min(D.brMaxLv, b.up[k] | 0)); }); if (b.mgr && !D.managers.some(m => m.id === b.mgr.tier)) b.mgr = null; });
   if (!h.br[h.cur]) h.cur = 'pusat';
@@ -108,7 +110,7 @@ function brRecord(id, o, p) {
 const fxSum = k => HQ().fx[k].reduce((a, f) => a + (f.left > 0 ? f.v : 0), 0);
 function fxAdd(k, v, left, tag) { const arr = HQ().fx[k]; const i = arr.findIndex(f => f.tag === tag && tag); if (i >= 0) arr[i] = { v, left, tag }; else arr.push({ v, left, tag }); }
 const mktBonus = () => Math.max(-0.3, Math.min(D.marketingCap, fxSum('traffic')));
-const salesBonus = () => (bizLv('label') * (D.biz.find(b => b.id === 'label').sales)) + HQ().train * 0.02;
+const salesBonus = () => intMod('sales') + luxBonus('sales') + (bizLv('label') * (D.biz.find(b => b.id === 'label').sales)) + HQ().train * 0.02;
 const bizLv = id => (HQ().biz[id] || 0);
 const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const hqRent = () => { const b = curBr(); return b && b.own ? 0 : curLoc().rent; };
@@ -116,10 +118,10 @@ const locTrafficMult = () => { const l = curLoc(), season = l.season && l.season
 
 // ---------- biaya & slot cabang ----------
 const branchesOpen = () => Object.keys(HQ().br).filter(id => id !== 'pusat');
-const branchSlots = () => D.branchRules.baseSlots + (hasPass() ? 1 : 0) + HQ().slotsBought;
+const branchSlots = () => Infinity; // v5.3: tanpa batas cabang (biaya kas makin naik)
 const locMinLevel = l => Math.max(6, l.minLevel - (hasPass() ? D.branchRules.passLevelDiscount : 0));
 function locCost(l) {
-  const open = branchesOpen().map(locById);
+  const open = branchesOpen().map(locById).filter(Boolean);
   if (l.dia) return Math.round(l.dia * (1 + 0.25 * open.filter(x => x.dia).length));
   return Math.round(l.cost * (1 + D.branchRules.costStep * open.filter(x => x.cost).length) / 100000) * 100000;
 }
@@ -127,11 +129,12 @@ const upCost = (k, lv) => Math.round(D.brUpgrades.find(u => u.id === k).base * (
 const buildingPrice = l => l.rent * D.branchRules.buyoutMonths;
 function openBranchNow(id, dia) {
   const l = locById(id), H = HQ(), cost = dia ? 0 : locCost(l);
-  H.br[id] = newBr({ tier: 'junior', name: pick(D.mgrNames) }, S.day, dia ? Math.round(locCost(l) * D.diamond.exchangeValue * 0.5) : cashCost(cost));
-  H.stores[id] = newStore(); ensureAllStocks(S); float(640, 300, `🏬 Cabang ${l.city} dibuka!`, '#1565c0'); SFX.level(); checkAch();
+  H.br[id] = newBr({ tier: 'junior', name: uniqueName(baseId(id), 'Apt.') }, S.day, dia ? Math.round(locCost(l) * D.diamond.exchangeValue * 0.5) : cashCost(cost));
+  H.stores[id] = newStore(); ensureAllStocks(S); ensureCrew(id); H.br[id].visited = false; setGoal(id, H.goalWk || Math.floor((S.day - 1) / 7) + 1); H.cer = id; brbarKey = '';
+  float(640, 300, `🏬 ${storeName(id)} dibuka!`, '#1565c0'); SFX.level(); checkAch();
 }
-function newStore() { const st = { stock: freshStock(S.day), shelves: 4, shelfCats: D.shelfOrder.slice(), theme: 'standar', ownedThemes: ['standar'], vehicle: null, ownedVehicles: [], spg: [], merch: [], orders: [], clean: 100 }; return st; }
-function switchStore(id) {
+function newStore() { const st = { stock: freshStock(S.day), shelves: 4, shelfCats: D.shelfOrder.slice(), theme: 'standar', ownedThemes: ['standar'], vehicle: null, ownedVehicles: [], spg: [], merch: [], orders: [], clean: 100, interior: [], impulse: false, mp: newMp(), kas: newKas() }; return st; }
+function switchStoreOld52(id) {
   const H = HQ(); if (id === H.cur || !H.br[id]) return false;
   if (!(day.ended || day.t < 12)) { float(640, 300, '🗺️ Pindah cabang hanya bisa di awal hari / saat tutup toko', '#e65100'); SFX.err(); return false; }
   H.stores[H.cur] = {}; STORE_KEYS.forEach(k => { H.stores[H.cur][k] = S[k]; });
@@ -169,9 +172,9 @@ const invValue = () => D.invest.reduce((a, i) => a + ((HQ().inv.pos[i.id] || { u
 function passiveDay(rep, offline) {
   const H = HQ();
   Object.keys(H.br).forEach(id => {
-    if (id === H.cur || !H.br[id].open) return; const r = storeSim(id);
-    S.cash += r.profit; brRecord(id, r.rev, r.profit); plAdd('rev', 'Cabang (otomatis)', r.rev); plAdd('exp', 'HPP cabang', r.rev - r.gross); plAdd('exp', 'Sewa & gaji cabang', r.rent + r.sal);
-    rep.lines.push(`${locById(id).icon} ${locById(id).city}${id === 'pusat' ? ' (pusat, ditinggal)' : ''}: omset ${rpShort(r.rev)} · laba ${r.profit >= 0 ? '' : '−'}${rpShort(Math.abs(r.profit))}${r.noMgr ? ' ⚠️ tanpa manajer' : ''}`); rep.passive += r.profit;
+    const f = offline ? (id === H.cur ? 0 : 1) : 1 - Math.min(1, (day && day.man && day.man[id]) || (id === H.cur ? 1 : 0)); if (f < 0.02 || !H.br[id].open) return; const r = scaleSim(storeSim(id), f);
+    S.cash += r.profit; brRecordDay(id, r.rev, r.profit, offline ? 'off' + (H.offN = (H.offN || 0) + 1) : S.day); plAdd('rev', 'Cabang (otomatis)', r.rev); plAdd('exp', 'HPP cabang', r.rev - r.gross); plAdd('exp', 'Sewa & gaji cabang', r.rent + r.sal);
+    rep.lines.push(`${locById(id).icon} ${esc(storeName(id))}${f < 0.98 ? ` (otomatis ${Math.round(f * 100)}% hari)` : ''}: omset ${rpShort(r.rev)} · laba ${r.profit >= 0 ? '' : '−'}${rpShort(Math.abs(r.profit))}${r.noMgr ? ' ⚠️ tanpa manajer' : ''}`); rep.passive += r.profit;
     if (r.profit > 0) H.weekly.cnt.branchDay++;
   });
   D.biz.forEach(def => { const r = bizDaily(def); if (!r) return; S.cash += r.net; plAdd('rev', 'Bisnis sampingan', r.inc); plAdd('exp', 'Operasional bisnis', r.up + (r.incident ? r.up * 4 : 0)); rep.passive += r.net;
@@ -197,8 +200,12 @@ function offlineModal(o, next) {
 // ---------- akhir hari & awal hari ----------
 function hqEndDay(ops, wages) {
   const H = HQ(), rep = { lines: [], passive: 0 }, prof = day.income - day.spent - ops - wages;
-  brRecord(H.cur, day.income, prof); plAdd('rev', 'Penjualan toko', day.income); plAdd('exp', 'Stok toko', day.spent); plAdd('exp', 'Operasional & sewa', ops); plAdd('exp', 'Gaji', wages);
-  if (prof > 0 && H.cur !== 'pusat') H.weekly.cnt.branchDay++;
+  { const ids = Object.keys(Object.assign({ [H.cur]: 1 }, day.man || {}, day.incBy || {})), rt = rentToday();
+    ids.forEach(id => { const inc = (day.incBy || {})[id] || 0, sp = (day.spentBy || {})[id] || 0, r = rentOf(id) * Math.min(1, ((day.man || {})[id]) || 0), extra = id === H.cur ? ops - rt + wages : 0, p = inc - sp - r - extra; brRecordDay(id, inc, p); if (p > 0 && id !== 'pusat' && inc > 0) H.weekly.cnt.branchDay++; }); }
+  plAdd('rev', 'Penjualan toko', day.income); plAdd('exp', 'Stok toko', day.spent); plAdd('exp', 'Operasional & sewa', ops); plAdd('exp', 'Gaji', wages);
+  if (H.evt.pending) { const e = EVENTS.find(x => x.id === H.evt.pending); if (e) { const c = e.ch.slice().reverse().find(c => !c.cost && !c.dia) || e.ch[e.ch.length - 1], res = c.cost || c.dia ? 'Tidak diputuskan — event berlalu.' : c.fn(); H.evt.log.unshift({ day: S.day, icon: e.icon, title: e.title, pick: c.label + ' (otomatis)', res }); H.evt.log = H.evt.log.slice(0, 8); rep.lines.push(`${e.icon} Event “${e.title}” diputuskan otomatis: ${c.label}`); } H.evt.pending = null; }
+  if (H.tOffer) { rep.lines.push(`📦 Tawaran tender ${esc(H.tOffer.client)} kedaluwarsa (tidak diambil)`); H.tOffer = null; }
+  { const rd = [S.interior || [], ...Object.values(H.stores).map(st => st.interior || [])].flat().reduce((a, id) => a + ((D.interior.find(x => x.id === id) || { bonus: {} }).bonus.repDay || 0), 0) + luxBonus('repDay'); if (rd > 0) changeRep(Math.min(2, rd)); }
   passiveDay(rep, false);
   // tender
   H.tenders = H.tenders.filter(t => { if (S.day > t.due) { changeRep(-D.tenderRules.repFail); rep.lines.push(`📦 Tender ${esc(t.client)} GAGAL (lewat tenggat) · reputasi −${D.tenderRules.repFail}`); return false; } return true; });
@@ -207,7 +214,9 @@ function hqEndDay(ops, wages) {
   if (S.cash < 0) { H.neg++; if (H.neg >= D.loanRules.negDaysLimit) { H.neg = 0; changeRep(-D.loanRules.penaltyRep); rep.lines.push(`📞 Penagih utang datang! Kas negatif ${D.loanRules.negDaysLimit} hari → reputasi −${D.loanRules.penaltyRep}`); } else rep.lines.push(`⚠️ Kas negatif (${H.neg}/${D.loanRules.negDaysLimit} hari)`); } else H.neg = 0;
   // tujuan mingguan
   H.weekly.goals.forEach(g => { if (!g.done && weeklyProg(g) >= g.n) { g.done = true; S.cash += g.reward.cash || 0; if (g.reward.xp) addXP(g.reward.xp); if (g.reward.rep) changeRep(g.reward.rep); plAdd('rev', 'Hadiah tujuan mingguan', g.reward.cash || 0); rep.lines.push(`🎯 Tujuan mingguan selesai: ${g.text} → +${rp(g.reward.cash || 0)}`); SFX.level(); } });
+  checkBranchGoals(rep.lines); rollBranchGoals(S.day + 1).forEach(l => rep.lines.push(l));
   const net = invValue();
+  ipoDaily(rep.lines);
   const html = rep.lines.length ? `<div class="card hqrep"><b>🏛️ Kantor Pusat — ringkasan pasif hari ini</b> <span class="muted">(${rp(rep.passive)} dari cabang/bisnis)</span><div class="muted" style="font-size:13px;margin-top:4px">${rep.lines.join('<br>')}</div></div>` : '';
   return { html, passive: rep.passive };
 }
@@ -223,13 +232,14 @@ function rollWeekly() {
   H.weekly = { wk, base: { omset: S.stats.totalOmset, served: S.totalServed, rxOk: S.stats.rxOk, upRel: S.stats.upRel }, cnt: { tender: 0, csr: 0, branchDay: 0 }, goals: picks.map(g => { const n = g.n(S.level); return { key: g.key, n, text: g.text(n), reward: g.reward(n), done: false }; }) };
 }
 function hqStartDay() {
-  const H = HQ(); if (H.startDay === S.day) return; H.startDay = S.day; rollWeekly();
+  const H = HQ(); if (H.startDay === S.day) return; H.startDay = S.day; rollWeekly(); rollBranchGoals(S.day).forEach(l => float(640, 260, l.replace(/<[^>]+>/g, ''), '#7b1fa2'));
   if (S.day >= 4 && H.tenders.length < D.tenderRules.maxActive && S.day - H.tenderLast >= 4 && Math.random() < 0.5) { H.tenderLast = S.day; return tenderOffer(); }
   if (S.day >= 3 && !H.evt.pending && S.day - H.evt.lastDay >= 2 && Math.random() < 0.45) { const e = pickEvent(); if (e) { H.evt.pending = e.id; H.evt.lastDay = S.day; showEvent(); } }
 }
 
 // ---------- EVENT ACAK ----------
 const hasExpired = () => D.products.some(p => expiredQty(p.id) > 0);
+const EVENTS_FIX = { bpom: { label: '⚡ Perbaiki langsung pakai 💎', dia: 6, desc: 'Tim audit kilat: buang ED, bersihkan, catat suhu → pasti lolos, reputasi +4', fn: () => { fixIssues(); changeRep(4); return 'Semua beres dalam sekejap. Lolos dengan pujian! Reputasi +4.'; } }, pajak: { label: '⚡ Rapikan laporan pakai 💎', dia: 4, desc: 'Konsultan kilat — pasti aman', fn: () => 'Laporan rapi seketika, tidak ada temuan.' } };
 const EVENTS = [
   { id: 'flu', icon: '🤧', title: 'Wabah Flu di Kota!', text: 'Puskesmas melaporkan lonjakan flu & batuk-pilek. Warga mencari obat bebas dan vitamin.', w: 3, ch: [
     { label: 'Siapkan stok darurat + promo vitamin', cost: 4000000, desc: 'Pengunjung +30% selama 5 hari', fn: () => { fxAdd('traffic', 0.30, 5, 'flu'); return 'Promo vitamin jalan! Pengunjung +30% 5 hari. Pastikan stok obat bebas cukup.'; } },
@@ -262,12 +272,27 @@ const EVENTS = [
     { label: 'Jual semua saham & koin (amankan kas)', desc: 'Cairkan sebelum turun (biaya 1%)', fn: () => { const v = sellRisky(); investTick(-0.12); return `Terjual aman: kas +${rp(v)}.`; } },
     { label: 'Beli saat murah (Rp5 jt di MDKJ)', cost: 5000000, desc: 'Berisiko!', fn: () => { investTick(-0.12); const px = HQ().inv.px.mdkj, u = 5000000 * 0.99 / px, p = HQ().inv.pos.mdkj || { u: 0, cost: 0 }; p.u += u; p.cost += 5000000; HQ().inv.pos.mdkj = p; fxAdd('market', 0.012, 4, 'pasar'); return 'Kamu membeli MDKJ di harga diskon. Semoga rebound!'; } }] }
 ];
+EVENTS.forEach(e => { if (EVENTS_FIX[e.id]) e.ch.splice(1, 0, EVENTS_FIX[e.id]); });
+function fixIssues() { D.products.forEach(p => removeExpired(p.id)); S.clean = 100; day.dirt = []; S.tempDay = S.day; staticKey = ''; }
+function inspIssues() { const expN = D.products.reduce((a, p) => a + expiredQty(p.id), 0); return [expN ? `🗑️ ${expN} unit kedaluwarsa di rak` : '', S.clean < 60 ? `🧽 Kebersihan ${Math.round(S.clean)}% (min 60%)` : '', S.tempDay !== S.day ? '🌡️ Suhu hari ini belum dicatat' : ''].filter(Boolean); }
+const fixCost = n => ({ cash: 150000 * n + 100000, dia: 2 * n + 1 });
+function runInspection() {
+  day.inspDone = true; const iss = inspIssues(); if (!iss.length) return runInspectionJudge();
+  const fc = fixCost(iss.length), dd = diaDisc(fc.dia);
+  modal(`<h2>📋 Petugas inspeksi sudah di pintu!</h2><div class="card"><b>Temuan yang akan diperiksa:</b><ul style="margin:6px 0">${iss.map(t => `<li>${t}</li>`).join('')}</ul><span class="muted">Jika dibiarkan: denda ${rp(100000 * iss.length)} & reputasi −${3 * iss.length}.</span></div>
+    <div class="card prem"><b>⚡ Perbaiki langsung</b> — tim kilat membuang barang ED, membersihkan lantai & mencatat suhu sebelum petugas masuk → <b>pasti lulus</b> (+Rp300.000, reputasi +5).</div>
+    <div class="row end"><button class="btn sec" id="face">Hadapi apa adanya</button><button class="btn" id="fixc" ${S.cash < fc.cash ? 'disabled' : ''}>⚡ Perbaiki ${rp(fc.cash)}</button><button class="btn gold" id="fixd" ${S.diamonds < dd ? 'disabled' : ''}>⚡ Perbaiki 💎 ${dd}</button></div>`);
+  $('#face').onclick = runInspectionJudge;
+  $('#fixc').onclick = () => { if (S.cash < fc.cash) return SFX.err(); S.cash -= fc.cash; plAdd('exp', 'Denda & event', fc.cash); fixIssues(); SFX.ok(); runInspectionJudge(); };
+  $('#fixd').onclick = () => { if (S.diamonds < dd) return SFX.err(); S.diamonds -= dd; S.stats.diaSpent += dd; fixIssues(); SFX.ok(); cloudSave(true); runInspectionJudge(); };
+}
 function sellRisky() { const H = HQ(); let tot = 0; D.invest.filter(i => i.riskN >= 3).forEach(i => { const p = H.inv.pos[i.id]; if (!p || !p.u) return; const v = Math.round(p.u * H.inv.px[i.id] * (1 - D.investRules.fee)); tot += v; plAdd(v - p.cost >= 0 ? 'rev' : 'exp', 'Investasi (realisasi)', Math.abs(v - p.cost)); S.cash += v; delete H.inv.pos[i.id]; }); return tot; }
 function pickEvent() { const pool = EVENTS.filter(e => !e.need || e.need()); const bag = pool.flatMap(e => Array(e.w).fill(e)); return pick(bag); }
 function showEvent() {
   const H = HQ(), e = EVENTS.find(x => x.id === H.evt.pending); if (!e) { H.evt.pending = null; return; }
-  modal(`<h2>${e.icon} ${e.title}</h2><div class="card">${e.text}</div><div class="grid">${e.ch.map((c, i) => `<button class="opt evc" data-ev="${i}" ${c.cost && S.cash < c.cost ? 'disabled' : ''}><b>${c.label}</b>${c.cost ? ` <span class="price">${rp(c.cost)}</span>` : ''}<br><span class="muted">${c.desc}</span></button>`).join('')}</div><div class="muted" style="font-size:13px">Pilihan ini memengaruhi beberapa hari ke depan.</div>`);
-  $$('[data-ev]').forEach(b => b.onclick = () => { const c = e.ch[+b.dataset.ev]; if (c.cost) { if (S.cash < c.cost) return SFX.err(); S.cash -= c.cost; plAdd('exp', 'Denda & event', c.cost); }
+  modal(`<h2>${e.icon} ${e.title}</h2><div class="card">${e.text}</div><div class="grid">${e.ch.map((c, i) => `<button class="opt evc" data-ev="${i}" ${(c.cost && S.cash < c.cost) || (c.dia && S.diamonds < diaDisc(c.dia)) ? 'disabled' : ''}><b>${c.label}</b>${c.cost ? ` <span class="price">${rp(c.cost)}</span>` : ''}${c.dia ? ` <span class="price">💎 ${diaDisc(c.dia)}</span>` : ''}<br><span class="muted">${c.desc}</span></button>`).join('')}</div><div class="muted" style="font-size:13px">Pilihan ini memengaruhi beberapa hari ke depan. <b>⏳ Nanti</b> = putuskan kapan saja hari ini lewat 🏛️ Cabang & HQ → Event; bila belum diputuskan saat tutup toko, otomatis dipilih opsi tanpa biaya.</div><div class="row end"><button class="btn sec" id="later">⏳ Nanti</button></div>`);
+  $('#later').onclick = () => { closeModal(); float(640, 300, '⏳ Event menunggu di 🏛️ Cabang & HQ', '#e65100'); };
+  $$('[data-ev]').forEach(b => b.onclick = () => { const c = e.ch[+b.dataset.ev]; if (c.cost) { if (S.cash < c.cost) return SFX.err(); S.cash -= c.cost; plAdd('exp', 'Denda & event', c.cost); } if (c.dia) { const dd = diaDisc(c.dia); if (S.diamonds < dd) return SFX.err(); S.diamonds -= dd; S.stats.diaSpent += dd; cloudSave(true); }
     const res = c.fn(); H.evt.pending = null; H.evt.log.unshift({ day: S.day, icon: e.icon, title: e.title, pick: c.label, res }); H.evt.log = H.evt.log.slice(0, 8); SFX.ok(); save();
     modal(`<h2>${e.icon} ${e.title}</h2><div class="card"><b>Kamu memilih:</b> ${c.label}<br>${res}</div><div class="row end"><button class="btn" id="x">Lanjut</button></div>`); bindClose(); });
 }
@@ -277,8 +302,8 @@ function tenderOffer() {
   if (pool.length < 3) return; const items = {}; shuffle(pool).slice(0, 3).forEach(p => items[p.id] = rint(10, 28));
   const val = Object.entries(items).reduce((a, [id, n]) => a + prodById[id].sell * n, 0), t = { id: 't' + S.day + rint(10, 99), client: pick(D.tenderClients), items, due: S.day + D.tenderRules.daysLimit, reward: Math.round(val * D.tenderRules.markup / 10000) * 10000 };
   modal(`<h2>📦 Tender Baru!</h2><div class="card"><b>${esc(t.client)}</b> membuka tender pengadaan:<ul>${Object.entries(items).map(([id, n]) => `<li>${prodById[id].name} × <b>${n}</b></li>`).join('')}</ul>Tenggat: <b>hari ${t.due}</b> (${D.tenderRules.daysLimit} hari) · Hadiah <b class="price">${rp(t.reward)}</b> (×${D.tenderRules.markup} harga jual) + reputasi +${D.tenderRules.repWin}. Gagal = reputasi −${D.tenderRules.repFail}.</div>
-    <div class="row end"><button class="btn sec" id="no">Tolak</button><button class="btn gold" id="yes">Ambil tender</button></div>`);
-  $('#yes').onclick = () => { H.tenders.push(t); SFX.ok(); save(); closeModal(); }; $('#no').onclick = closeModal;
+    <div class="row end"><button class="btn sec" id="no">Tolak</button><button class="btn sec" id="later">⏳ Nanti</button><button class="btn gold" id="yes">Ambil tender</button></div>`);
+  $('#yes').onclick = () => { H.tenders.push(t); SFX.ok(); save(); closeModal(); }; $('#no').onclick = closeModal; $('#later').onclick = () => { H.tOffer = t; save(); closeModal(); float(640, 300, '⏳ Tawaran tender disimpan di 🏛️ HQ → Event (berlaku sampai tutup toko)', '#e65100'); };
 }
 function tenderCan(t) { return Object.entries(t.items).every(([id, n]) => qty(id) - expiredQty(id) >= n); }
 
@@ -289,13 +314,15 @@ function netWorth() {
   parts['Bisnis sampingan'] = D.biz.reduce((a, d) => { const lv = bizLv(d.id); return a + (lv ? Math.round((d.cost || d.dia * D.diamond.exchangeValue) * (1 + 0.5 * (lv - 1)) * D.bizSellBack) : 0); }, 0);
   parts.Gedung = Object.values(H.assets).reduce((a, x) => a + x.v, 0);
   parts['Gaya hidup'] = Math.round(H.life.reduce((a, id) => { const x = D.lifestyle.find(l => l.id === id); return a + (x.price || x.dia * D.diamond.exchangeValue) * D.lifeValue; }, 0));
+  parts['Aset mewah'] = Math.round((H.lux || []).reduce((a, id) => { const x = D.luxury.find(l => l.id === id); return a + (x ? x.cash * D.luxValue : 0); }, 0));
   parts.Cabang = Math.round(Object.entries(H.br).reduce((a, [id, b]) => a + b.invested * 0.6, 0));
+  if (H.ipo && H.ipo.listed) { parts['Saham milikmu (pasar)'] = Math.round(H.ipo.own * H.ipo.px * D.ipo.shares); delete parts.Cabang; }
   const stockOf = st => D.products.reduce((a, p) => a + ((st[p.id] || []).reduce((s, b) => s + b.q, 0)) * p.buy, 0);
   parts.Stok = Math.round(stockOf(S.stock) + Object.values(H.stores).reduce((a, s) => a + stockOf(s.stock), 0));
   parts['Pinjaman'] = -Object.values(H.loans).reduce((a, v) => a + v, 0);
   return { total: Object.values(parts).reduce((a, v) => a + v, 0), parts };
 }
-const prestige = () => HQ().life.reduce((a, id) => a + D.lifestyle.find(l => l.id === id).pres, 0);
+const prestige = () => HQ().life.reduce((a, id) => a + D.lifestyle.find(l => l.id === id).pres, 0) + (HQ().lux || []).reduce((a, id) => a + (D.luxury.find(x => x.id === id) || { pres: 0 }).pres, 0);
 const prestigeTitle = () => { const p = prestige(); return D.prestigeTitles.filter(t => p >= t[0]).pop()[1]; };
 
 // ---------- UI: KANTOR PUSAT ----------
@@ -323,58 +350,65 @@ function hqBranchCards(pays) {
     let status = '';
     if (b) {
       const st = b.st, sim = l.id !== H.cur ? storeSim(l.id) : null, mg = b.mgr && D.managers.find(m => m.id === b.mgr.tier);
-      status = `<div>Omset hari ini <b>${rpShort(st.dO)}</b> · bulan ini <b>${rpShort(st.mO)}</b> · total ${rpShort(st.tO)}<br>Laba hari ini <b style="color:${st.dP >= 0 ? '#0b7a5a' : '#d84343'}">${sgn(st.dP)}</b> · bulan ini <b style="color:${st.mP >= 0 ? '#0b7a5a' : '#d84343'}">${sgn(st.mP)}</b> · total ${sgn(st.tP)}</div>
+      status = `<div>Omset hari ini <b>${rpShort(storeOmset(l.id).today)}</b> · bulan ini <b>${rpShort(storeOmset(l.id).month)}</b> · total ${rpShort(st.tO)}<br>Laba hari ini <b style="color:${st.dP >= 0 ? '#0b7a5a' : '#d84343'}">${sgn(st.dP)}</b> · bulan ini <b style="color:${st.mP >= 0 ? '#0b7a5a' : '#d84343'}">${sgn(st.mP)}</b> · total ${sgn(st.tP)}</div>
         <div class="muted">👤 ${mg ? esc(b.mgr.name) + ' (' + mg.name.replace('Apoteker Manajer ', '') + ')' : l.id === H.cur ? 'kamu yang jaga (tanpa manajer — pasang manajer agar tetap untung saat ditinggal)' : '<b style="color:#d84343">Tanpa manajer (performa 50%)</b>'}${b.own ? ' · 🏢 gedung milik sendiri' : ''}${sim ? ` · perkiraan pasif ±${sgn(sim.profit)}/hari` : ' · <b>sedang kamu mainkan</b>'}</div>
         <div class="row" style="margin-top:6px"><button class="btn small ${sel ? '' : 'sec'}" data-a="sel" data-v="${l.id}">⚙️ Kelola</button>${l.id === H.cur ? '<span class="ptag ok">📍 SEDANG DIMAINKAN</span>' : `<button class="btn small gold" data-a="play" data-v="${l.id}">🎮 Main di sini</button><span class="muted" style="font-size:12px">(otomatis bila ditinggal)</span>`}</div>`;
     } else if (S.level < lvReq) status = `<span class="muted">🔒 Buka di Level ${lvReq}${hasPass() ? '' : ' (Paket Pionir 400💎: −4 level)'}</span>`;
-    else if (branchesOpen().length >= branchSlots()) status = `<span class="muted">🔒 Slot cabang penuh (${branchesOpen().length}/${branchSlots()}). Beli slot 💎 di bawah.</span>`;
-    else { const c = locCost(l); if (l.dia) { pays['open_' + l.id] = { dia: c, ok: () => openBranchNow(l.id, true) }; status = `<span class="ptag">💎 PREMIUM</span> ${diaBtn('open_' + l.id, c)}`; } else { pays['open_' + l.id] = { cost: c, ok: () => openBranchNow(l.id, false) }; status = payBtns('open_' + l.id, c); } }
-    return `<div class="card brc ${l.premium ? 'prem' : ''} ${sel ? 'sel' : ''}"><div class="row between"><b>${l.icon} ${l.name}</b>${l.premium ? '<span class="ptag">💎 PREMIUM</span>' : ''}</div><div class="muted" style="font-size:13px">${l.desc}</div><div style="font-size:13px;margin:4px 0">${traits}</div>${status}</div>`;
+        else { const c = locCost(l); if (l.dia) { pays['open_' + l.id] = { dia: c, ok: () => openBranchNow(l.id, true) }; status = `<span class="ptag">💎 PREMIUM</span> ${diaBtn('open_' + l.id, c)}`; } else { pays['open_' + l.id] = { cost: c, ok: () => openBranchNow(l.id, false) }; status = payBtns('open_' + l.id, c); } }
+    return `<div class="card brc ${l.premium ? 'prem' : ''} ${sel ? 'sel' : ''}"><div class="row between"><b>${l.icon} ${b ? esc(storeName(l.id)) : l.name}</b>${l.premium ? '<span class="ptag">💎 PREMIUM</span>' : ''}</div><div class="muted" style="font-size:13px">${l.desc}</div><div style="font-size:13px;margin:4px 0">${traits}</div>${status}${b ? goalLine(l.id) : ''}${extraBranches(l, pays)}</div>`;
   }).join('');
 }
 function hqBranchDetail(pays) {
   const H = HQ(), id = hqSel, l = id && locById(id), b = l && H.br[id]; if (!b) return '';
   const ups = D.brUpgrades.map(u => { const lv = b.up[u.id], c = lv < D.brMaxLv ? upCost(u.id, lv) : 0; if (c) pays['up_' + u.id] = { cost: c, ok: () => { b.up[u.id]++; b.invested += cashCost(c); } };
     return `<div class="card row"><span style="font-size:28px">${u.icon}</span><div style="flex:1"><b>${u.name}</b> <span class="muted">Lv ${lv}/${D.brMaxLv}</span><br><span class="muted" style="font-size:13px">${u.desc}</span></div>${c ? payBtns('up_' + u.id, c) : '<span class="price">✅ Maks</span>'}</div>`; }).join('');
-  const mg = b.mgr, opts = D.managers.map(m => { const cur = mg && mg.tier === m.id; pays['mg_' + m.id] = m.dia ? { dia: m.dia, ok: () => { b.mgr = { tier: m.id, name: pick(D.mgrNames) }; } } : { cost: m.hire, ok: () => { b.mgr = { tier: m.id, name: pick(D.mgrNames) }; } };
+  const mg = b.mgr, opts = D.managers.map(m => { const cur = mg && mg.tier === m.id; pays['mg_' + m.id] = m.dia ? { dia: m.dia, ok: () => { b.mgr = { tier: m.id, name: uniqueName(baseId(id), 'Apt.') }; } } : { cost: m.hire, ok: () => { b.mgr = { tier: m.id, name: uniqueName(baseId(id), 'Apt.') }; } };
     return `<div class="card row ${m.dia ? 'prem' : ''}"><div style="flex:1"><b>${m.name}</b> ${m.dia ? '<span class="ptag">💎 EKSKLUSIF</span>' : ''} ${cur ? '<span class="ptag ok">BERTUGAS</span>' : ''}<br><span class="muted" style="font-size:13px">Performa ×${m.skill} · ${m.salary ? 'gaji ' + rp(m.salary) + '/hari' : 'tanpa gaji'} · ${m.desc}</span></div>${cur ? '' : m.dia ? diaBtn('mg_' + m.id, m.dia) : payBtns('mg_' + m.id, m.hire)}</div>`; }).join('');
   let bld = ''; if (id !== 'pusat' || true) { const pr = buildingPrice(l); pays['own_' + id] = { cost: pr, ok: () => { H.assets[id] = { v: pr }; b.own = true; b.invested += cashCost(pr); } };
     bld = b.own ? `<div class="card row"><div style="flex:1">🏢 <b>Gedung milik sendiri</b> — tidak bayar sewa ${rp(l.rent)}/hari. Nilai ${rp(H.assets[id] ? H.assets[id].v : 0)}.</div><button class="btn sec small" data-a="sellBld" data-v="${id}">Jual gedung (${Math.round(D.branchRules.sellBuilding * 100)}%)</button></div>`
       : `<div class="card row"><div style="flex:1">🏢 <b>Beli gedung</b> — berhenti bayar sewa ${rp(l.rent)}/hari; gedung naik nilai tiap hari & masuk kekayaan.</div>${payBtns('own_' + id, pr)}</div>`; }
   const sim = id !== H.cur ? storeSim(id) : null;
   return `<div class="card prem"><h3 style="margin:0 0 6px">⚙️ Kelola ${l.icon} ${l.name}</h3>${sim ? `<div class="muted">Simulasi 1 hari (otomatis): ±${sim.cust} pelanggan · omset ${rpShort(sim.rev)} · sewa ${rpShort(sim.rent)} · gaji ${rpShort(sim.sal)} → <b>laba ±${sgn(sim.profit)}</b></div>` : ''}
-    <h4 style="margin:8px 0 2px">Upgrade cabang</h4>${ups}<h4 style="margin:8px 0 2px">Manajer</h4>${opts}${bld}</div>`;
+    ${id !== 'pusat' ? `<div class="row"><input id="rnm" maxlength="28" placeholder="${esc(storeName(id))}" style="flex:1"><button class="btn sec small" data-a="rename" data-v="${id}">✏️ Ganti nama</button></div>` : ''}${crewCards(id)}<h4 style="margin:8px 0 2px">Upgrade cabang</h4>${ups}<h4 style="margin:8px 0 2px">Manajer</h4>${opts}${bld}</div>`;
 }
 function openHQ(tab = 'ringkas', sel = null) {
   const H = HQ(); hqTab = tab; if (sel !== undefined && sel !== null) hqSel = sel; else if (tab !== 'cabang') hqSel = null;
   const pays = {}; let body = '';
-  const tabs = [['ringkas', '📊 Ringkasan'], ['cabang', '🗺️ Cabang'], ['invest', '📈 Investasi'], ['bisnis', '🏭 Bisnis'], ['program', '📣 Program'], ['uang', '💰 Pinjaman & Aset'], ['event', '🎪 Event & Tender']];
+  if (H.cer) { const cid = H.cer; H.cer = null; save(); return ceremony(cid); }
+  const tabs = [['ringkas', '📊 Ringkasan'], ['cabang', '🗺️ Cabang'], ['keuangan', '💰 Keuangan'], ['usaha', '🏭 Usaha & Program'], ['event', '🎪 Event & Tender'], ['ipo', '📈 IPO & Saham']];
+  const TABMAP = { invest: 'keuangan', uang: 'keuangan', bisnis: 'usaha', program: 'usaha' }, tabHi = TABMAP[tab] || tab;
+  const subs = tab === 'keuangan' ? ['invest', 'uang'] : tab === 'usaha' ? ['bisnis', 'program'] : [tab];
+  const TABINFO = { ipo: 'Bawa perusahaan apotekmu IPO di bursa fiktif setelah mencapai target. Harga saham harian mengikuti kinerja.', ringkas: 'Kekayaan bersih (aset) & omset per toko — dua angka terpisah.', cabang: 'Buka cabang tanpa batas (biaya kas makin naik), pasang manajer, upgrade. Pindah toko kapan saja.', keuangan: 'Investasi uang menganggur, pinjaman & aset.', usaha: 'Bisnis sampingan, marketing, CSR, pelatihan & R&D.', event: 'Event acak, tender & tujuan mingguan.' };
+  body += `<div class="muted" style="font-size:13px;margin:-4px 0 6px">${TABINFO[tabHi] || ''}</div>`;
   const nw = netWorth(), rep = pays;
-  if (tab === 'ringkas') {
+  for (const tb of subs) {
+  if (subs.length > 1) body += `<h3 style="margin:10px 0 4px">${{ invest: '📈 Investasi', uang: '🏦 Pinjaman & Aset', bisnis: '🏭 Bisnis sampingan', program: '📣 Program' }[tb]}</h3>`;
+  if (tb === 'ringkas') {
     const parts = Object.entries(nw.parts).filter(([, v]) => v);
-    body = `<div class="row top" style="gap:14px"><div class="card center" style="flex:1"><div class="muted">Kekayaan bersih pemilik</div><div style="font-size:34px;font-weight:900;color:#0b7a5a">${rp(nw.total)}</div><span class="ptag">${prestigeTitle()}</span> <span class="muted">· prestise ${prestige()}</span>
+    body += `<div class="row top" style="gap:14px"><div class="card center" style="flex:1"><div class="muted">Kekayaan bersih pemilik</div><div style="font-size:34px;font-weight:900;color:#0b7a5a">${rp(nw.total)}</div><span class="ptag">${prestigeTitle()}</span> <span class="muted">· prestise ${prestige()}</span>
         <div class="muted" style="font-size:12px;text-align:left;margin-top:6px">${parts.map(([k, v]) => `${k}: <b>${sgn(v)}</b>`).join(' · ')}</div></div>
       <div class="card" style="flex:1"><b>🧑‍🤝‍🧑 Moral karyawan</b> ${H.morale}/100<div class="hbar wide"><div style="width:${H.morale}%"></div></div><span class="muted" style="font-size:12px">Memengaruhi kesabaran pelanggan & performa cabang (moral turun 3/hari).</span>
         <div style="margin-top:6px"><b>📣 Efek aktif</b>: ${[...H.fx.traffic.map(f => `🚶${pct(f.v)} ${f.left}h`), ...H.fx.patience.map(f => `😌${pct(f.v)} ${f.left}h`), ...H.fx.cost.map(f => `💸${pct(f.v)} ${f.left}h`), ...H.fx.slow.map(f => `🐌 ${f.left}h`)].join(' · ') || '<span class="muted">tidak ada</span>'}</div></div></div>
+      ${omsetTable()}
       <div class="row top" style="gap:14px">${plTable(H.pl.cur, `📒 Laba-rugi bulan game ke-${H.pl.m} (30 hari)`)}${plTable(H.pl.prev, '📒 Bulan sebelumnya')}</div>
       <p class="muted" style="font-size:13px">💡 Ide: cabang & bisnis menghasilkan kas pasif tiap hari; investasi menumbuhkan uang menganggur (dengan risiko); program marketing/CSR/R&D memperkuat toko. Lokasi, slot & fitur eksklusif <b>💎</b> jauh lebih hemat daripada kas.</p>`;
-  } else if (tab === 'cabang') {
-    const slotN = H.slotsBought, nextSlot = D.branchRules.slotDia[slotN];
-    if (nextSlot) pays.slot = { dia: nextSlot, ok: () => { H.slotsBought++; } };
-    body = `${hqMap()}<div class="row"><span class="pill dark" style="margin-left:0">Slot cabang ${branchesOpen().length}/${branchSlots()}${hasPass() ? ' (termasuk bonus Paket Pionir)' : ''}</span>${nextSlot ? `<span class="muted">Slot tambahan:</span> ${diaBtn('slot', nextSlot)}` : '<span class="muted">Slot maksimal tercapai.</span>'}${hasPass() ? '' : '<span class="muted" style="font-size:12px">Paket Pionir 💎400 (menu Fitur Khusus): buka cabang lebih awal + 1 slot gratis.</span>'}</div>
+  } else if (tb === 'ipo') {
+    body += ipoHTML();
+  } else if (tb === 'cabang') {
+    body += `${hqMap()}<div class="row"><span class="pill dark" style="margin-left:0">🏬 ${branchesOpen().length} cabang dibuka · tanpa batas</span><span class="muted" style="font-size:13px">Tiap cabang baru (kas) makin mahal ±${Math.round(D.branchRules.costStep * 100)}%. Lokasi sama bisa dibuka lagi (cabang #2, #3…). Lokasi PREMIUM tetap 💎.</span></div>
       ${hqSel ? hqBranchDetail(pays) : ''}<div class="grid">${hqBranchCards(pays)}</div>
-      <div class="muted" style="font-size:13px">Cabang yang tidak kamu mainkan berjalan <b>otomatis</b> tiap hari game (dan ±1 hari per 10 menit saat offline, maks 6). Pindah cabang bisa di awal hari / saat tutup toko; stok, rak & staf tiap cabang terpisah.</div>`;
-  } else if (tab === 'invest') {
+      <div class="muted" style="font-size:13px">Cabang yang tidak kamu mainkan berjalan <b>otomatis</b> tiap hari game (dan ±1 hari per 10 menit saat offline, maks 6). Pindah toko <b>kapan saja</b> lewat tombol 📍 di kiri atas — tanpa jeda; stok, rak, interior & kru tiap cabang terpisah.</div>`;
+  } else if (tb === 'invest') {
     const cap = i => (i.id === 'depo' ? D.investRules.depoCap : D.investRules.capBase + D.investRules.capPerLevel * S.level);
-    body = `<div class="demo">⚠️ Pasar FIKTIF & hanya permainan — bukan saran investasi. Harga berubah tiap hari game. Biaya jual/beli ${D.investRules.fee * 100}%. Batas per instrumen mengikuti levelmu.</div><div class="grid">${D.invest.map(i => {
+    body += `<div class="demo">⚠️ Pasar FIKTIF & hanya permainan — bukan saran investasi. Harga berubah tiap hari game. Biaya jual/beli ${D.investRules.fee * 100}%. Batas per instrumen mengikuti levelmu.</div><div class="grid">${D.invest.map(i => {
       const px = H.inv.px[i.id], hist = H.inv.hist[i.id], chg = hist.length > 1 ? px / hist[hist.length - 2] - 1 : 0, pos = H.inv.pos[i.id] || { u: 0, cost: 0 }, val = pos.u * px, gain = val - pos.cost;
       return `<div class="card"><div class="row between"><b>${i.icon} ${i.name}</b><span class="ptag ${i.riskN <= 2 ? 'ok' : ''}">${i.risk}</span></div><div class="muted" style="font-size:13px">${i.desc}</div>
         <div class="row between"><div>Harga <b>${rp(px)}</b> <span style="color:${chg >= 0 ? '#2e7d32' : '#c62828'}">${pct(chg)}</span></div>${spark(hist)}</div>
         <div style="font-size:13px">Punya: <b>${rpShort(val)}</b>${pos.u ? ` · modal ${rpShort(pos.cost)} · <b style="color:${gain >= 0 ? '#2e7d32' : '#c62828'}">${gain >= 0 ? 'untung' : 'rugi'} ${rpShort(Math.abs(gain))}</b>` : ''} <span class="muted">(batas ${rpShort(cap(i))})</span></div>
         <div class="row"><button class="btn small" data-a="invBuy" data-v="${i.id}|1000000" ${S.cash < 1000000 ? 'disabled' : ''}>Beli 1jt</button><button class="btn small" data-a="invBuy" data-v="${i.id}|5000000" ${S.cash < 5000000 ? 'disabled' : ''}>5jt</button><button class="btn small" data-a="invBuy" data-v="${i.id}|20000000" ${S.cash < 20000000 ? 'disabled' : ''}>20jt</button>
         <button class="btn small sec" data-a="invSell" data-v="${i.id}|0.5" ${pos.u ? '' : 'disabled'}>Jual ½</button><button class="btn small sec" data-a="invSell" data-v="${i.id}|1" ${pos.u ? '' : 'disabled'}>Jual semua</button></div></div>`; }).join('')}</div>`;
-  } else if (tab === 'bisnis') {
-    body = `<p class="muted">Bisnis sampingan menghasilkan kas pasif tiap hari (acak ±25%), tapi punya biaya operasional & risiko insiden. Naikkan level untuk pendapatan lebih besar.</p><div class="grid">${D.biz.map(d => {
+  } else if (tb === 'bisnis') {
+    body += `<p class="muted">Bisnis sampingan menghasilkan kas pasif tiap hari (acak ±25%), tapi punya biaya operasional & risiko insiden. Naikkan level untuk pendapatan lebih besar.</p><div class="grid">${D.biz.map(d => {
       const lv = bizLv(d.id), locked = S.level < d.minLevel, price = d.cost || 0, upc = d.cost ? Math.round(d.cost * D.bizUpMult * (lv) / 100000) * 100000 : 0;
       const next = lv < 3 ? (lv ? (d.cost ? upc : d.dia * 2) : (d.cost || d.dia)) : 0, key = lv ? 'bu_' + d.id : 'bb_' + d.id;
       if (next) pays[key] = d.cost ? { cost: next, ok: () => { H.biz[d.id] = lv + 1; } } : { dia: lv ? Math.round(d.dia * 0.8) : d.dia, ok: () => { H.biz[d.id] = lv + 1; } };
@@ -382,18 +416,18 @@ function openHQ(tab = 'ringkas', sel = null) {
       return `<div class="card ${d.exclusive ? 'prem' : ''}"><div class="row between"><b>${d.icon} ${d.name}</b>${d.exclusive ? '<span class="ptag">💎 EKSKLUSIF</span>' : ''}${lv ? `<span class="ptag ok">Lv ${lv}/3</span>` : ''}</div><div class="muted" style="font-size:13px">${d.desc}</div>
         <div style="font-size:13px">${d.inc ? `Pendapatan ±${rpShort(d.inc * D.bizMult[Math.max(0, lv - 1)])}/hr · ` : ''}biaya ${rpShort(d.upkeep)}/hr${d.risk ? ` · risiko insiden ${Math.round(d.risk * 100)}%/hr` : ''}${d.inc && !lv ? ` → bersih ±${rpShort(est)}/hr` : ''}${lv && d.inc ? ` → bersih ±${rpShort(est)}/hr` : ''}</div>
         <div class="row">${locked ? `<span class="muted">🔒 Level ${d.minLevel}</span>` : next ? (d.cost ? payBtns(key, next, lv ? '⬆️ ' : 'Beli ') : diaBtn(key, lv ? Math.round(d.dia * 0.8) : d.dia)) : '<span class="price">✅ Level maksimal</span>'}${lv ? `<button class="btn sec small" data-a="bizSell" data-v="${d.id}">Jual (${Math.round(D.bizSellBack * 100)}%)</button>` : ''}</div></div>`; }).join('')}</div>`;
-  } else if (tab === 'program') {
+  } else if (tb === 'program') {
     const lab = bizLv('lab') > 0, cur = H.rnd.cur;
-    body = `<h3>📣 Marketing</h3><div class="grid">${D.marketing.map(m => { const on = H.fx.traffic.find(f => f.tag === 'mkt_' + m.id); return `<div class="card row"><span style="font-size:30px">${m.icon}</span><div style="flex:1"><b>${m.name}</b> ${on ? `<span class="ptag ok">aktif ${on.left} hari</span>` : ''}<br><span class="muted" style="font-size:13px">${m.desc}</span></div><button class="btn small" data-a="mkt" data-v="${m.id}" ${S.cash < m.cost ? 'disabled' : ''}>${rpShort(m.cost)}</button></div>`; }).join('')}</div><div class="muted" style="font-size:12px">Total bonus marketing dibatasi +${D.marketingCap * 100}%.</div>
+    body += `<h3>📣 Marketing</h3><div class="grid">${D.marketing.map(m => { const on = H.fx.traffic.find(f => f.tag === 'mkt_' + m.id); return `<div class="card row"><span style="font-size:30px">${m.icon}</span><div style="flex:1"><b>${m.name}</b> ${on ? `<span class="ptag ok">aktif ${on.left} hari</span>` : ''}<br><span class="muted" style="font-size:13px">${m.desc}</span></div><button class="btn small" data-a="mkt" data-v="${m.id}" ${S.cash < m.cost ? 'disabled' : ''}>${rpShort(m.cost)}</button></div>`; }).join('')}</div><div class="muted" style="font-size:12px">Total bonus marketing dibatasi +${D.marketingCap * 100}%.</div>
       <h3>🤲 CSR — reputasi & citra</h3><div class="grid">${D.csr.map(c => { const left = (H.csrAt[c.id] || -99) + c.cd - S.day; return `<div class="card row"><span style="font-size:30px">${c.icon}</span><div style="flex:1"><b>${c.name}</b><br><span class="muted" style="font-size:13px">Reputasi +${c.rep} · +${c.xp} XP · jeda ${c.cd} hari</span></div><button class="btn small" data-a="csr" data-v="${c.id}" ${S.cash < c.cost || left > 0 ? 'disabled' : ''}>${left > 0 ? left + ' hr lagi' : rpShort(c.cost)}</button></div>`; }).join('')}</div>
       <h3>🧑‍🤝‍🧑 Karyawan (moral ${H.morale}/100 · pelatihan ${H.train}/5)</h3><div class="grid">${D.staffProg.map(c => `<div class="card row"><span style="font-size:30px">${c.icon}</span><div style="flex:1"><b>${c.name}</b><br><span class="muted" style="font-size:13px">${c.desc}</span></div><button class="btn small" data-a="staff" data-v="${c.id}" ${S.cash < c.cost || (c.train && H.train >= 5) ? 'disabled' : ''}>${rpShort(c.cost)}</button></div>`).join('')}</div>
       <h3>🔬 R&D — produk eksklusif ${lab ? '<span class="ptag ok">Lab: riset −35% waktu</span>' : ''}</h3>${cur ? `<div class="card prem"><b>Sedang riset: ${D.rnd.find(r => r.id === cur.id).name}</b> — sisa ${cur.left} hari <button class="btn gold small" data-a="rndFast" data-v="1" ${S.diamonds < diaDisc(D.rndFast.dia * cur.left) ? 'disabled' : ''}>⚡ Riset kilat 💎 ${diaDisc(D.rndFast.dia * cur.left)}</button></div>` : ''}<div class="grid">${D.rnd.map(r => { const done = H.rnd.done.includes(r.id), days = Math.max(1, Math.round(r.days * (lab ? 1 - D.rndFast.labCut : 1))), need = r.lab && !lab;
       return `<div class="card ${done ? 'got' : ''}"><b>${r.name}</b> ${done ? '<span class="ptag ok">SELESAI</span>' : ''}<br><span class="muted" style="font-size:13px">Membuka: ${r.products.map(id => D.rndProducts.find(p => p.id === id).name).join(', ')} · ${days} hari${r.lab ? ' · butuh Laboratorium' : ''}</span>
         ${done ? '' : `<div class="row"><button class="btn small" data-a="rnd" data-v="${r.id}" ${S.cash < r.cost || cur || need ? 'disabled' : ''}>${need ? '🔒 Butuh Lab' : rpShort(r.cost)}</button></div>`}</div>`; }).join('')}</div>
       <div class="muted" style="font-size:13px">Produk Inovasi: pasang kategorinya di rak lewat Upgrade → Atur Rak. Margin ±45% (lebih tinggi dari produk biasa).</div>`;
-  } else if (tab === 'uang') {
+  } else if (tb === 'uang') {
     const nwv = nw.total;
-    body = `<h3>🏦 Pinjaman — ekspansi lebih cepat, ada bunganya</h3><div class="grid">${D.loans.map(L => { const pr = H.loans[L.id] || 0, room = Math.max(0, L.max - pr), locked = S.level < L.minLevel, rate = L.rate * (vipOn() ? 1 - D.loanRules.primeDiscount : 1);
+    body += `<h3>🏦 Pinjaman — ekspansi lebih cepat, ada bunganya</h3><div class="grid">${D.loans.map(L => { const pr = H.loans[L.id] || 0, room = Math.max(0, L.max - pr), locked = S.level < L.minLevel, rate = L.rate * (vipOn() ? 1 - D.loanRules.primeDiscount : 1);
       return `<div class="card"><b>${L.icon} ${L.name}</b><br><span class="muted" style="font-size:13px">${L.desc}${vipOn() ? ' (Prime: −25% bunga)' : ''}</span><div style="font-size:13px">Pinjaman: <b>${rp(pr)}</b> · bunga/hari ${rp(Math.round(pr * rate))} · plafon sisa ${rpShort(room)}</div>
         <div class="row">${locked ? `<span class="muted">🔒 Level ${L.minLevel}</span>` : `<button class="btn small" data-a="loan" data-v="${L.id}|10000000" ${room < 10000000 ? 'disabled' : ''}>Pinjam 10jt</button><button class="btn small" data-a="loan" data-v="${L.id}|${room}" ${room < 1000000 ? 'disabled' : ''}>Maks (${rpShort(room)})</button>`}<button class="btn sec small" data-a="repay" data-v="${L.id}|10000000" ${pr && S.cash >= Math.min(pr, 10000000) ? '' : 'disabled'}>Bayar 10jt</button><button class="btn sec small" data-a="repay" data-v="${L.id}|${pr}" ${pr && S.cash >= pr ? '' : 'disabled'}>Lunasi</button></div></div>`; }).join('')}</div>
       <div class="muted" style="font-size:13px">⚠️ Kas negatif ${D.loanRules.negDaysLimit} hari berturut-turut → penagih utang datang (reputasi −${D.loanRules.penaltyRep}). Bunga dipotong otomatis tiap hari.</div>
@@ -403,12 +437,13 @@ function openHQ(tab = 'ringkas', sel = null) {
       return `<div class="card row ${x.dia ? 'prem' : ''}"><span style="font-size:32px">${x.icon}</span><div style="flex:1"><b>${x.name}</b> ${x.dia ? '<span class="ptag">💎 EKSKLUSIF</span>' : ''}<br><span class="muted" style="font-size:13px">Prestise +${x.pres}</span></div>${own ? '<span class="price">✅ Dimiliki</span>' : x.dia ? diaBtn('life_' + x.id, x.dia) : payBtns('life_' + x.id, x.price)}</div>`; }).join('')}</div>`;
   } else {
     const pend = H.evt.pending;
-    body = `${pend ? `<div class="demo">📣 Ada event menunggu keputusan! <button class="btn small gold" data-a="showEvt" data-v="1">Putuskan</button></div>` : ''}
+    body += `${pend ? `<div class="demo">📣 Ada event menunggu keputusan! <button class="btn small gold" data-a="showEvt" data-v="1">Putuskan</button></div>` : ''}${H.tOffer ? `<div class="demo">📦 Tawaran tender <b>${esc(H.tOffer.client)}</b>: ${Object.entries(H.tOffer.items).map(([id, n]) => `${prodById[id].name} ×${n}`).join(', ')} · hadiah ${rp(H.tOffer.reward)} · tenggat hari ${H.tOffer.due} <button class="btn small gold" data-a="tAcc">Ambil</button><button class="btn small sec" data-a="tDec">Tolak</button></div>` : ''}
       <h3>🎯 Tujuan mingguan (minggu ${H.weekly.wk})</h3><div class="grid">${H.weekly.goals.map(g => { const p = Math.min(g.n, weeklyProg(g)); return `<div class="card ${g.done ? 'got' : ''}"><b>${g.done ? '✅' : '⬜'} ${g.text}</b><div class="hbar wide"><div style="width:${p / g.n * 100}%"></div></div><span class="muted" style="font-size:13px">${key52(g, p)} · hadiah ${rpShort(g.reward.cash || 0)}${g.reward.rep ? ' + rep' : ''}</span></div>`; }).join('') || '<span class="muted">Mulai hari baru untuk mendapat tujuan.</span>'}</div>
       <h3>📦 Tender & pesanan massal</h3>${H.tenders.length ? `<div class="grid">${H.tenders.map(t => { const can = tenderCan(t); return `<div class="card"><b>${esc(t.client)}</b> <span class="muted">· tenggat hari ${t.due}</span><ul style="margin:4px 0">${Object.entries(t.items).map(([id, n]) => `<li>${prodById[id].name} × ${n} <span class="muted">(stok ${Math.max(0, qty(id) - expiredQty(id))})</span></li>`).join('')}</ul><div class="row between"><b class="price">${rp(t.reward)}</b><button class="btn small gold" data-a="tender" data-v="${t.id}" ${can ? '' : 'disabled'}>${can ? '🚚 Kirim dari stok toko ini' : 'Stok kurang'}</button></div></div>`; }).join('')}</div>` : '<div class="muted">Belum ada tender aktif. Tender baru datang tiap ±4–8 hari.</div>'}
       <h3>🗞️ Kejadian terakhir</h3>${H.evt.log.length ? H.evt.log.map(l => `<div class="card small">${l.icon} <b>Hari ${l.day}: ${l.title}</b> — ${esc(l.pick)}<br><span class="muted">${l.res}</span></div>`).join('') : '<div class="muted">Belum ada kejadian.</div>'}`;
   }
-  modal(`<h2>🏛️ Kantor Pusat <span class="muted" style="font-size:14px">· ${curLoc().icon} ${curLoc().name} · 💰 ${rp(S.cash)} · 💎 ${S.diamonds.toLocaleString('id-ID')}</span></h2><div class="tabs wrap">${tabs.map(([k, l]) => `<button class="btn small ${tab === k ? '' : 'sec'}" data-hq="${k}">${l}${k === 'event' && (H.evt.pending || H.tenders.length) ? ' •' : ''}</button>`).join('')}</div>${body}<div class="row end">${closeBtn()}</div>`, true);
+  }
+  modal(`<h2>🏛️ Cabang & HQ <span class="muted" style="font-size:14px">· ${curLoc().icon} ${esc(storeName())} · 💰 ${rp(S.cash)} · 💎 ${S.diamonds.toLocaleString('id-ID')}</span></h2><div class="tabs wrap">${tabs.map(([k, l]) => `<button class="btn small ${tabHi === k ? '' : 'sec'}" data-hq="${k}">${l}${k === 'event' && (H.evt.pending || H.tenders.length || H.tOffer) ? ' •' : ''}</button>`).join('')}</div>${body}<div class="row end">${closeBtn()}</div>`, true);
   $$('[data-hq]').forEach(b => b.onclick = () => openHQ(b.dataset.hq, null));
   $$('[data-bp]').forEach(g => g.onclick = () => { hqSel = H.br[g.dataset.bp] ? g.dataset.bp : null; openHQ('cabang', hqSel); });
   Object.values(pays).forEach(h => h.after = () => openHQ(hqTab, hqSel)); bindPay(pays);
@@ -417,8 +452,9 @@ function openHQ(tab = 'ringkas', sel = null) {
 }
 const key52 = (g, p) => g.key === 'omset' ? `${rpShort(p)} / ${rpShort(g.n)}` : `${p} / ${g.n}`;
 const HQACT = {
+  ipo: v => { ipoGo(+v); return 'noreload'; }, ipoDiv: v => { IPO().div = +v; }, ipoBuy: v => { ipoTrade('buy', +v); }, ipoSell: v => { ipoTrade('sell', +v); },
   sel: id => { hqSel = hqSel === id ? null : id; },
-  play: id => { if (switchStore(id)) { closeModal(); return 'noreload'; } return 'noreload'; },
+  play: id => { switchStore(id); return 'noreload'; },
   sellBld: id => { const H = HQ(), a = H.assets[id]; if (!a) return; const v = Math.round(a.v * D.branchRules.sellBuilding); S.cash += v; delete H.assets[id]; H.br[id].own = false; float(640, 300, `🏢 Gedung terjual +${rp(v)}`, '#0b7a5a'); SFX.ok(); },
   invBuy: (id, amt) => { const H = HQ(), i = D.invest.find(x => x.id === id), a = +amt; if (S.cash < a) return SFX.err(); const cap = i.id === 'depo' ? D.investRules.depoCap : D.investRules.capBase + D.investRules.capPerLevel * S.level, held = (H.inv.pos[id] ? H.inv.pos[id].u * H.inv.px[id] : 0);
     if (held + a > cap) { float(640, 300, 'Melewati batas investasi (naik level untuk menaikkan)', '#e65100'); return SFX.err(); }
@@ -434,11 +470,1077 @@ const HQACT = {
   loan: (id, amt) => { const L = D.loans.find(x => x.id === id), H = HQ(), a = Math.round(+amt); if (a <= 0 || (H.loans[id] || 0) + a > L.max) return SFX.err(); H.loans[id] = (H.loans[id] || 0) + a; S.cash += a; float(640, 300, `🏦 Pinjaman cair +${rp(a)}`, '#1565c0'); SFX.ok(); },
   repay: (id, amt) => { const H = HQ(), pr = H.loans[id] || 0, a = Math.min(pr, Math.round(+amt)); if (a <= 0 || S.cash < a) return SFX.err(); S.cash -= a; H.loans[id] = pr - a; if (H.loans[id] <= 0) delete H.loans[id]; SFX.ok(); },
   tender: tid => { const H = HQ(), t = H.tenders.find(x => x.id === tid); if (!t || !tenderCan(t)) return SFX.err(); Object.entries(t.items).forEach(([id, n]) => { removeExpired(id); take(id, n); }); S.cash += t.reward; plAdd('rev', 'Tender', t.reward); changeRep(D.tenderRules.repWin); addXP(80); H.tenders = H.tenders.filter(x => x !== t); H.weekly.cnt.tender++; H.tenderDone++; float(640, 300, `📦 Tender selesai +${rp(t.reward)}`, '#0b7a5a'); SFX.level(); },
-  showEvt: () => { showEvent(); return 'noreload'; }
+  showEvt: () => { showEvent(); return 'noreload'; },
+  tAcc: () => { const H = HQ(); if (H.tOffer) { H.tenders.push(H.tOffer); H.tOffer = null; SFX.ok(); } },
+  tDec: () => { HQ().tOffer = null; },
+  rename: id => { const v = ($('#rnm') || {}).value; if (!renameStore(id, v)) { float(640, 300, 'Nama 3–28 huruf/angka', '#d84343'); SFX.err(); } else SFX.ok(); },
+  openNew: id => { },
+  lux: id => { openLux(); return 'noreload'; }
 };
 
+// ================= v5.3: CABANG UNIK, KRU BERBEDA, INTERIOR 💎, PINDAH CABANG LANCAR, OMSET PER TOKO, HUB, HADIAH =================
+const BR_TAG = { pusat: '', mall: 'Mall', rs: 'RS', bdg: 'Bandung', sby: 'Surabaya', jkt: 'Jakarta', bali: 'Bali' };
+const isBranch = () => !!(S && S.hq && S.hq.cur !== 'pusat');
+const locStyle = id => D.locStyle[baseId(id || (S && S.hq ? S.hq.cur : 'pusat'))] || D.locStyle.pusat;
+function storeName(id) {
+  const H = S.hq; id = id || (H ? H.cur : 'pusat'); const b = H && H.br[id];
+  if (b && b.customName) return b.customName;
+  const base = (S.apotekName || 'Apotek Sehat Mart').trim(); const l = locById(id) || { short: '' }; return id === 'pusat' ? base : `${base} ${BR_TAG[id] || (l.n ? (BR_TAG[l.base] || l.short) + ' ' + l.n : l.short)}`;
+}
+const storeIcon = id => (locById(id) || { icon: '🏪' }).icon;
+const NAME_RE = /^[\p{L}\p{N} .,'&\-]{3,28}$/u;
+function renameStore(id, nm) {
+  const b = HQ().br[id]; if (!b || id === 'pusat') return false; nm = String(nm || '').trim().replace(/\s+/g, ' ');
+  if (!nm) delete b.customName; else { if (!NAME_RE.test(nm)) return false; b.customName = nm; }
+  staticKey = ''; brbarKey = ''; save(); return true;
+}
+// ---------- kru unik per cabang ----------
+const HONOR = /^(Suster|Bidan|Pak|Bu|Mas|Mbak|Cak|Ning|Bang|Mpok|Kang|Teh|Ceu|Aa|Neng|Arek)\b/;
+const baseName = n => String(n || '').replace(/^Apt\.\s+/i, '').trim().toLowerCase();
+function usedNames(m) {
+  m = m || S; const H = m.hq, set = new Set(['dina', 'rini', 'arga']), add = n => { if (n) set.add(baseName(n)); };
+  (m.spg || []).forEach(s => add(s.name)); Object.values(H.stores || {}).forEach(st => (st.spg || []).forEach(s => add(s.name)));
+  Object.values((m.kas || {}).st || {}).forEach(k => add(k && k.name)); Object.values(H.stores || {}).forEach(st => Object.values((st.kas || {}).st || {}).forEach(k => add(k && k.name)));
+  Object.values(H.br).forEach(b => { if (b.mgr) add(b.mgr.name); Object.values(b.crew || {}).forEach(c => add(c && c.name)); });
+  return set;
+}
+function uniqueName(locId, prefix, used) {
+  used = used || usedNames(); const okP = n => !prefix || !HONOR.test(n);
+  for (const pool of [D.namePool[locId] || [], D.namePool.general]) {
+    const c = shuffle(pool.slice()).find(n => okP(n) && !used.has(baseName(n)));
+    if (c) { used.add(baseName(c)); return (prefix ? prefix + ' ' : '') + c; }
+  }
+  for (let i = 2; i < 999; i++) { const c = pick(D.namePool.general) + ' ' + i; if (!used.has(baseName(c))) { used.add(baseName(c)); return (prefix ? prefix + ' ' : '') + c; } }
+  return 'Kru ' + rint(100, 999);
+}
+function ensureCrew(id, m) {
+  m = m || S; const b = m.hq.br[id]; if (!b || id === 'pusat') return; if (!b.crew || typeof b.crew !== 'object') b.crew = {}; let used = null;
+  D.crewRoles.forEach(r => { const c = b.crew[r.id]; if (!c || !c.name) { used = used || usedNames(m); b.crew[r.id] = { name: uniqueName(baseId(id), r.prefix, used), seed: ((Math.random() * 1e9) | 0) || 7 }; } else if (!(c.seed > 0)) c.seed = ((Math.random() * 1e9) | 0) || 7; });
+}
+function dedupeCrew(m) { // migrasi: nama yang sama di beberapa toko → ganti dengan nama baru (pusat dipertahankan)
+  const H = m.hq, seen = new Set(['dina', 'rini', 'arga']);
+  const fix = (o, k, loc, prefix) => { const n = o && o[k]; if (!n) return; const b0 = baseName(n); if (seen.has(b0)) o[k] = uniqueName(baseId(loc), prefix, seen); else seen.add(b0); };
+  ['pusat', ...Object.keys(H.br).filter(id => id !== 'pusat')].forEach(id => {
+    const spg = id === H.cur ? m.spg : (H.stores[id] || {}).spg; (spg || []).forEach(s => { fix(s, 'name', id, ''); });
+    const b = H.br[id]; if (!b) return; if (b.mgr) fix(b.mgr, 'name', id, 'Apt.'); if (b.crew) D.crewRoles.forEach(r => fix(b.crew[r.id], 'name', id, r.prefix));
+  });
+}
+const crewName = (role, id) => { const H = HQ(); id = id || H.cur; if (id === 'pusat') { const d = compDef(role); return d ? d.person : ''; } ensureCrew(id); const c = H.br[id].crew[role]; return c ? c.name : ''; };
+const personOf = def => isBranch() ? crewName(def.id) : def.person;
+function seeded(seed, fn) { let s = (seed >>> 0) || 1; const r0 = Math.random; Math.random = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; try { return fn(); } finally { Math.random = r0; } }
+const CREW_SKINS = ['#f6d5bd', '#ecbf9c', '#dca47f', '#c98a62', '#a8704c', '#865438'], CREW_HAIR = ['#1b1b1b', '#2e1d12', '#4a2f1d', '#6b4426'];
+const crewCache = new Map();
+function crewLook(role, id) {
+  const H = HQ(); id = id || H.cur; if (id === 'pusat') return null; ensureCrew(id); const c = H.br[id].crew[role]; if (!c) return null;
+  const st = locStyle(id), sk = compSkin(), key = [id, role, c.seed, sk ? sk.id : ''].join('|'); if (crewCache.has(key)) return crewCache.get(key);
+  const L = seeded(c.seed, () => {
+    const skin = pick(CREW_SKINS), hij = Math.random() < 0.5, hair = pick(CREW_HAIR), hijC = pick(['#ffffff', st.trim || '#e0f2f1', st.uniform || '#90a4ae', '#90a4ae', '#f8bbd0']), style = pick(['short', 'long', 'bun', 'spiky']);
+    if (role === 'apoteker') { const L = P.make('apoteker'); Object.assign(L, { skin, shirt: st.uniform || L.shirt, glasses: Math.random() < 0.5 }); if (hij) L.hijab = hijC; else { delete L.hijab; L.hairStyle = style; L.hair = hair; } return L; }
+    if (role === 'kasir') { const L = P.make('kasir'); Object.assign(L, { skin, shirt: st.uniform || L.shirt, cap: st.cap || st.uniform, hair, hairStyle: style }); if (hij) { L.hijab = hijC; delete L.cap; } if (st.batik) L.batik = true; return L; }
+    const def = compDef(role) || {};
+    return P.make('pendamping', { uniform: sk ? sk.uniform : (st.uniform || def.uniform), trim: sk ? sk.trim : (st.trim || def.trim), skin, hair: hij ? null : (style === 'spiky' ? 'short' : style), hijab: hij ? hijC : null });
+  });
+  crewCache.set(key, L); return L;
+}
+function drawCrewAt(role, fallback, x, y) {
+  const L = crewLook(role) || fallback; P.draw(ctx, L, x, y, 0, false);
+  if (!isBranch()) return; const nm = crewName(role); if (!nm) return; const w = Math.max(56, nm.length * 6.2 + 14);
+  rr(ctx, x - w / 2, y - 98, w, 14, 7, locStyle().uniform || '#0b7a5a'); txt(ctx, nm, x, y - 91, 8.5, '#fff');
+}
+function compactStocks() { // v5.3: banyak cabang → gabungkan batch stok cabang pasif (batas 400 KB Firestore)
+  const H = HQ(); Object.keys(H.stores).forEach(id => { if (id === H.cur) return; const st = H.stores[id].stock || {}; Object.keys(st).forEach(k => { const b = st[k]; if (Array.isArray(b) && b.length > 1) { const q = b.reduce((a, x) => a + (x.q || 0), 0); st[k] = q > 0 ? [{ q, ed: Math.min(...b.filter(x => x.q > 0).map(x => x.ed)) }] : []; } }); });
+}
+const crewPicCache = new Map();
+function crewCards(id) { // kartu kru dengan potret (tiap cabang orang berbeda)
+  if (id === 'pusat') return ''; const H = HQ(); ensureCrew(id);
+  return `<div class="crew"><b>👥 Kru ${esc(storeName(id))}</b><div class="crewl">${D.crewRoles.map(r => { const c = H.br[id].crew[r.id]; if (!c) return ''; const k = id + '|' + r.id + '|' + c.seed;
+    if (!crewPicCache.has(k)) { const cv = document.createElement('canvas'); cv.width = 84; cv.height = 112; const L = crewLook(r.id, id); if (L) P.draw(cv.getContext('2d'), L, 42, 108, 0, false, { size: 1.5 }); crewPicCache.set(k, cv.toDataURL()); }
+    return `<div class="crewc"><img src="${crewPicCache.get(k)}" alt=""><b>${esc(c.name)}</b><small>${esc(r.label)}</small></div>`; }).join('')}</div></div>`;
+}
+// ---------- gaya visual per cabang ----------
+const hasInt = id => (S.interior || []).includes(id);
+function styleSig() { return [S.theme, S.hq ? S.hq.cur : 'pusat', (S.interior || []).join(','), seasonId()].join('/'); }
+function seasonsNow() {
+  const d = wibDate(), m = +d.slice(5, 7), dd = +d.slice(8, 10);
+  return D.seasons.filter(s => (s.test && s.test(m, dd)) || (s.ranges && s.ranges.some(([a, b]) => d >= a && d <= b)));
+}
+let seasonMemo = { d: '', v: [] };
+const seasons = () => { const d = wibDate(); if (seasonMemo.d !== d) seasonMemo = { d, v: seasonsNow() }; return seasonMemo.v; };
+const seasonId = () => { const s = seasons()[0]; return s ? s.id : ''; };
+const seasonTraffic = () => seasons().reduce((a, s) => a + s.traffic, 0) * (hasInt('musiman') ? 2 : 1);
+function intMod(k) { if (!S || !S.interior) return 0; return S.interior.reduce((a, id) => { const it = D.interior.find(x => x.id === id); return a + (it && it.bonus[k] || 0); }, 0); }
+function demandCats() { const l = curLoc(), s = seasons().flatMap(x => x.cats); return [...new Set([...l.demand, ...s])]; }
+function pickPromo() { const u = unlockedCats(), pref = demandCats().filter(c => u.includes(c)); return pref.length && Math.random() < 0.6 ? pick(pref) : pick(u); }
+function localLook() {
+  const H = S && S.hq, cr = H && D.localCrowd[baseId(H.cur)];
+  if (!cr || Math.random() < 0.4) return P.random();
+  const L = P.make(pick(cr.types));
+  if (cr.hoodie && Math.random() < cr.hoodie && !L.hijab) L.hoodie = true;
+  if (cr.tourist && Math.random() < cr.tourist) { Object.assign(L, { shirt: pick(['#ff8a65', '#4dd0e1', '#fff176', '#aed581', '#f48fb1']), batik: true, cap: Math.random() < 0.5 ? '#fff3e0' : null, glasses: true, skin: pick(['#f6d5bd', '#f3c6a5', '#ecbf9c']) }); if (!L.cap) delete L.cap; }
+  return L;
+}
+// ---------- omset per toko & pindah cabang tanpa menunggu ----------
+function segClose() { // catat waktu main, omset & belanja segmen toko saat ini (dipanggil saat pindah & tutup toko)
+  if (!day || !day.man) return; const id = HQ().cur, t = Math.min(day.len, day.t);
+  day.man[id] = Math.min(1, (day.man[id] || 0) + Math.max(0, t - day.enterT) / day.len); day.enterT = t;
+  day.incBy[id] = (day.incBy[id] || 0) + (day.income - day.incAt); day.incAt = day.income;
+  day.spentBy[id] = (day.spentBy[id] || 0) + (day.spent - day.spentAt); day.spentAt = day.spent;
+}
+function daySegInit() { day.man = {}; day.enterT = 0; day.incBy = {}; day.spentBy = {}; day.incAt = 0; day.spentAt = 0; }
+const liveInc = id => !day || !day.incBy ? 0 : (day.incBy[id] || 0) + (id === HQ().cur ? day.income - day.incAt : 0);
+function storeOmset(id) { // {today, month} — omset toko ini saja (bukan kekayaan/aset)
+  const b = HQ().br[id]; if (!b) return { today: 0, month: 0 }; const st = b.st, mk = monthKey(), rec = !!(day && day.reportShown), live = rec ? 0 : liveInc(id);
+  return { today: Math.round(rec ? (st.dDay === S.day - 1 ? st.dO : 0) : live), month: Math.round((st.mKey === mk ? st.mO : 0) + live) };
+}
+function allOmset() { return Object.keys(HQ().br).reduce((a, id) => { const o = storeOmset(id); a.today += o.today; a.month += o.month; return a; }, { today: 0, month: 0 }); }
+function rentOf(id) { const b = HQ().br[id], l = locById(id); return b && b.own ? 0 : l.rent; }
+function rentToday() { const ids = Object.keys(day.man || {}); if (!ids.length) return hqRent(); return Math.round(ids.reduce((a, id) => a + rentOf(id) * Math.min(1, day.man[id]), 0)); }
+let switching = false;
+function switchStore(id, opt = {}) {
+  const H = HQ(); if (id === H.cur || !H.br[id] || switching) return false;
+  switching = true; const done = () => { switching = false; };
+  showTrans(id);
+  requestAnimationFrame(() => requestAnimationFrame(() => { // kerja berat sesudah overlay tampil → UI tidak terasa macet
+    try { doSwitch(id); } catch (e) { console.error(e); }
+    setTimeout(() => { hideTrans(); done(); afterSwitch(id, opt); }, 260);
+  }));
+  return true;
+}
+function doSwitch(id) {
+  const H = HQ(); if (!day.ended) segClose();
+  H.stores[H.cur] = {}; STORE_KEYS.forEach(k => { H.stores[H.cur][k] = S[k]; });
+  const st = H.stores[id] || newStore(); delete H.stores[id]; STORE_KEYS.forEach(k => { S[k] = st[k] !== undefined ? st[k] : newStore()[k]; });
+  H.cur = id; ensureAllStocks(S); ensureCrew(id); staticKey = ''; spriteCache.clear(); envReset(); brbarKey = ''; hudCache = '';
+  if (day.ended && day.reportShown) newDay();
+  else { // pindah di tengah hari: jam tetap jalan, pelanggan toko lama pulang tanpa penalti
+    customers = []; floats = []; flies = []; spawnT = 0.8; comp.task = null;
+    day.promoCat = pickPromo(); day.dirt = []; delivery = { orders: makeOrders(), busy: 0, current: null };
+  }
+  save();
+}
+function afterSwitch(id) {
+  SFX.chime(); float(640, 300, `📍 ${storeName(id)}`, '#1565c0');
+  const b = HQ().br[id]; if (b && !b.visited) { b.visited = true; save(); if (!$('#modal').classList.contains('hidden')) closeModal(); firstVisit(id); }
+  else if (!$('#modal').classList.contains('hidden') && $('#mbox').dataset.keep !== '1') closeModal();
+}
+function brRecordDay(id, o, p, dayKey) {
+  const b = HQ().br[id]; if (!b) return; const st = b.st, mk = monthKey(), dk = dayKey == null ? S.day : dayKey;
+  if (st.mKey !== mk) { st.mKey = mk; st.mO = 0; st.mP = 0; }
+  if (st.dDay !== dk) { st.dDay = dk; st.dO = 0; st.dP = 0; st.days++; }
+  o = Math.round(o); p = Math.round(p); st.dO += o; st.dP += p; st.mO += o; st.mP += p; st.tO += o; st.tP += p;
+}
+// ---------- target mini per cabang & rivalitas ----------
+function rollBranchGoals(dn = S.day) {
+  const H = HQ(), wk = Math.floor((dn - 1) / 7) + 1; if ((H.goalWk || 0) === wk) return [];
+  const out = [];
+  if (H.goalWk && Object.keys(H.br).length >= 2) { // tutup minggu lalu → cabang laba terbaik
+    let best = null, bv = -Infinity; Object.entries(H.br).forEach(([id, b]) => { const g = b.goal; if (!g) return; const v = b.st.tP - (g.baseP || 0); if (v > bv) { bv = v; best = id; } });
+    if (best && bv > 0) { S.cash += D.rivalBonus; plAdd('rev', 'Hadiah rivalitas cabang', D.rivalBonus); H.rival = { wk: H.goalWk, id: best }; out.push(`👑 Cabang terbaik minggu ${H.goalWk}: <b>${esc(storeName(best))}</b> (laba ${sgn(bv)}) → +${rp(D.rivalBonus)}`); }
+  }
+  H.goalWk = wk;
+  Object.entries(H.br).forEach(([id, b]) => { setGoal(id, wk); });
+  return out;
+}
+function setGoal(id, wk) { const H = HQ(), b = H.br[id]; { const l = locById(id), target = Math.round((D.branchGoal.base + l.foot * D.branchGoal.perFoot) / 1e6) * 1e6; b.goal = { wk, target, base: b.st.tO, baseP: b.st.tP, done: false }; } }
+function goalProg(id) { const b = HQ().br[id], g = b && b.goal; if (!g) return 0; return b.st.tO - g.base + (day && !day.reportShown ? liveInc(id) : 0); }
+function checkBranchGoals(lines) {
+  Object.entries(HQ().br).forEach(([id, b]) => { const g = b.goal; if (!g || g.done || b.st.tO - g.base < g.target) return; g.done = true; const cash = Math.round(g.target * D.branchGoal.reward); S.cash += cash; addXP(D.branchGoal.xp); plAdd('rev', 'Target cabang', cash); lines.push(`🏁 Target mingguan ${esc(storeName(id))} tercapai (${rpShort(g.target)}) → +${rp(cash)} & +${D.branchGoal.xp} XP`); });
+}
+// ---------- album interior ----------
+function interiorOwnedAll() { const s = new Set(S.interior || []); Object.values(HQ().stores).forEach(st => (st.interior || []).forEach(id => s.add(id))); return s; }
+function checkAlbum() {
+  S.album = S.album || { got: [] }; const n = interiorOwnedAll().size; let msg = '';
+  D.albumRewards.forEach(r => { if (n >= r.n && !S.album.got.includes(r.n)) { S.album.got.push(r.n); S.cash += r.cash; addXP(r.xp); msg = `📒 Album interior: ${r.title}! +${rp(r.cash)} +${r.xp} XP`; } });
+  if (msg) { float(640, 280, msg, '#7b1fa2'); SFX.level(); }
+}
+function buyInterior(id) {
+  const it = D.interior.find(x => x.id === id); if (!it || hasInt(id) || (it.loc && it.loc !== baseId(HQ().cur))) return false;
+  S.interior = [...(S.interior || []), id]; staticKey = ''; spriteCache.clear(); checkAlbum(); float(640, 300, `${it.icon} ${it.name} terpasang!`, '#7b1fa2'); return true;
+}
+// ---------- migrasi v5.3 ----------
+function sanitize53(m) {
+  const H = m.hq, okInt = (arr, loc) => [...new Set((Array.isArray(arr) ? arr : []).filter(id => { const it = D.interior.find(x => x.id === id); return it && (!it.loc || it.loc === baseId(loc)); }))];
+  m.interior = okInt(m.interior, H.cur); Object.entries(H.stores).forEach(([id, st]) => { st.interior = okInt(st.interior, id); });
+  Object.entries(H.br).forEach(([id, b]) => {
+    if (typeof b.st.mKey !== 'string') { b.st.mKey = monthKey(); } // v5.2 memakai bulan game (angka) → kini bulan kalender (sama dgn peringkat)
+    if (b.visited === undefined) b.visited = id === 'pusat'; if (b.customName && !NAME_RE.test(b.customName)) delete b.customName;
+  });
+  dedupeCrew(m); Object.keys(H.br).forEach(id => ensureCrew(id, m));
+  m.album = Object.assign({ got: [] }, m.album || {}); m.album.got = (m.album.got || []).filter(n => D.albumRewards.some(r => r.n === n));
+  m.gift = Object.assign({ d: '', n: 0, dia: 0, cash: 0, rd: '', rdia: 0, log: [] }, m.gift || {}); if (!Array.isArray(m.gift.log)) m.gift.log = [];
+  m.tour53 = !!m.tour53; if (H.tOffer && !(H.tOffer.items && H.tOffer.client)) H.tOffer = null;
+}
+const V53_NOTICE = 'Update v5.3! 🏬 Tiap cabang kini punya suasana sendiri (mal, rumah sakit, Bandung, Surabaya, Jakarta, Bali) dengan kru berbeda, nama cabang mengikuti nama apotekmu, pindah cabang kapan saja lewat tombol 📍 di kiri atas, omset per toko di HUD, interior eksklusif 💎, menu lebih ringkas, dan kirim hadiah ke teman. Progresmu tetap aman.';
+
+// ---------- v5.3 gambar: lingkungan sekitar cabang, interior 💎, dekor musim, rak impuls ----------
+function lcg(seed) { let s = seed >>> 0 || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+function drawFloorPattern(g, th) {
+  const pat = hasInt('marmer') ? 'marmer' : th.pattern; if (!pat) return; const R = lcg(pat.length * 977 + 13), top = WALL_B, bot = BOTTOM;
+  g.save(); g.beginPath(); g.rect(0, top, W, bot - top); g.clip();
+  if (pat === 'marble' || pat === 'marmer') { g.lineWidth = 1.2; for (let i = 0; i < (pat === 'marmer' ? 46 : 26); i++) { let x = R() * W, y = top + R() * (bot - top); g.strokeStyle = pat === 'marmer' ? (i % 4 ? 'rgba(120,110,100,.18)' : 'rgba(201,162,39,.45)') : 'rgba(120,100,140,.13)'; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += 20 + R() * 40; y += (R() - 0.5) * 26; g.lineTo(x, y); } g.stroke(); }
+    if (pat === 'marmer') { const sh = g.createLinearGradient(0, top, W, bot); sh.addColorStop(0, 'rgba(255,255,255,.25)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(255,255,255,.18)'); g.fillStyle = sh; g.fillRect(0, top, W, bot - top); } }
+  else if (pat === 'wood') { for (let y = top; y < bot; y += 18) { g.fillStyle = (y / 18) % 2 ? 'rgba(90,60,30,.06)' : 'rgba(255,255,255,.06)'; g.fillRect(0, y, W, 18); g.fillStyle = 'rgba(90,60,30,.18)'; g.fillRect(0, y, W, 1); const off = ((y / 18) % 3) * 70; for (let x = off - 200; x < W + 200; x += 210) { const sx = x + (BOTTOM - y) * SKEW * 0.2; g.fillRect(sx, y, 1.2, 18); } } }
+  else if (pat === 'terrazzo' || pat === 'granite') { const cols = pat === 'terrazzo' ? ['rgba(255,255,255,.7)', 'rgba(191,54,12,.35)', 'rgba(121,85,72,.35)', 'rgba(255,193,7,.35)'] : ['rgba(38,50,56,.35)', 'rgba(255,255,255,.6)', 'rgba(96,125,139,.35)']; for (let i = 0; i < 900; i++) { g.fillStyle = cols[i % cols.length]; const r = pat === 'terrazzo' ? 1 + R() * 2.6 : 0.6 + R() * 1.4; g.beginPath(); g.ellipse(R() * W, top + R() * (bot - top), r * 1.4, r, R() * 3, 0, 7); g.fill(); } }
+  else if (pat === 'tile') { g.strokeStyle = 'rgba(0,121,107,.12)'; g.lineWidth = 2; for (let y = top + 16; y < bot; y += 64) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); } g.fillStyle = 'rgba(0,150,136,.10)'; for (let y = top + 40; y < bot; y += 64) for (let x = 40; x < W; x += 128) { g.fillRect(x + (BOTTOM - y) * SKEW, y, 16, 8); } }
+  g.restore();
+}
+// ---- lingkungan sekitar (di balik kaca etalase) ----
+const ENV_GY = 122; // garis jalan/lantai luar
+function sky(g, a, b, y1 = ENV_GY) { const s = g.createLinearGradient(0, 0, 0, y1); s.addColorStop(0, a); s.addColorStop(1, b); g.fillStyle = s; g.fillRect(0, 0, W, y1); }
+function bldg(g, x, y, w, h, body, win, cols = 4, rows = 6, R) { g.fillStyle = body; g.fillRect(x, y, w, h); const cw = w / cols, rh = Math.min(14, h / rows); for (let r = 0; r * rh < h - 6; r++) for (let c = 0; c < cols; c++) { g.fillStyle = R && R() < 0.25 ? '#fff59d' : win; g.fillRect(x + c * cw + cw * 0.18, y + 4 + r * rh, cw * 0.64, rh * 0.55); } }
+function palm(g, x, y, h) { g.strokeStyle = '#6d4c41'; g.lineWidth = 4; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 8, y - h / 2, x + 4, y - h); g.stroke(); g.fillStyle = '#2e7d32'; for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + (k - 2.5) * 0.55; g.beginPath(); g.ellipse(x + 4 + Math.cos(a) * 14, y - h + Math.sin(a) * 6 + 4, 16, 4, a, 0, 7); g.fill(); } }
+function tree(g, x, y, r, c = '#43a047') { g.fillStyle = '#6d4c41'; g.fillRect(x - 2, y - r, 4, r); g.fillStyle = c; g.beginPath(); g.arc(x, y - r - r * 0.4, r * 0.8, 0, 7); g.arc(x - r * 0.5, y - r, r * 0.6, 0, 7); g.arc(x + r * 0.5, y - r, r * 0.6, 0, 7); g.fill(); }
+function pine(g, x, y, h, c = '#2e5d3a') { g.fillStyle = c; for (let k = 0; k < 3; k++) poly(g, [[x, y - h + k * h * 0.22], [x - h * 0.28 + k * 2, y - h * 0.45 + k * h * 0.2], [x + h * 0.28 - k * 2, y - h * 0.45 + k * h * 0.2]], c); g.fillStyle = '#5d4037'; g.fillRect(x - 1.5, y - h * 0.2, 3, h * 0.2); }
+function drawEnvStatic(g, env) {
+  const R = lcg(env.length * 131 + 7), GY = ENV_GY;
+  if (env === 'street') {
+    const wx = day && day.weather === 'hujan' ? ['#90a4ae', '#cfd8dc'] : day && day.weather === 'panas' ? ['#ffb74d', '#ffe0b2'] : ['#4fc3f7', '#e1f5fe']; sky(g, wx[0], wx[1]);
+    const cols = ['#ffcc80', '#ef9a9a', '#a5d6a7', '#90caf9', '#fff59d', '#ce93d8', '#bcaaa4']; for (let i = 0; i < 12; i++) { const x = i * 112 - 20, h = 60 + (i * 37) % 40, c = cols[i % cols.length]; g.fillStyle = c; g.fillRect(x, GY - 14 - h, 108, h); g.fillStyle = shade(c, 0.8); g.fillRect(x, GY - 14 - h, 108, 8); for (let k = 0; k < 3; k++) { g.fillStyle = 'rgba(178,235,242,.85)'; g.fillRect(x + 10 + k * 32, GY - 4 - h + 12, 22, 14); } g.fillStyle = '#eceff1'; g.fillRect(x + 6, GY - 40, 96, 26); txt(g, ['TOKO EMAS', 'WARUNG', 'BENGKEL', 'BAKERY', 'LAUNDRY', 'FOTOKOPI', 'KLINIK'][i % 7], x + 54, GY - 27, 8, shade(c, 0.5)); }
+    tree(g, 150, GY - 10, 16); tree(g, 760, GY - 10, 18, '#388e3c'); tree(g, 1180, GY - 10, 15);
+    g.fillStyle = '#9e9e9e'; g.fillRect(0, GY - 10, W, 10); g.fillStyle = '#fff'; for (let x = 0; x < W; x += 44) g.fillRect(x, GY - 6, 22, 1.5); g.fillStyle = '#bdbdbd'; g.fillRect(0, GY - 12, W, 2);
+  } else if (env === 'mall') {
+    sky(g, '#fff8ee', '#efe4d4'); for (let x = 30; x < W; x += 120) { rr(g, x, 6, 70, 6, 3, '#fffde7'); const lg = g.createRadialGradient(x + 35, 10, 2, x + 35, 10, 60); lg.addColorStop(0, 'rgba(255,248,220,.6)'); lg.addColorStop(1, 'rgba(255,248,220,0)'); g.fillStyle = lg; g.fillRect(x - 25, 0, 120, 70); }
+    const shops = [['FASHION', '#ad1457'], ['KOPI KITA', '#6d4c41'], ['GADGET+', '#1565c0'], ['BUKU', '#2e7d32'], ['SEPATU', '#ef6c00'], ['TOYS', '#f9a825'], ['SALON', '#8e24aa'], ['FOOD COURT', '#c62828'], ['OPTIK', '#00838f']];
+    for (let i = 0; i < 9; i++) { const x = i * 145 - 10; g.fillStyle = '#f5efe6'; g.fillRect(x, 16, 140, 26); g.fillStyle = shops[(i + 3) % 9][1]; g.fillRect(x + 8, 18, 124, 8); txt(g, shops[(i + 3) % 9][0], x + 70, 22, 7, '#fff'); g.fillStyle = 'rgba(178,235,242,.6)'; g.fillRect(x + 8, 27, 124, 14); }
+    g.fillStyle = 'rgba(178,235,242,.45)'; g.fillRect(0, 42, W, 14); g.fillStyle = '#b0bec5'; g.fillRect(0, 42, W, 3); g.fillRect(0, 55, W, 2); for (let x = 10; x < W; x += 40) g.fillRect(x, 42, 2, 14);
+    for (let i = 0; i < 9; i++) { const x = i * 145 - 20, [nm, c] = shops[i]; g.fillStyle = '#fafafa'; g.fillRect(x, 58, 140, GY - 58); g.fillStyle = c; g.fillRect(x + 6, 62, 128, 14); txt(g, nm, x + 70, 69, 9, '#fff');
+      const gl = g.createLinearGradient(0, 78, 0, GY); gl.addColorStop(0, 'rgba(225,245,254,.95)'); gl.addColorStop(1, 'rgba(187,222,251,.8)'); g.fillStyle = gl; g.fillRect(x + 6, 78, 128, GY - 80);
+      for (let k = 0; k < 3; k++) { g.fillStyle = shade(c, 0.8 + 0.3 * R()); rr(g, x + 18 + k * 38, 92 + R() * 8, 20, 22, 4, shade(c, 0.9 + R() * 0.4)); } g.fillStyle = '#90a4ae'; g.fillRect(x + 68, 78, 2, GY - 80); }
+    // eskalator di jendela kanan
+    poly(g, [[690, GY], [722, GY], [890, 58], [858, 58]], '#cfd8dc'); poly(g, [[694, GY - 2], [716, GY - 2], [884, 60], [862, 60]], '#78909c');
+    for (let k = 0; k < 16; k++) { const t = k / 16, x = 700 + t * 168, y = GY - 4 - t * 60; g.fillStyle = '#b0bec5'; g.fillRect(x, y, 14, 2); }
+    g.strokeStyle = '#263238'; g.lineWidth = 3; g.beginPath(); g.moveTo(688, GY - 22); g.lineTo(856, 36); g.stroke(); g.fillStyle = 'rgba(178,235,242,.5)'; poly(g, [[688, GY - 20], [856, 38], [858, 58], [690, GY]]);
+    g.fillStyle = '#d7ccc8'; g.fillRect(0, GY - 2, W, 4); // lantai mal mengilap
+    rr(g, 36, 84, 150, 18, 9, '#d81b60'); txt(g, '🛍️ MIDNIGHT SALE 50%', 111, 93, 9, '#fff');
+  } else if (env === 'rs') {
+    sky(g, '#81d4fa', '#e1f5fe');
+    g.fillStyle = '#fafafa'; g.fillRect(0, 8, W, GY - 8); g.fillStyle = '#e0f2f1'; g.fillRect(0, 8, W, 6);
+    for (let r = 0; r < 4; r++) for (let x = 12; x < W; x += 46) { g.fillStyle = r === 3 ? '#b2dfdb' : '#4fc3f7'; g.fillRect(x, 22 + r * 18, 30, 10); }
+    rr(g, 470, 12, 340, 26, 6, '#00897b'); txt(g, 'RS SEHAT SENTOSA', 640, 25, 16, '#fff'); g.fillStyle = '#e53935'; g.fillRect(440, 14, 22, 22); g.fillStyle = '#fff'; g.fillRect(447, 17, 8, 16); g.fillRect(443, 21, 16, 8);
+    // IGD (kiri)
+    g.fillStyle = '#c62828'; poly(g, [[6, 64], [214, 64], [204, 78], [16, 78]], '#c62828'); txt(g, 'IGD 24 JAM', 110, 71, 10, '#fff'); g.fillStyle = 'rgba(178,235,242,.9)'; g.fillRect(40, 80, 140, GY - 80); g.fillStyle = '#90a4ae'; g.fillRect(109, 80, 2, GY - 80);
+    // taman & parkir (kanan)
+    g.fillStyle = '#a5d6a7'; g.fillRect(668, 96, 236, GY - 96); tree(g, 700, GY - 2, 16); tree(g, 870, GY - 2, 18, '#388e3c'); rr(g, 760, 100, 60, 6, 2, '#8d6e63'); g.fillRect(764, 106, 3, 8); g.fillRect(812, 106, 3, 8);
+    rr(g, 836, 70, 20, 20, 4, '#1565c0'); txt(g, 'P', 846, 80, 12, '#fff'); g.fillStyle = '#90a4ae'; g.fillRect(845, 90, 2, 24);
+    g.fillStyle = '#9e9e9e'; g.fillRect(0, GY - 6, W, 6); g.fillStyle = '#fff'; for (let x = 0; x < W; x += 40) g.fillRect(x, GY - 4, 20, 1.5);
+  } else if (env === 'bdg') {
+    sky(g, '#b3cde0', '#eef4f2');
+    g.fillStyle = '#7fa7a0'; g.beginPath(); g.moveTo(0, 70); [[160, 34], [300, 52], [470, 22], [560, 30], [700, 18], [860, 44], [1000, 28], [1140, 48], [1280, 36], [1280, GY], [0, GY]].forEach(([x, y]) => g.lineTo(x, y)); g.fill();
+    g.fillStyle = '#5b8c6e'; g.beginPath(); g.moveTo(0, 86); [[200, 64], [380, 80], [560, 58], [760, 76], [960, 60], [1140, 78], [1280, 66], [1280, GY], [0, GY]].forEach(([x, y]) => g.lineTo(x, y)); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.45)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(100 + i * 220, 74 + (i % 2) * 8, 120, 7, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#7cb342'; for (let y = 92; y < 108; y += 5) { g.fillRect(0, y, W, 2.5); }
+    for (let x = 8; x < W; x += 34 + R() * 30) pine(g, x, 110, 22 + R() * 16);
+    rr(g, 26, 78, 72, 30, 3, '#efebe9'); poly(g, [[22, 80], [62, 64], [102, 80]], '#8d6e63'); txt(g, 'FACTORY OUTLET', 62, 94, 6.5, '#5d4037');
+    rr(g, 720, 74, 90, 34, 3, '#fff8e1'); poly(g, [[714, 76], [765, 58], [816, 76]], '#bf360c'); txt(g, 'KAMPUS', 765, 92, 8, '#5d4037');
+    g.fillStyle = '#9e9e9e'; g.fillRect(0, GY - 10, W, 10); g.fillStyle = '#d7ccc8'; g.fillRect(0, GY - 12, W, 3);
+  } else if (env === 'sby') {
+    sky(g, '#ffb74d', '#fff3e0', 80); g.fillStyle = 'rgba(255,241,118,.9)'; g.beginPath(); g.arc(600, 34, 20, 0, 7); g.fill(); g.fillStyle = 'rgba(255,241,118,.25)'; g.beginPath(); g.arc(600, 34, 36, 0, 7); g.fill();
+    g.fillStyle = '#1565c0'; g.fillRect(0, 70, W, 26); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1; for (let x = 0; x < W; x += 24) { g.beginPath(); g.moveTo(x, 80 + (x % 48 ? 6 : 0)); g.lineTo(x + 10, 80 + (x % 48 ? 6 : 0)); g.stroke(); }
+    // jembatan (kiri)
+    g.fillStyle = '#eceff1'; g.fillRect(0, 66, 230, 4); [60, 170].forEach(px => { g.fillStyle = '#cfd8dc'; g.fillRect(px - 3, 18, 6, 52); g.strokeStyle = 'rgba(207,216,220,.9)'; g.lineWidth = 1; for (let k = 1; k < 7; k++) { g.beginPath(); g.moveTo(px, 22); g.lineTo(px - k * 9, 66); g.moveTo(px, 22); g.lineTo(px + k * 9, 66); g.stroke(); } });
+    // pelabuhan (kanan): crane & kontainer
+    [700, 800].forEach(cx => { g.fillStyle = '#c62828'; g.fillRect(cx, 22, 5, 60); g.fillRect(cx + 40, 22, 5, 60); g.fillRect(cx - 14, 20, 76, 6); g.fillRect(cx + 18, 26, 3, 20); });
+    const cc = ['#e53935', '#1e88e5', '#43a047', '#fb8c00', '#6d4c41', '#00897b']; for (let r = 0; r < 3; r++) for (let x = 672; x < 900; x += 26) { g.fillStyle = cc[(x / 26 + r) % 6 | 0]; g.fillRect(x, 96 - r * 9, 24, 8); }
+    g.fillStyle = '#37474f'; poly(g, [[960, 70], [1180, 70], [1160, 86], [980, 86]], '#37474f'); g.fillStyle = '#eceff1'; g.fillRect(1100, 56, 40, 14);
+    g.fillStyle = '#e0c9a6'; g.fillRect(0, 96, W, GY - 96); g.fillStyle = '#8d8d8d'; g.fillRect(0, GY - 8, W, 8);
+    rr(g, 30, 94, 150, 16, 4, '#ffcc80'); txt(g, 'PASAR ATOM-ATOMAN', 105, 102, 7.5, '#4e342e');
+  } else if (env === 'jkt') {
+    sky(g, '#90caf9', '#e3f2fd');
+    for (let x = -10; x < W; x += 38 + R() * 34) { const w = 30 + R() * 40, h = 40 + R() * 80, col = ['#546e7a', '#607d8b', '#78909c', '#455a64', '#90a4ae', '#37474f'][(R() * 6) | 0]; bldg(g, x, GY - 12 - h, w, h, col, 'rgba(178,235,242,.75)', Math.max(2, Math.round(w / 12)), 8, R); }
+    // Monas
+    g.fillStyle = '#eceff1'; g.fillRect(783, 30, 8, 78); poly(g, [[770, 108], [804, 108], [796, 96], [778, 96]], '#eceff1'); g.fillStyle = '#ffca28'; g.beginPath(); g.moveTo(787, 14); g.quadraticCurveTo(796, 24, 787, 30); g.quadraticCurveTo(780, 24, 787, 14); g.fill();
+    g.fillStyle = '#616161'; g.fillRect(0, GY - 14, W, 14); g.fillStyle = '#ffeb3b'; for (let x = 0; x < W; x += 50) g.fillRect(x, GY - 8, 24, 1.5); g.fillStyle = '#b71c1c'; g.fillRect(0, GY - 14, W, 2);
+  } else if (env === 'bali') {
+    sky(g, '#4dd0e1', '#e0f7fa', 80); g.fillStyle = '#fff59d'; g.beginPath(); g.arc(860, 30, 16, 0, 7); g.fill();
+    g.fillStyle = '#00acc1'; g.fillRect(0, 72, W, 24); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; for (let x = 0; x < W; x += 30) { g.beginPath(); g.arc(x, 92, 8, Math.PI, 0); g.stroke(); }
+    g.fillStyle = '#ffe0b2'; g.fillRect(0, 94, W, GY - 94);
+    palm(g, 40, 112, 60); palm(g, 190, 110, 52); palm(g, 700, 112, 58); palm(g, 880, 112, 62); palm(g, 1100, 110, 50);
+    // candi bentar
+    [[96, 1], [140, -1]].forEach(([x]) => { poly(g, [[x - 12, 112], [x + 12, 112], [x + 8, 60], [x - 8, 60]], '#8d6e63'); for (let k = 0; k < 4; k++) g.fillRect(x - 10 + k, 64 + k * 12, 20 - k * 2, 3); });
+    // papan selancar
+    ['#ff7043', '#fdd835', '#29b6f6'].forEach((c, i) => { g.save(); g.translate(770 + i * 18, 112); g.rotate(-0.12); rr(g, -5, -40, 10, 40, 5, c); g.restore(); });
+    rr(g, 820, 96, 72, 14, 4, '#6d4c41'); txt(g, 'SURF RENTAL', 856, 103, 7, '#fff');
+  }
+}
+function drawStorefront(g) { // bingkai kaca etalase + pantulan
+  const st = locStyle(), fr = shade(st.accent || '#455a64', 0.8);
+  g.fillStyle = 'rgba(220,240,255,.10)'; g.fillRect(0, 0, W, WALL_B - 8);
+  g.fillStyle = 'rgba(255,255,255,.22)'; for (let x = 40; x < W; x += 260) poly(g, [[x, WALL_B - 8], [x + 40, 0], [x + 62, 0], [x + 22, WALL_B - 8]]);
+  g.fillStyle = fr; [0, 222, 558, 668, 904, 944, 1276].forEach(x => g.fillRect(x - 2, 0, 4, WALL_B - 8)); g.fillRect(0, WALL_B - 12, W, 4);
+  g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1; [300, 500].forEach(x => { g.beginPath(); g.moveTo(x, TOP); g.lineTo(x, TOP + 8); g.stroke(); });
+}
+function drawStaticExtras(g) { // dekor musim & interior dinding
+  const ss = seasons(), big = hasInt('musiman');
+  ss.slice(0, 1).forEach(s => {
+    if (s.id === 'natal') { g.strokeStyle = '#2e7d32'; g.lineWidth = big ? 6 : 4; g.beginPath(); for (let x = 0; x <= W; x += 20) g.lineTo(x, TOP + 4 + Math.sin(x / 40) * 4); g.stroke(); const cols = ['#e53935', '#fdd835', '#1e88e5', '#ffffff']; for (let x = 10; x < W; x += big ? 26 : 44) { g.fillStyle = cols[(x / 26 | 0) % 4]; g.beginPath(); g.arc(x, TOP + 8 + Math.sin(x / 40) * 4, big ? 4 : 3, 0, 7); g.fill(); } }
+    else if (s.id === 'ramadan' || s.id === 'lebaran') { for (let x = 60; x < W; x += big ? 120 : 220) { g.strokeStyle = '#8d6e63'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, TOP); g.lineTo(x, TOP + 10); g.stroke(); if (s.id === 'lebaran') { g.save(); g.translate(x, TOP + 18); g.rotate(Math.PI / 4); g.fillStyle = '#7cb342'; g.fillRect(-7, -7, 14, 14); g.strokeStyle = '#33691e'; g.strokeRect(-7, -7, 14, 14); g.restore(); } else { rr(g, x - 7, TOP + 10, 14, 18, 5, '#ffb300'); g.fillStyle = 'rgba(255,255,200,.8)'; g.fillRect(x - 3, TOP + 14, 6, 10); } } }
+    else if (s.id === 'flu' && big) { rr(g, 574, TOP + 60, 94, 18, 6, '#0277bd'); txt(g, '🌧️ SEDIA VITAMIN', 621, TOP + 69, 8.5, '#fff'); }
+  });
+  if (hasInt('galeri')) { rr(g, 18, TOP + 10, 188, 66, 6, '#5d4037'); [[26, '#ffcc80', '🏆'], [86, '#b3e5fc', '👥'], [146, '#c8e6c9', '🏪']].forEach(([x, c, e]) => { rr(g, x, TOP + 16, 52, 52, 3, '#d7a86e'); rr(g, x + 4, TOP + 20, 44, 44, 2, c); emoji(g, e, x + 26, TOP + 42, 22); }); }
+  if (hasInt('hijau')) { g.fillStyle = '#33691e'; g.fillRect(0, 160, 30, 380); for (let i = 0; i < 120; i++) { const R = (i * 7919) % 1000 / 1000, R2 = (i * 104729) % 1000 / 1000; g.fillStyle = ['#558b2f', '#7cb342', '#2e7d32', '#9ccc65'][i % 4]; g.beginPath(); g.ellipse(R * 30, 160 + R2 * 380, 7, 4, R * 3, 0, 7); g.fill(); } }
+  if (hasInt('signage')) { rr(g, 684, TOP + 6, 80, 84, 6, '#212121'); }
+  if (hasInt('fasad')) { rr(g, 216, TOP + 2, 348, 58, 14, null, '#7c4dff', 3); }
+}
+function ledStrip(g, x, lip, w) { const lg = g.createLinearGradient(0, lip - 6, 0, lip + 2); lg.addColorStop(0, 'rgba(0,229,255,0)'); lg.addColorStop(1, 'rgba(0,229,255,.55)'); g.fillStyle = lg; g.fillRect(x, lip - 6, w, 8); g.fillStyle = '#18ffff'; g.fillRect(x, lip + 1, w, 1.5); }
+// ---- lapisan dinamis: orang lalu-lalang, kendaraan, tint waktu ----
+let envAg = [], envLast = 0, envNextV = 3;
+function envReset() { frontAg = []; envAg = []; envNextV = 2 + Math.random() * 3; }
+function envClip(g) { g.beginPath(); g.rect(0, 0, W, TOP + 6); g.rect(0, 0, 222, WALL_B - 10); if (hasInt('signage')) { g.rect(668, 0, 16, WALL_B - 10); g.rect(764, 0, 140, WALL_B - 10); } else g.rect(668, 0, 236, WALL_B - 10); g.rect(944, 0, 336, WALL_B - 10); g.clip(); }
+function envWalker(env) {
+  let L;
+  if (env === 'rs' && Math.random() < 0.3) L = P.make('pendamping', { uniform: '#ffffff', trim: '#ef9a9a', hijab: Math.random() < 0.6 ? '#ffffff' : null, hair: 'short' });
+  else { const cr = D.localCrowd[env]; L = cr ? P.make(pick(cr.types)) : P.random(); if (env === 'mall' && Math.random() < 0.6) L.bag = pick(['#d81b60', '#ffb300', '#5e35b1', '#00897b']); if (env === 'bali' && Math.random() < 0.5) Object.assign(L, { shirt: pick(['#ff8a65', '#4dd0e1', '#fff176']), batik: true }); if (env === 'bdg' && !L.hijab && Math.random() < 0.5) L.hoodie = true; }
+  const dir = Math.random() < 0.5 ? 1 : -1; return { k: 'w', L, dir, x: dir > 0 ? -20 - Math.random() * 200 : W + 20 + Math.random() * 200, y: ENV_GY - 1 + Math.random() * 4, sp: 20 + Math.random() * 18, ph: Math.random() * 6 };
+}
+const ENV_VEH = { street: ['car', 'moto', 'angkot', 'car'], rs: ['amb', 'car', 'car'], bdg: ['angkot', 'angkot', 'moto'], sby: ['truck', 'moto', 'car'], jkt: ['bus', 'car', 'ojol', 'car'], bali: ['scooter', 'scooter', 'car'], mall: [] };
+function drawVeh(g, v, now) {
+  const x = v.x, y = ENV_GY - 8; g.save(); g.translate(x, y); g.scale(v.dir, 1);
+  const wheel = (wx, r = 4) => { g.fillStyle = '#212121'; g.beginPath(); g.arc(wx, 0, r, 0, 7); g.fill(); g.fillStyle = '#9e9e9e'; g.beginPath(); g.arc(wx, 0, r * 0.4, 0, 7); g.fill(); };
+  if (v.t === 'car') { rr(g, -26, -14, 52, 12, 4, v.c); rr(g, -14, -23, 28, 10, 4, shade(v.c, 0.85)); g.fillStyle = 'rgba(178,235,242,.9)'; g.fillRect(-11, -21, 10, 7); g.fillRect(2, -21, 10, 7); wheel(-15); wheel(15); }
+  else if (v.t === 'angkot') { rr(g, -30, -26, 60, 24, 4, '#26a69a'); g.fillStyle = '#ffeb3b'; g.fillRect(-30, -10, 60, 3); g.fillStyle = 'rgba(178,235,242,.9)'; for (let k = 0; k < 4; k++) g.fillRect(-26 + k * 14, -22, 10, 8); wheel(-18); wheel(18); }
+  else if (v.t === 'amb') { rr(g, -32, -26, 64, 24, 4, '#ffffff'); g.fillStyle = '#e53935'; g.fillRect(-32, -12, 64, 4); g.fillRect(-4, -24, 8, 10); g.fillRect(-8, -20, 16, 3); g.fillStyle = 'rgba(178,235,242,.9)'; g.fillRect(18, -22, 10, 8); const on = Math.sin(now / 90) > 0; g.fillStyle = on ? '#e53935' : '#1e88e5'; g.fillRect(-10, -30, 9, 4); g.fillStyle = on ? '#1e88e5' : '#e53935'; g.fillRect(1, -30, 9, 4); wheel(-20); wheel(20); }
+  else if (v.t === 'bus') { rr(g, -64, -32, 128, 30, 5, '#1565c0'); g.fillStyle = '#ff7043'; g.fillRect(-64, -10, 128, 3); g.fillStyle = 'rgba(227,242,253,.95)'; g.fillRect(-58, -27, 116, 9); wheel(-44, 5); wheel(44, 5); }
+  else if (v.t === 'truck') { rr(g, -54, -32, 84, 28, 2, v.c); g.fillStyle = 'rgba(0,0,0,.15)'; for (let k = 0; k < 8; k++) g.fillRect(-50 + k * 10, -30, 2, 24); rr(g, 32, -22, 22, 18, 3, '#eceff1'); g.fillStyle = 'rgba(178,235,242,.9)'; g.fillRect(40, -20, 10, 7); wheel(-40, 5); wheel(-26, 5); wheel(42, 5); }
+  else { // moto / ojol / scooter
+    wheel(-10, 4); wheel(10, 4); g.fillStyle = v.t === 'scooter' ? '#ff7043' : '#455a64'; rr(g, -12, -9, 24, 6, 3, g.fillStyle); g.fillStyle = v.t === 'ojol' ? '#2e7d32' : pick2(v, ['#1565c0', '#6d4c41', '#c62828']); g.fillRect(-4, -24, 9, 14); g.fillStyle = v.t === 'ojol' ? '#43a047' : '#212121'; g.beginPath(); g.arc(1, -28, 5, 0, 7); g.fill();
+    if (v.t === 'scooter' && v.board) { g.save(); g.rotate(-1.2); rr(g, 2, -22, 6, 30, 3, '#fdd835'); g.restore(); } }
+  g.restore();
+}
+const pick2 = (v, arr) => arr[(v.seed || 0) % arr.length];
+function nightF() { if (!day) return 0; const f = day.ended ? 1 : day.t / day.len; return f < 0.8 ? 0 : Math.min(1, (f - 0.8) / 0.18); }
+function tintColor() {
+  if (!day) return null; const f = day.ended ? 1 : day.t / day.len;
+  if (f < 0.12) return `rgba(255,205,140,${(0.18 * (1 - f / 0.12)).toFixed(3)})`;
+  if (f > 0.6 && f < 0.8) return `rgba(255,170,70,${(0.16 * (f - 0.6) / 0.2).toFixed(3)})`;
+  if (f >= 0.8) { const n = nightF(); return `rgba(${Math.round(255 - 235 * n)},${Math.round(150 - 120 * n)},${Math.round(80)},${(0.2 + 0.22 * n).toFixed(3)})`; }
+  return null;
+}
+function drawEnvDynamic(now) {
+  const dt = Math.min(0.05, (now - envLast) / 1000 || 0); envLast = now; const env = locStyle().env; if (!env) return;
+  const run = !paused ? dt : 0;
+  const nW = env === 'mall' ? 8 : env === 'jkt' ? 7 : 6; while (envAg.filter(a => a.k === 'w').length < nW) envAg.push(envWalker(env));
+  if (env === 'mall' && envAg.filter(a => a.k === 'esc').length < 3) { const L = envWalker('mall').L; envAg.push({ k: 'esc', L, t: envAg.filter(a => a.k === 'esc').length / 3 }); }
+  envNextV -= run; const vt = ENV_VEH[env] || []; if (vt.length && envNextV <= 0 && envAg.filter(a => a.k === 'v').length < 2) { envNextV = 3 + Math.random() * 5; const dir = Math.random() < 0.5 ? 1 : -1, t = pick(vt); envAg.push({ k: 'v', t, dir, x: dir > 0 ? -80 : W + 80, sp: t === 'bus' || t === 'truck' ? 60 : 80 + Math.random() * 50, c: pick(['#e53935', '#fdd835', '#eceff1', '#1e88e5', '#424242', '#8d6e63']), seed: (Math.random() * 99) | 0, board: Math.random() < 0.5 }); }
+  drawFrontDynamic(now, run);
+  ctx.save(); envClip(ctx);
+  if (HQ().cur === 'pusat') drawParkedLux(ctx, now);
+  envAg.filter(a => a.k === 'v').forEach(v => { v.x += v.dir * v.sp * run; drawVeh(ctx, v, now); });
+  envAg.filter(a => a.k === 'esc').forEach(a => { a.t += run * 0.06; if (a.t > 1) a.t -= 1; const x = 704 + a.t * 160, y = ENV_GY - 6 - a.t * 62; P.draw(ctx, a.L, x, y, 0, false, { size: 0.42 }); });
+  envAg.filter(a => a.k === 'w').sort((a, b) => a.y - b.y).forEach(a => { a.x += a.dir * a.sp * run; a.ph += run * 9; P.draw(ctx, a.L, a.x, a.y, a.ph, true, { size: 0.5 }); });
+  envAg = envAg.filter(a => a.k === 'esc' || (a.dir > 0 ? a.x < W + 100 : a.x > -100));
+  if (env === 'sby') { ctx.fillStyle = `rgba(255,255,255,${0.05 + 0.04 * Math.sin(now / 300)})`; for (let k = 0; k < 4; k++) ctx.fillRect(0, 60 + k * 14 + Math.sin(now / 200 + k) * 2, W, 3); }
+  if (env === 'bali') { ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2; const o = (now / 40) % 60; for (let x = -60 + o; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, 94); ctx.quadraticCurveTo(x + 15, 89, x + 30, 94); ctx.stroke(); } }
+  if (env === 'rs') { const on = Math.sin(now / 120) > 0; ctx.fillStyle = on ? 'rgba(229,57,53,.9)' : 'rgba(30,136,229,.9)'; ctx.beginPath(); ctx.arc(110, 66, 3, 0, 7); ctx.fill(); }
+  const tc = tintColor(); if (tc) { ctx.fillStyle = tc.replace(/,([\d.]+)\)$/, (m, a) => ',' + Math.min(0.6, +a * 2).toFixed(3) + ')'); ctx.fillRect(0, 0, W, WALL_B); }
+  const nf = nightF(); if (nf > 0) { for (let x = 60; x < W; x += 180) { const lg = ctx.createRadialGradient(x, ENV_GY - 30, 1, x, ENV_GY - 30, 40); lg.addColorStop(0, `rgba(255,236,150,${0.7 * nf})`); lg.addColorStop(1, 'rgba(255,236,150,0)'); ctx.fillStyle = lg; ctx.fillRect(x - 40, ENV_GY - 70, 80, 80); } }
+  ctx.restore();
+}
+function drawWallDynamic(now) { // interior dinding beranimasi (di atas papan statis)
+  if (hasInt('signage')) { const slides = [['PROMO ' + (catById[day.promoCat] || { name: '' }).name.toUpperCase().slice(0, 12), '#e53935'], ['MEMBER POIN 2×', '#1565c0'], [(seasons()[0] ? seasons()[0].icon + ' ' + seasons()[0].name : '💚 HIDUP SEHAT').slice(0, 18), '#2e7d32']], k = Math.floor(now / 2600) % slides.length, [t, c] = slides[k];
+    rr(ctx, 688, TOP + 10, 72, 74, 4, c); txt(ctx, t.split(' ').slice(0, 2).join(' '), 724, TOP + 34, 8.5, '#fff'); txt(ctx, t.split(' ').slice(2).join(' '), 724, TOP + 48, 8.5, '#fff'); emoji(ctx, ['🏷️', '⭐', '🎉'][k], 724, TOP + 68, 16); }
+  if (hasInt('fasad')) { const n = 34; for (let i = 0; i < n; i++) { const t = i / n, hue = (now / 12 + i * 12) % 360; ctx.fillStyle = `hsl(${hue},90%,60%)`; const px = 220 + t * 344; ctx.fillRect(px, TOP + 2, 6, 3); ctx.fillRect(px, TOP + 57, 6, 3); } }
+  if (hasInt('kristal')) [70, 160, 800].forEach((x, i) => { ctx.strokeStyle = '#bdbdbd'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, TOP); ctx.lineTo(x, TOP + 10); ctx.stroke(); ctx.fillStyle = '#ffe082'; ctx.beginPath(); ctx.moveTo(x - 16, TOP + 12); ctx.lineTo(x + 16, TOP + 12); ctx.lineTo(x + 8, TOP + 28); ctx.lineTo(x - 8, TOP + 28); ctx.fill(); for (let k = -2; k <= 2; k++) { ctx.fillStyle = 'rgba(224,247,250,.95)'; ctx.beginPath(); ctx.arc(x + k * 6, TOP + 32 + Math.abs(k) * -2, 2.4, 0, 7); ctx.fill(); }
+    if (Math.sin(now / 300 + i * 2) > 0.6) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + Math.sin(now / 200) * 8, TOP + 22, 1.8, 0, 7); ctx.fill(); } });
+}
+const FLOOR_ITEMS = { akuarium: [1205, 298], konsul: [905, 232], robot: [960, 520], pijat: [215, 548], anak: [395, 550], photobooth: [560, 546], musiman: [74, 548] };
+const LOC_ITEM_POS = [720, 648];
+function drawFloorItem(id, now) {
+  const [x, y] = FLOOR_ITEMS[id] || LOC_ITEM_POS, g = ctx;
+  const sh = (w) => { g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x, y, w, 6, 0, 0, 7); g.fill(); };
+  if (id === 'akuarium') { sh(50); rr(g, x - 48, y - 20, 96, 20, 3, '#5d4037'); rr(g, x - 46, y - 70, 92, 50, 4, '#0288d1', '#b3e5fc', 2); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x - 44, y - 68, 88, 8); g.fillStyle = '#c5e1a5'; g.fillRect(x - 46, y - 26, 92, 6);
+    for (let k = 0; k < 4; k++) { const fx = x - 30 + ((now / (18 + k * 6) + k * 40) % 64), fy = y - 58 + k * 8; g.fillStyle = ['#ff7043', '#ffd54f', '#f06292', '#80deea'][k]; g.beginPath(); g.ellipse(fx, fy, 6, 3.5, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(fx - 6, fy); g.lineTo(fx - 10, fy - 3); g.lineTo(fx - 10, fy + 3); g.fill(); }
+    g.fillStyle = 'rgba(255,255,255,.7)'; for (let k = 0; k < 3; k++) { const by = y - 26 - ((now / 20 + k * 15) % 40); g.beginPath(); g.arc(x + 30, by, 1.6, 0, 7); g.fill(); } }
+  else if (id === 'konsul') { sh(36); rr(g, x - 34, y - 70, 68, 70, 6, 'rgba(178,235,242,.55)', '#00897b', 2); rr(g, x - 34, y - 82, 68, 14, 4, '#00897b'); txt(g, 'KONSULTASI', x, y - 75, 7.5, '#fff'); rr(g, x - 18, y - 30, 36, 6, 2, '#8d6e63'); rr(g, x - 6, y - 24, 12, 18, 3, '#455a64'); emoji(g, '🩺', x, y - 46, 16); }
+  else if (id === 'robot') { sh(20); rr(g, x - 14, y - 46, 28, 40, 8, '#eceff1', '#90a4ae', 1.5); rr(g, x - 16, y - 70, 32, 24, 8, '#fafafa', '#90a4ae', 1.5); rr(g, x - 11, y - 65, 22, 13, 4, '#263238'); const bl = Math.sin(now / 400) > 0.95; g.fillStyle = '#18ffff'; g.fillRect(x - 7, y - 61, 4, bl ? 1 : 4); g.fillRect(x + 3, y - 61, 4, bl ? 1 : 4); rr(g, x - 8, y - 36, 16, 10, 2, '#4fc3f7'); txt(g, 'Rp', x, y - 31, 6, '#fff'); g.fillStyle = '#90a4ae'; g.fillRect(x - 1, y - 76, 2, 6); g.fillStyle = '#e53935'; g.beginPath(); g.arc(x, y - 77, 2.5, 0, 7); g.fill(); }
+  else if (id === 'pijat') { sh(34); rr(g, x - 26, y - 22, 52, 20, 8, '#3e2723'); rr(g, x - 22, y - 58, 30, 40, 10, '#5d4037'); rr(g, x + 4, y - 30, 26, 10, 5, '#6d4c41'); txt(g, '💆 PIJAT', x, y - 66, 8, '#5d4037'); }
+  else if (id === 'anak') { sh(44); rr(g, x - 44, y - 12, 88, 12, 4, '#81d4fa'); [['#ef5350', -30], ['#ffd54f', -14], ['#66bb6a', 2]].forEach(([c, dx]) => rr(g, x + dx, y - 26, 14, 14, 2, c)); g.strokeStyle = '#ff7043'; g.lineWidth = 4; g.beginPath(); g.moveTo(x + 18, y - 40); g.quadraticCurveTo(x + 34, y - 30, x + 40, y - 10); g.stroke(); g.fillStyle = '#ff7043'; g.fillRect(x + 14, y - 44, 6, 32); txt(g, 'KIDS CORNER', x, y - 50, 7.5, '#e65100'); }
+  else if (id === 'photobooth') { sh(30); rr(g, x - 28, y - 80, 56, 80, 4, '#ad1457'); rr(g, x - 22, y - 66, 44, 58, 3, '#f8bbd0'); g.fillStyle = '#880e4f'; for (let k = 0; k < 4; k++) g.fillRect(x - 22 + k * 11, y - 66, 5, 58); rr(g, x - 28, y - 92, 56, 14, 4, '#212121'); txt(g, '📸 FOTO', x, y - 85, 8, '#fff'); if (Math.sin(now / 700) > 0.97) { g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(x - 28, y - 80, 56, 80); } }
+  else if (id === 'musiman') { const s = seasons()[0]; if (!s || s.id === 'natal' || s.id === 'flu') { sh(20); poly(g, [[x, y - 78], [x - 22, y - 26], [x + 22, y - 26]], '#2e7d32'); poly(g, [[x, y - 92], [x - 16, y - 52], [x + 16, y - 52]], '#388e3c'); g.fillStyle = '#6d4c41'; g.fillRect(x - 4, y - 26, 8, 12); emoji(g, '⭐', x, y - 94, 14); ['#e53935', '#fdd835', '#1e88e5'].forEach((c, k) => { g.fillStyle = Math.sin(now / 300 + k) > 0 ? c : '#fff'; g.beginPath(); g.arc(x - 10 + k * 10, y - 40 - k * 10, 3, 0, 7); g.fill(); }); } else { sh(18); rr(g, x - 16, y - 40, 32, 34, 6, '#6d4c41'); g.fillStyle = '#d7ccc8'; g.beginPath(); g.ellipse(x, y - 40, 16, 5, 0, 0, 7); g.fill(); emoji(g, s.icon, x, y - 56, 18); } }
+  else if (id === 'lounge') { sh(46); rr(g, x - 46, y - 30, 92, 26, 8, '#00897b'); rr(g, x - 46, y - 46, 92, 18, 8, '#26a69a'); rr(g, x - 20, y - 76, 40, 24, 3, '#263238'); rr(g, x - 17, y - 73, 34, 18, 2, '#80cbc4'); txt(g, 'ANTRIAN 07', x, y - 64, 6.5, '#004d40'); }
+  else if (id === 'kopi') { sh(32); rr(g, x - 30, y - 34, 60, 30, 4, '#8d6e63'); rr(g, x - 32, y - 40, 64, 8, 3, '#5d4037'); emoji(g, '🍵', x - 10, y - 48, 16); emoji(g, '☕', x + 12, y - 48, 14); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; for (let k = 0; k < 2; k++) { g.beginPath(); const sy = y - 60 - ((now / 30 + k * 10) % 16); g.moveTo(x - 10 + k * 22, sy); g.quadraticCurveTo(x - 6 + k * 22, sy - 5, x - 10 + k * 22, sy - 10); g.stroke(); } txt(g, 'TEH & KOPI', x, y - 20, 7.5, '#fff'); }
+  else if (id === 'kipas') { sh(18); g.fillStyle = '#90a4ae'; g.fillRect(x - 2, y - 60, 4, 56); rr(g, x - 14, y - 6, 28, 6, 3, '#607d8b'); g.save(); g.translate(x, y - 66); g.rotate(now / 80); g.fillStyle = '#4fc3f7'; for (let k = 0; k < 3; k++) { g.rotate(2.09); g.beginPath(); g.ellipse(0, -9, 5, 9, 0, 0, 7); g.fill(); } g.restore(); g.strokeStyle = '#78909c'; g.lineWidth = 1; g.beginPath(); g.arc(x, y - 66, 18, 0, 7); g.stroke(); g.fillStyle = 'rgba(225,245,254,.6)'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(x + 20 + ((now / 10 + k * 13) % 50), y - 66 + Math.sin(now / 200 + k) * 6, 3, 0, 7); g.fill(); } }
+  else if (id === 'kiosk') { sh(20); rr(g, x - 8, y - 40, 16, 36, 3, '#37474f'); rr(g, x - 20, y - 80, 40, 42, 5, '#263238'); rr(g, x - 16, y - 76, 32, 32, 3, `hsl(${(now / 20) % 360},70%,55%)`); txt(g, 'SELF', x, y - 66, 7, '#fff'); txt(g, 'ORDER', x, y - 56, 7, '#fff'); }
+  else if (id === 'gazebo') { sh(46); g.fillStyle = '#8d6e63'; g.fillRect(x - 36, y - 60, 5, 58); g.fillRect(x + 31, y - 60, 5, 58); poly(g, [[x - 50, y - 58], [x + 50, y - 58], [x + 30, y - 84], [x - 30, y - 84]], '#a1887f'); g.fillStyle = '#6d4c41'; for (let k = 0; k < 8; k++) g.fillRect(x - 46 + k * 12, y - 60, 2, 6); rr(g, x - 30, y - 22, 60, 10, 3, '#bcaaa4'); emoji(g, '🌺', x - 20, y - 30, 12); emoji(g, '🌸', x + 20, y - 30, 12); }
+}
+function drawBranchProp(now) { // dekor gratis khas tiap lokasi (kanan bawah)
+  const env = locStyle().env, x = 1236, y = 566, g = ctx; if (!isBranch()) return;
+  g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.ellipse(x, y, 22, 5, 0, 0, 7); g.fill();
+  if (env === 'mall') { rr(g, x - 12, y - 18, 24, 18, 3, '#8d6e63'); tree(g, x, y - 16, 16, '#2e7d32'); }
+  else if (env === 'rs') { g.strokeStyle = '#455a64'; g.lineWidth = 2.5; g.beginPath(); g.arc(x - 8, y - 10, 10, 0, 7); g.stroke(); g.beginPath(); g.arc(x + 10, y - 5, 5, 0, 7); g.stroke(); rr(g, x - 14, y - 34, 22, 6, 2, '#1565c0'); rr(g, x - 16, y - 54, 6, 24, 2, '#1565c0'); txt(g, '♿', x + 12, y - 40, 12, '#1565c0'); }
+  else if (env === 'bdg') { rr(g, x - 20, y - 16, 40, 6, 2, '#8d6e63'); g.fillStyle = '#6d4c41'; g.fillRect(x - 18, y - 10, 3, 10); g.fillRect(x + 15, y - 10, 3, 10); pine(g, x + 4, y - 14, 30, '#2e7d32'); }
+  else if (env === 'sby') { g.fillStyle = '#90a4ae'; g.fillRect(x - 2, y - 50, 4, 48); g.save(); g.translate(x, y - 56); g.rotate(now / 60); g.fillStyle = '#ff8a65'; for (let k = 0; k < 3; k++) { g.rotate(2.09); g.beginPath(); g.ellipse(0, -8, 4, 8, 0, 0, 7); g.fill(); } g.restore(); g.strokeStyle = '#78909c'; g.beginPath(); g.arc(x, y - 56, 15, 0, 7); g.stroke(); }
+  else if (env === 'jkt') { rr(g, x - 10, y - 22, 20, 22, 3, '#90a4ae'); tree(g, x, y - 20, 12, '#558b2f'); rr(g, x - 26, y - 80, 52, 16, 4, '#263238'); txt(g, '🚇 MRT 200m', x, y - 72, 7, '#ffd54f'); }
+  else if (env === 'bali') { rr(g, x - 10, y - 16, 20, 16, 4, '#a1887f'); tree(g, x, y - 14, 12, '#43a047'); emoji(g, '🌺', x - 6, y - 36, 12); g.save(); g.translate(x + 22, y); g.rotate(-0.2); rr(g, -5, -48, 10, 48, 5, '#29b6f6'); g.restore(); }
+}
+function drawImpulseRack(g) {
+  const x = 1252, y = 478; g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x, y, 18, 4, 0, 0, 7); g.fill();
+  g.fillStyle = '#9e9e9e'; g.fillRect(x - 1.5, y - 74, 3, 72); rr(g, x - 16, y - 82, 32, 12, 4, '#ef6c00'); txt(g, 'IMPULS', x, y - 76, 6.5, '#fff');
+  const prods = D.products.filter(p => p.cat === 'impuls');
+  for (let r = 0; r < 3; r++) { const yy = y - 58 + r * 18; g.fillStyle = '#bdbdbd'; g.fillRect(x - 15, yy, 30, 2); for (let k = 0; k < 3; k++) { const p = prods[(r * 3 + k) % prods.length]; if (qty(p.id) > 0) { const L = look(p.id); A.product(g, L[0] === 'bottle' || L[0] === 'tube' ? L[0] : 'box', L[1], x - 10 + k * 10, yy, 11); } } }
+}
+
+// ---------- v5.3 UI: switcher cabang, omset per toko, hub ringkas, interior 💎, tur, hadiah ----------
+function scaleSim(r, f) { return Object.assign({}, r, { rev: Math.round(r.rev * f), gross: r.gross * f, rent: Math.round(r.rent * f), sal: Math.round(r.sal * f), profit: Math.round(r.profit * f) }); }
+function impulseGrab(c) {
+  if (!S.impulse || c.type !== 'shop' || c.impTried) return; c.impTried = true; if (Math.random() >= D.impulseRack.chance) return;
+  const ids = D.products.filter(p => p.cat === 'impuls' && qty(p.id) - expiredQty(p.id) > 0); if (!ids.length) return;
+  const p = pick(ids), exp = take(p.id, 1); c.items.push({ id: p.id, exp, imp: true }); float(1250, 380, '🍬 +1 impuls', '#ef6c00');
+}
+function showTrans(id) {
+  const el = $('#trans'); if (!el) return; const l = locById(id);
+  el.innerHTML = `<div><div class="ti">${l.icon}</div><b>${esc(storeName(id))}</b><div class="muted2">${esc(l.city)} · ${esc((D.localCrowd[baseId(id)] || { label: 'pelanggan setia' }).label)}</div></div>`;
+  el.style.background = (locStyle(id).accent || '#0b7a5a') + 'ee'; el.classList.add('on');
+}
+function hideTrans() { const el = $('#trans'); if (el) el.classList.remove('on'); }
+// ---- bar cabang (kiri atas) ----
+let brbarKey = '';
+function renderBrbar() {
+  const bar = $('#brbar'); if (!bar || !S || !S.hq) return; const H = HQ(), ids = Object.keys(H.br);
+  const key = [H.cur, ids.join(','), S.apotekName, ids.map(id => H.br[id].customName || '').join(','), (H.rival || {}).id, $('#brpop') && !$('#brpop').classList.contains('hidden')].join('|'); if (key === brbarKey) return; brbarKey = key;
+  bar.classList.toggle('hidden', ids.length < 2);
+  bar.innerHTML = `<button id="brcur" style="background:${locStyle().accent || '#0b7a5a'}">${storeIcon(H.cur)} ${esc(storeName(H.cur))} ▾</button>`;
+  $('#brcur').onclick = e => { e.stopPropagation(); toggleBrpop(); };
+}
+function toggleBrpop(force) {
+  const pop = $('#brpop'), H = HQ(); const show = force !== undefined ? force : pop.classList.contains('hidden');
+  if (!show) { pop.classList.add('hidden'); return; }
+  const ids = Object.keys(H.br), q = (toggleBrpop.q || '').toLowerCase();
+  pop.innerHTML = (ids.length > 5 ? `<input id="brq" placeholder="🔎 Cari cabang…" value="${esc(toggleBrpop.q || '')}">` : '') + '<div class="brl">' + ids.filter(id => !q || storeName(id).toLowerCase().includes(q) || (locById(id).city || '').toLowerCase().includes(q)).map(id => { const o = storeOmset(id), cur = id === H.cur; return `<button data-sw="${id}" class="${cur ? 'on' : ''}"><span>${storeIcon(id)} <b>${esc(storeName(id))}</b>${H.rival && H.rival.id === id ? ' 👑' : ''}</span><small>${cur ? '📍 sedang dimainkan' : 'otomatis'} · hari ini ${rpShort(o.today)} · bln ${rpShort(o.month)}</small></button>`; }).join('') + `</div><button data-sw="__hq" class="hqb">🏛️ Kelola cabang & buka cabang baru</button>`;
+  pop.classList.remove('hidden'); const qi = $('#brq'); if (qi) { qi.oninput = () => { toggleBrpop.q = qi.value; toggleBrpop(true); const q2 = $('#brq'); q2.focus(); q2.setSelectionRange(q2.value.length, q2.value.length); }; qi.onpointerdown = e => e.stopPropagation(); }
+  $$('#brpop [data-sw]').forEach(b => b.onclick = e => { e.stopPropagation(); pop.classList.add('hidden'); SFX.click(); const id = b.dataset.sw; if (id === '__hq') return openHQ('cabang'); if (id !== H.cur) switchStore(id); });
+}
+document.addEventListener('pointerdown', e => { const pop = $('#brpop'); if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target) && e.target.id !== 'brcur') pop.classList.add('hidden'); });
+function omsetHTML() {
+  const H = HQ(), o = storeOmset(H.cur), multi = Object.keys(H.br).length > 1, a = allOmset();
+  return `<span class="om1">${storeIcon(H.cur)} ${multi ? esc(BR_TAG[H.cur] || 'Pusat') : 'Toko'} <b>${rpShort(o.today)}</b><i>hari ini</i> <b>${rpShort(o.month)}</b><i>bln</i></span>${multi ? `<span class="om2">Σ semua <b>${rpShort(a.today)}</b><i>hr</i> <b>${rpShort(a.month)}</b><i>bln</i></span>` : ''}`;
+}
+// ---- hub menu ----
+function nextActions() {
+  const H = HQ(), out = [], low = D.products.filter(p => unlockedCats().includes(p.cat) && qty(p.id) - expiredQty(p.id) < 4).length;
+  if (H.evt.pending) out.push(['🎪', 'Putuskan event yang menunggu', () => showEvent()]);
+  if (H.tOffer) out.push(['📦', `Tawaran tender dari ${esc(H.tOffer.client)}`, () => openHQ('event')]);
+  if (giftInboxN) out.push(['🎁', `${giftInboxN} hadiah menunggu diklaim`, () => openGiftInbox()]);
+  if (D.products.some(p => expiredQty(p.id) > 0)) out.push(['🗑️', 'Buang produk kedaluwarsa (wajib)', () => openStock()]);
+  if (low) out.push(['📦', `${low} produk hampir habis → restock`, () => openStock()]);
+  if (S.level >= 3 && !Object.values(S.comp.own).some(v => v > 0)) out.push(['🧑‍⚕️', 'Rekrut Asisten Magang agar kasir jalan sendiri', () => openSPG('apoteker')]);
+  if (S.shelves < D.maxShelves && S.cash > cashCost(shelfCost()) * 1.5) out.push(['🗄️', 'Kas cukup — tambah rak baru', () => openUpgrade('rak')]);
+  if (!S.impulse && S.level >= 3 && S.cash > D.impulseRack.cost * 2) out.push(['🍬', 'Pasang Rak Impuls di samping kasir', () => openUpgrade('rak')]);
+  const canBr = D.locations.some(l => !H.br[l.id] && !l.dia && S.level >= locMinLevel(l) && branchesOpen().length < branchSlots() && S.cash >= cashCost(locCost(l)));
+  if (canBr) out.push(['🏬', 'Kas cukup untuk membuka cabang baru', () => openHQ('cabang')]);
+  if (S.cash > 40000000 && invValue() < S.cash * 0.2) out.push(['📈', 'Kas menganggur besar — coba investasi', () => openHQ('keuangan')]);
+  if (isBranch() && curBr().goal && !curBr().goal.done) { const g = curBr().goal; out.push(['🏁', `Target minggu ini ${rpShort(goalProg(H.cur))} / ${rpShort(g.target)}`, () => openHQ('cabang', H.cur)]); }
+  return out.slice(0, 3);
+}
+function recoHTML() { const a = nextActions(); if (!a.length) return ''; return `<div class="reco"><b>💡 Saran langkah berikutnya</b>${a.map((x, i) => `<button class="btn sec small" data-reco="${i}">${x[0]} ${x[1]}</button>`).join('')}</div>`; }
+function bindReco() { const a = nextActions(); $$('[data-reco]').forEach(b => b.onclick = () => { SFX.click(); a[+b.dataset.reco][2](); }); }
+function hubCard(icon, title, desc, id, badge) { return `<button class="hubc" data-hub="${id}"><span class="hi">${icon}</span><b>${title}</b>${badge ? `<span class="hbad">${badge}</span>` : ''}<small>${desc}</small></button>`; }
+function openToko() {
+  const dl = delivery.orders.filter(o => !o.done).length, ms = day.missions.filter(m => m.done).length;
+  modal(`<h2>🏪 Toko — ${esc(storeName())}</h2>${recoHTML()}<div class="hubg">
+    ${hubCard('📦', 'Stok & Restock', 'Isi rak, cek kedaluwarsa (FEFO)', 'stok')}
+    ${hubCard('🛠️', 'Upgrade & Rak', `Rak ${S.shelves}/${D.maxShelves}, rak impuls, tema, kendaraan, merchandise`, 'upgrade')}
+    ${hubCard('🛒', 'Pesanan Online', 'TokoHijau · TikTak Shop · Shoppa', 'online', mpPending() || '')}
+    ${hubCard('🧾', 'Kasir', `${S.kas.n}/${D.kasir.max} kasir · antrean terpendek`, 'kasir')}
+    ${hubCard('🛵', 'Antar Pesanan', 'Pesanan antar hari ini', 'antar', dl || '')}
+    ${hubCard('🎯', 'Misi Harian', 'Tiga misi + hadiah', 'misi', `${ms}/3`)}
+    ${hubCard('🛋️', 'Interior 💎', 'Dekor eksklusif + bonus kecil', 'interior')}
+    ${hubCard('📍', 'Ulasan', 'Balas ulasan pelanggan', 'ulasan')}</div><div class="row end">${closeBtn()}</div>`);
+  bindReco(); bindClose();
+  $$('[data-hub]').forEach(b => b.onclick = () => { SFX.click(); ({ stok: () => openStock(), upgrade: () => openUpgrade(), online: () => openOnline(), kasir: openKasirs, antar: openDelivery, misi: openMissions, interior: () => openInterior(), ulasan: () => openReviews() })[b.dataset.hub](); });
+}
+function openProfilHub() {
+  modal(`<h2>👤 Profil & Peringkat</h2><div class="hubg">
+    ${hubCard('🪪', 'Profil, Bingkai & Kode', 'Kode pemain untuk menerima hadiah', 'prof')}
+    ${hubCard('🏆', 'Peringkat Bulanan', 'Omset bulan ini vs pemain lain', 'rank')}
+    ${hubCard('🏅', 'Prestasi', 'Lencana & hadiah sekali', 'ach')}
+    ${hubCard('🎁', 'Kirim Hadiah', 'Kirim 💎 / kas ke teman', 'gift')}
+    ${hubCard('📬', 'Kotak Hadiah', 'Klaim hadiah dari teman', 'inbox', giftInboxN || '')}
+    ${hubCard('👫', 'Teman & Chat', 'Tambah teman, chat 1:1, intip apotek', 'teman', (unreadN() + reqInN()) || '')}
+    ${hubCard('☰', 'Menu & Pengaturan', 'Akun, cara main, suara', 'menu')}</div><div class="row end">${closeBtn()}</div>`);
+  bindClose(); $$('[data-hub]').forEach(b => b.onclick = () => { SFX.click(); ({ prof: openProfile, rank: openLeaderboard, ach: openAchievements, gift: () => openGiftSend(), inbox: () => openGiftInbox(), teman: () => openFriends(), menu: openMenu })[b.dataset.hub](); });
+}
+// ---- interior 💎 ----
+function openInterior() {
+  const H = HQ(), pays = {}, own = interiorOwnedAll(), n = own.size, next = D.albumRewards.find(r => !(S.album.got || []).includes(r.n));
+  const cards = D.interior.map(it => {
+    const mine = hasInt(it.id), wrong = it.loc && it.loc !== baseId(H.cur); if (!mine && !wrong) pays['in_' + it.id] = { dia: it.dia, ok: () => buyInterior(it.id) };
+    const b = Object.entries(it.bonus).map(([k, v]) => ({ traffic: `🚶 pengunjung +${Math.round(v * 100)}%`, patience: `😌 sabar +${Math.round(v * 100)}%`, impulse: `🛒 beli impuls +${Math.round(v * 100)}%`, sales: `💰 kas penjualan +${(v * 100).toFixed(1)}%`, repDay: `⭐ reputasi +${v}/hari`, season: 'efek musim ×2' })[k]).join(' · ');
+    return `<div class="card row prem ${mine ? 'got' : ''}"><span style="font-size:34px">${it.icon}</span><div style="flex:1"><b>${it.name}</b> ${it.loc ? `<span class="ptag">${storeIcon(it.loc)} KHUSUS ${esc(BR_TAG[it.loc] || 'PUSAT').toUpperCase()}</span>` : ''}<br><span class="muted" style="font-size:13px">${it.desc}<br>${b}${it.id === 'musiman' ? ' · dekor ikut musim (Natal, Ramadan, Lebaran)' : ''}</span></div>${mine ? '<span class="price">✅ Terpasang</span>' : wrong ? `<span class="muted">🔒 Hanya di cabang ${esc(locById(it.loc).name)}</span>` : diaBtn('in_' + it.id, it.dia)}</div>`;
+  }).join('');
+  modal(`<h2>🛋️ Interior Eksklusif 💎 <span class="muted" style="font-size:14px">· ${esc(storeName())} · 💎 ${S.diamonds.toLocaleString('id-ID')}</span></h2>
+    <div class="card small">Dipasang <b>per toko</b> & langsung terlihat di lantai/dinding. <b>Hanya bisa dibeli dengan 💎</b> (tidak ada versi kas). Bonus kecil, tidak wajib untuk menang.</div>
+    <div class="card"><b>📒 Album Interior</b> — ${n}/${D.interior.length} jenis dikoleksi di semua toko<div class="hbar wide"><div style="width:${n / D.interior.length * 100}%"></div></div><span class="muted" style="font-size:13px">${D.albumRewards.map(r => `${(S.album.got || []).includes(r.n) ? '✅' : '⬜'} ${r.n} item: ${r.title} (+${rpShort(r.cash)})`).join(' · ')}${next ? '' : ' · 🎉 Album lengkap!'}</span></div>
+    <div class="grid">${cards}</div><div class="row end"><button class="btn sec" id="back">← Toko</button>${closeBtn()}</div>`, true);
+  Object.values(pays).forEach(h => h.after = () => openInterior()); bindPay(pays); $('#back').onclick = openToko; bindClose();
+}
+// ---- upacara pembukaan & kunjungan pertama ----
+function ceremony(id) {
+  const l = locById(id), nm = storeName(id);
+  modal(`<div class="cer"><div class="conf">${'🎉🎊✨🎈'.repeat(6).split('').filter(c => c.trim()).map((c, i) => `<span style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * 0.15}s">${c}</span>`).join('')}</div>
+    <h2>🎀 Peresmian ${esc(nm)}!</h2><div class="card center"><div style="font-size:60px">${l.icon}</div><b>${esc(l.name)}</b><br><span class="muted">${esc(l.desc)}</span>
+    <div class="ribbon" id="rib"><span></span><span></span></div><div class="muted" style="font-size:13px">Kru baru: ${D.crewRoles.slice(0, 2).map(r => `${r.label} <b>${esc(crewName(r.id, id))}</b>`).join(' · ')}</div></div>
+    <div class="row end"><button class="btn sec" id="later">Nanti</button><button class="btn gold" id="cut">✂️ Gunting pita & kunjungi</button></div></div>`);
+  $('#later').onclick = () => openHQ('cabang', id);
+  $('#cut').onclick = () => { $('#rib').classList.add('cut'); SFX.level(); setTimeout(() => { closeModal(); switchStore(id); }, 650); };
+}
+function firstVisit(id) {
+  const l = locById(id), cr = D.localCrowd[baseId(id)], st = locStyle(id), cats = l.demand.map(c => (catById[c] || { name: c }).name.replace(' 💎', '')).join(', '), loc = D.categories.filter(c => c.loc && c.loc.includes(baseId(id)));
+  modal(`<h2>${l.icon} Selamat datang di ${esc(storeName(id))}!</h2>
+    <div class="card"><b>Suasana:</b> ${esc(st.mood || l.desc)}<br><b>Pelanggan khas:</b> ${esc(cr ? cr.label : 'campuran')} · <b>Paling dicari:</b> ${esc(cats || 'campuran')}${loc.length ? `<br><b>⭐ Asortimen lokal:</b> ${loc.map(c => esc(c.name)).join(', ')} (Upgrade → Atur Rak)` : ''}</div>${crewCards(id)}
+    <div class="card small">💡 Tiap cabang punya stok, rak, interior & kru sendiri. Pindah toko kapan saja lewat tombol <b>📍</b> di kiri atas — jam tetap berjalan. Toko yang ditinggal berjalan otomatis (butuh manajer).</div>
+    <div class="row end"><button class="btn" id="x">Mulai jualan!</button></div>`); bindClose();
+}
+// ---- tur singkat ----
+const TOUR = [
+  ['#toolbar [data-act="toko"]', '🏪 Toko: stok, upgrade rak, antar, misi & interior — semua kebutuhan toko di satu tempat.'],
+  ['#toolbar [data-act="spg"]', '👥 Tim: rekrut apoteker pendamping & SPG. Tiap cabang punya kru berbeda.'],
+  ['#toolbar [data-act="hq"]', '🏛️ Cabang & HQ: buka cabang, investasi, event & tender. Titik merah = ada yang menunggu.'],
+  ['#toolbar [data-act="diamond"]', '💎 Toko 💎: Prime, fitur khusus & interior eksklusif.'],
+  ['#toolbar [data-act="profil"]', '👤 Profil: peringkat, prestasi, kode pemain & kirim hadiah.'],
+  ['#h-oms', '📊 Omset toko ini (hari ini & bulan ini) — terpisah dari total semua cabang dan dari kekayaan.'],
+  ['#toolbar [data-act="lux"]', '🏎️ Aset Mewah: motor, mobil, kapal, villa & jet (kas + 💎). Kendaraan parkir di depan toko pusat.'],
+  ['#brbar', '📍 Pindah cabang kapan saja di sini.']
+];
+function startTour(i = 0) {
+  const ov = $('#tour'); if (!ov) return; const steps = TOUR.filter(([s]) => { const el = $(s); return el && !el.classList.contains('hidden') && el.offsetParent !== null; });
+  if (i >= steps.length) { ov.classList.add('hidden'); S.tour53 = true; save(); return; }
+  const [sel, text] = steps[i], el = $(sel), gr = $('#game').getBoundingClientRect(), r = el.getBoundingClientRect(), sc = gr.width / W;
+  const x = (r.left - gr.left) / sc, y = (r.top - gr.top) / sc, w = r.width / sc, h = r.height / sc;
+  ov.innerHTML = `<div class="hole" style="left:${x - 6}px;top:${y - 6}px;width:${w + 12}px;height:${h + 12}px"></div><div class="tip" style="left:${Math.max(10, Math.min(W - 430, x + w / 2 - 210))}px;${y > H / 2 ? `top:${y - 150}px` : `top:${y + h + 18}px`}"><div>${text}</div><div class="row end"><button class="btn sec small" id="tskip">Lewati</button><button class="btn small" id="tnext">${i + 1 < steps.length ? 'Lanjut ▶' : 'Selesai ✓'}</button></div></div>`;
+  ov.classList.remove('hidden'); $('#tnext').onclick = () => startTour(i + 1); $('#tskip').onclick = () => startTour(99);
+}
+function openHelp() {
+  modal(`<h2>❓ Bantuan cepat</h2><div class="card"><ul style="margin:0;padding-left:18px">
+    <li>🧺 Ketuk <b>Kasir</b> saat ada antrean; 📄💬 ketuk <b>Meja Apoteker</b> untuk resep & keluhan.</li>
+    <li>📦 Restock sebelum rak kosong; buang barang kedaluwarsa (FEFO).</li>
+    <li>📍 Pindah cabang kapan saja lewat tombol kiri atas; cabang lain jalan otomatis bila ada manajer.</li>
+    <li>📊 HUD kanan atas: omset <b>toko ini</b> (hari ini · bulan ini) lalu <b>Σ semua toko</b>. Kekayaan bersih ada di 🏛️ HQ.</li>
+    <li>⏳ Event & tender bisa ditunda dengan <b>Nanti</b>.</li></ul></div>${recoHTML()}
+    <div class="row end"><button class="btn sec" id="tour1">🧭 Tur singkat</button>${closeBtn()}</div>`);
+  bindReco(); bindClose(); $('#tour1').onclick = () => { closeModal(); setTimeout(() => startTour(0), 50); };
+}
+// ---- hadiah antar pemain ----
+let giftInboxN = 0, giftCache = [];
+const GIFT_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function playerCode(uid, salt = 0) { let h = 2166136261 ^ salt; for (const ch of String(uid)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } let s = '', x = h; for (let i = 0; i < 6; i++) { s += GIFT_ALPHA[x % 32]; x = (Math.floor(x / 32) ^ Math.imul(i + 7, 2654435761)) >>> 0; } return s; }
+const giftOnline = () => session && session.kind === 'user' && BK && BK.gift && BK.mode !== 'local';
+async function registerCode() {
+  if (!giftOnline()) return; const u = BK.currentUser(); if (!u) return;
+  const order = [...new Set([S.gift.salt | 0, 0, 1, 2, 3])];
+  for (const salt of order) { const code = playerCode(u.uid, salt);
+    try { const ex = await BK.gift.getCode(code); if (ex && ex.uid !== u.uid) continue;
+      if (!ex || ex.apotekName !== S.apotekName || ex.name !== (S.playerName || 'Apoteker').slice(0, 24)) await BK.gift.setCode(code, { uid: u.uid, apotekName: (S.apotekName || 'Apotek').slice(0, 24), name: (S.playerName || 'Apoteker').slice(0, 24) });
+      S.gift.code = code; S.gift.salt = salt; save(); return code; } catch (e) { console.warn('kode pemain', e && (e.code || e.message)); return null; } }
+}
+async function refreshInbox() { if (!giftOnline()) return []; try { giftCache = await BK.gift.inbox(session.uid); giftCache.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); giftInboxN = giftCache.length; } catch (e) { console.warn('inbox', e && (e.code || e.message)); } return giftCache; }
+function giftDayReset() { const d = wibDate(); if (S.gift.d !== d) Object.assign(S.gift, { d, n: 0, dia: 0, cash: 0 }); if (S.gift.rd !== d) Object.assign(S.gift, { rd: d, rdia: 0 }); }
+function giftBlock() { // alasan tidak boleh mengirim (anti-penyalahgunaan)
+  if (!giftOnline()) return 'Kirim hadiah butuh akun online (Menu → Daftar / Masuk).';
+  const u = BK.currentUser(), G = D.gift; if (!u) return 'Masuk dulu.';
+  if (!u.emailVerified) return 'Verifikasi email dulu (Profil → Kirim ulang verifikasi).';
+  if (S.level < G.minLevel) return `Butuh Level ${G.minLevel} (kamu Lv ${S.level}).`;
+  const age = (Date.now() - (u.createdAt || Date.now())) / 864e5; if (age < G.minAgeDays) return `Akun harus berumur ≥ ${G.minAgeDays} hari (sekarang ${age.toFixed(1)} hari).`;
+  giftDayReset(); if (S.gift.n >= G.maxPerDay) return `Batas ${G.maxPerDay} hadiah per hari tercapai — coba lagi besok.`;
+  return '';
+}
+function openGiftSend(pre = {}) {
+  const G = D.gift, blk = giftBlock(); giftDayReset();
+  modal(`<h2>🎁 Kirim Hadiah</h2>
+    <div class="card small">Kirim 💎 atau kas ke pemain lain lewat <b>kode pemain</b> (di Profil mereka) atau nama apotek. Biaya layanan <b>${G.fee * 100}%</b> ditanggung pengirim. Batas harian: ${G.maxPerDay}× kirim, ${G.maxDiaDay} 💎 & ${rpShort(G.maxCashDay)} terkirim; penerima maks ${G.maxRecvDiaDay} 💎/hari. Syarat: Lv ${G.minLevel}+, email terverifikasi, akun ≥ ${G.minAgeDays} hari.</div>
+    ${blk ? `<div class="demo">🔒 ${esc(blk)}</div>` : ''}
+    <div class="card"><div class="row"><input id="gq" maxlength="24" placeholder="Kode pemain (6 huruf) atau nama apotek" value="${esc(pre.q || '')}" style="flex:1"><button class="btn small" id="gfind" ${blk ? 'disabled' : ''}>🔎 Cari</button></div><div id="gres" class="muted" style="margin-top:6px">${pre.res || ''}</div></div>
+    <div class="card"><div class="row"><label><input type="radio" name="gt" value="diamond" checked> 💎 Permata</label><label><input type="radio" name="gt" value="cash"> 💰 Kas</label><input id="gamt" type="number" min="1" style="width:140px" placeholder="Jumlah"><span id="gsum" class="muted"></span></div>
+      <input id="gmsg" maxlength="${G.msgMax}" placeholder="Pesan singkat (opsional, maks ${G.msgMax} huruf)" style="width:100%;margin-top:6px"></div>
+    <div class="row end"><span id="gerr" class="muted"></span><button class="btn sec" id="back">← Profil</button><button class="btn gold" id="gsend" disabled>🎁 Kirim</button></div>`);
+  let target = null; const typeOf = () => ($$('[name=gt]').find(r => r.checked) || {}).value || 'diamond';
+  const calc = () => { const t = typeOf(), a = Math.floor(+$('#gamt').value || 0), fee = t === 'diamond' ? Math.ceil(a * G.fee) : Math.round(a * G.fee); $('#gsum').textContent = a > 0 ? `Kamu bayar ${t === 'diamond' ? a + fee + ' 💎' : rp(a + fee)} (biaya ${t === 'diamond' ? fee + ' 💎' : rp(fee)}) · teman terima ${t === 'diamond' ? a + ' 💎' : rp(a)}` : `${t === 'diamond' ? `${G.minDia}–${G.maxDia} 💎` : `${rpShort(G.minCash)}–${rpShort(G.maxCash)}`}`; $('#gsend').disabled = !!blk || !target || a <= 0; return { t, a, fee }; };
+  $$('[name=gt]').forEach(r => r.onchange = calc); $('#gamt').oninput = calc; calc();
+  $('#back').onclick = openProfilHub;
+  $('#gfind').onclick = async () => {
+    const q = $('#gq').value.trim(); if (!q) return; $('#gres').textContent = '⏳ Mencari…'; target = null; calc();
+    try { let list = []; const up = q.toUpperCase(); if (/^[A-Z0-9]{6}$/.test(up)) { const r = await BK.gift.getCode(up); if (r) list = [r]; } if (!list.length) list = await BK.gift.findApotek(q);
+      list = list.filter(x => x.uid !== session.uid);
+      if (!list.length) { $('#gres').textContent = 'Tidak ditemukan (atau itu akunmu sendiri).'; return; }
+      $('#gres').innerHTML = list.map((x, i) => `<label class="card small row"><input type="radio" name="gto" value="${i}" ${i ? '' : 'checked'}> 🏪 <b>${esc(x.apotekName)}</b> · ${esc(x.name || '')} · kode <b>${esc(x.code)}</b></label>`).join('');
+      target = list[0]; $$('[name=gto]').forEach(r => r.onchange = () => { target = list[+r.value]; }); calc();
+    } catch (e) { $('#gres').textContent = '⚠️ Gagal mencari: ' + (e && (e.code || e.message)); }
+  };
+  $('#gsend').onclick = async () => {
+    const { t, a, fee } = calc(), err = m => { $('#gerr').textContent = '⚠️ ' + m; SFX.err(); };
+    const b2 = giftBlock(); if (b2) return err(b2); if (!target || target.uid === session.uid) return err('Pilih penerima lain.');
+    const msg = $('#gmsg').value.replace(/\s+/g, ' ').trim().slice(0, G.msgMax);
+    if (t === 'diamond') { if (a < G.minDia || a > G.maxDia) return err(`Jumlah ${G.minDia}–${G.maxDia} 💎.`); if (S.gift.dia + a > G.maxDiaDay) return err(`Sisa batas hari ini ${G.maxDiaDay - S.gift.dia} 💎.`); if (S.diamonds < a + fee) return err('💎 tidak cukup.'); }
+    else { if (a < G.minCash || a > G.maxCash) return err(`Jumlah ${rpShort(G.minCash)}–${rpShort(G.maxCash)}.`); if (S.gift.cash + a > G.maxCashDay) return err(`Sisa batas hari ini ${rp(G.maxCashDay - S.gift.cash)}.`); if (S.cash < a + fee) return err('Kas tidak cukup.'); }
+    $('#gsend').disabled = true; $('#gerr').textContent = '⏳ Mengirim…';
+    // potong saldo lokal dulu → kirim → kembalikan bila gagal
+    if (t === 'diamond') S.diamonds -= a + fee; else S.cash -= a + fee; S.gift.n++; if (t === 'diamond') S.gift.dia += a; else S.gift.cash += a; save();
+    try {
+      const id = await BK.gift.send({ from: session.uid, to: target.uid, type: t, amount: a, msg, fromName: (S.playerName || 'Apoteker').slice(0, 24), fromApotek: (S.apotekName || 'Apotek').slice(0, 24), fromCode: S.gift.code || '' });
+      S.gift.log.unshift({ id, to: target.apotekName, t, a, d: wibDate() }); S.gift.log = S.gift.log.slice(0, 10); save(); cloudSave(true); SFX.level();
+      modal(`<h2>🎁 Hadiah terkirim!</h2><div class="card center"><div style="font-size:54px">${t === 'diamond' ? '💎' : '💰'}</div><b>${t === 'diamond' ? a + ' 💎' : rp(a)}</b> untuk <b>${esc(target.apotekName)}</b>${msg ? `<br>“${esc(msg)}”` : ''}<br><span class="muted">Biaya layanan ${t === 'diamond' ? fee + ' 💎' : rp(fee)}. Penerima mengklaim dari Kotak Hadiah.</span></div><div class="row end"><button class="btn" id="x">OK</button></div>`); bindClose();
+    } catch (e) {
+      if (t === 'diamond') S.diamonds += a + fee; else S.cash += a + fee; S.gift.n--; if (t === 'diamond') S.gift.dia -= a; else S.gift.cash -= a; save();
+      err('Gagal mengirim (saldo dikembalikan): ' + (e && (e.code || e.message))); $('#gsend').disabled = false;
+    }
+  };
+}
+async function openGiftInbox() {
+  if (!giftOnline()) { modal(`<h2>📬 Kotak Hadiah</h2><div class="demo">Butuh akun online (Menu → Daftar / Masuk).</div><div class="row end">${closeBtn()}</div>`); return bindClose(); }
+  modal(`<h2>📬 Kotak Hadiah</h2><div class="muted">⏳ Memuat…</div>`); const list = await refreshInbox(); giftDayReset();
+  const G = D.gift, left = G.maxRecvDiaDay - S.gift.rdia;
+  modal(`<h2>📬 Kotak Hadiah <span class="muted" style="font-size:14px">· kodemu <b>${esc(S.gift.code || '…')}</b></span></h2>
+    <div class="card small">Hadiah 💎 yang bisa diklaim hari ini: sisa <b>${Math.max(0, left)} 💎</b> (maks ${G.maxRecvDiaDay}/hari). Hadiah lain tetap aman di sini sampai besok.</div>
+    ${list.length ? `<div class="grid">${list.map((g, i) => `<div class="card row"><span style="font-size:34px">${g.type === 'diamond' ? '💎' : '💰'}</span><div style="flex:1"><b>${g.type === 'diamond' ? g.amount + ' 💎' : rp(g.amount)}</b> dari 🏪 <b>${esc(g.fromApotek || '?')}</b> (${esc(g.fromName || '')}${g.fromCode ? ' · ' + esc(g.fromCode) : ''})<br><span class="muted">${g.msg ? '“' + esc(g.msg) + '”' : 'tanpa pesan'} · ${g.createdAt ? new Date(g.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB' : ''}</span></div><button class="btn gold small" data-claim="${i}" ${g.type === 'diamond' && g.amount > left ? 'disabled' : ''}>${g.type === 'diamond' && g.amount > left ? 'Besok' : '🎁 Klaim'}</button></div>`).join('')}</div>` : '<div class="card center muted">Belum ada hadiah. Bagikan kode pemainmu ke teman!</div>'}
+    <div class="row end"><button class="btn sec" id="back">← Profil</button>${closeBtn()}</div>`);
+  $('#back').onclick = openProfilHub; bindClose();
+  $$('[data-claim]').forEach(b => b.onclick = async () => {
+    const g = list[+b.dataset.claim]; giftDayReset(); if (g.type === 'diamond' && S.gift.rdia + g.amount > G.maxRecvDiaDay) return SFX.err();
+    b.disabled = true; b.textContent = '⏳';
+    try { const d = await BK.gift.claim(g.id); const amt = Math.max(0, Math.floor(+d.amount || 0)), typ = d.type;
+      if (typ === 'diamond') { const ok = Math.min(amt, D.gift.maxDia); S.diamonds += ok; S.gift.rdia += ok; } else if (typ === 'cash') S.cash += Math.min(amt, D.gift.maxCash);
+      save(); cloudSave(true); SFX.level(); float(640, 300, `🎁 +${typ === 'diamond' ? amt + ' 💎' : rp(amt)} dari ${d.fromApotek || 'teman'}`, '#7b1fa2'); openGiftInbox();
+    } catch (e) { b.textContent = '⚠️'; console.warn('klaim', e && (e.code || e.message)); setTimeout(openGiftInbox, 900); }
+  });
+}
+
+// ---------- v5.3: helper HQ, rak impuls, HUD, TOKO ASET MEWAH & garasi ----------
+function omsetTable() {
+  const H = HQ(), ids = Object.keys(H.br), a = allOmset();
+  return `<div class="card"><b>🧾 Omset per toko</b> <span class="muted" style="font-size:12px">(penjualan, bukan kekayaan; bulan = bulan kalender WIB)</span><table class="rep small">${ids.map(id => { const o = storeOmset(id); return `<tr><td>${storeIcon(id)} ${esc(storeName(id))}${id === H.cur ? ' 📍' : ''}</td><td>hari ini ${rp(o.today)}</td><td>bulan ini ${rp(o.month)}</td></tr>`; }).join('')}<tr><td><b>Σ Semua toko</b></td><td><b>${rp(a.today)}</b></td><td><b>${rp(a.month)}</b></td></tr></table></div>`;
+}
+function goalLine(id) {
+  const H = HQ(), b = H.br[id], g = b.goal; if (!g) return ''; const p = Math.max(0, goalProg(id));
+  return `<div style="font-size:12.5px;margin-top:4px">🏁 Target minggu ${g.wk}: <b>${rpShort(Math.min(p, g.target))}</b> / ${rpShort(g.target)} ${g.done ? '✅' : `· hadiah ${rpShort(g.target * D.branchGoal.reward)}`}${H.rival && H.rival.id === id ? ' · 👑 cabang terbaik minggu lalu' : ''}<div class="hbar wide"><div style="width:${Math.min(100, p / g.target * 100)}%"></div></div></div>`;
+}
+function extraBranches(l, pays) {
+  const H = HQ(); if (!H.br[l.id] || l.id === 'pusat') return '';
+  const inst = Object.keys(H.br).filter(k => baseId(k) === l.id && k !== l.id);
+  let n = 2; while (H.br[`${l.id}_${n}`]) n++; const nid = `${l.id}_${n}`, c = locCost(l);
+  if (l.dia) pays['open_' + nid] = { dia: c, ok: () => openBranchNow(nid, true) }; else pays['open_' + nid] = { cost: c, ok: () => openBranchNow(nid, false) };
+  return `${inst.map(k => { const o = storeOmset(k); return `<div class="card small row"><div style="flex:1">${l.icon} <b>${esc(storeName(k))}</b><br><span class="muted">hari ini ${rpShort(o.today)} · bln ${rpShort(o.month)}</span></div><button class="btn small sec" data-a="sel" data-v="${k}">⚙️</button>${k === H.cur ? '<span class="ptag ok">📍</span>' : `<button class="btn small gold" data-a="play" data-v="${k}">🎮</button>`}</div>`; }).join('')}
+    <div class="row" style="margin-top:4px"><span class="muted" style="font-size:12px">＋ Cabang ke-${n} di lokasi ini:</span>${l.dia ? diaBtn('open_' + nid, c) : payBtns('open_' + nid, c)}</div>`;
+}
+function impulseCard(pays) {
+  if (S.impulse) return `<div class="card row"><span style="font-size:30px">🍬</span><div style="flex:1"><b>Rak Impuls Kasir</b> <span class="ptag ok">TERPASANG</span><br><span class="muted" style="font-size:13px">${D.impulseRack.desc} Restock lewat 📦 Stok → ${catById.impuls.name}.</span></div></div>`;
+  pays.impulse = { cost: D.impulseRack.cost, ok: () => { S.impulse = true; spriteCache.clear(); } };
+  return `<div class="card row"><span style="font-size:30px">🍬</span><div style="flex:1"><b>Rak Impuls Kasir</b> <span class="muted">(rak khusus di samping kasir, per toko)</span><br><span class="muted" style="font-size:13px">${D.impulseRack.desc} ${D.products.filter(p => p.cat === 'impuls').length} produk: permen, tisu saku, hand sanitizer mini, cokelat…</span></div>${payBtns('impulse', D.impulseRack.cost)}</div>`;
+}
+function spgMake(sp) { const L = P.make(sp.role === 'cleaner' ? 'cleaner' : 'spg', { uniform: (spgRole(sp.role)).uniform }); const st = locStyle(); if (isBranch() && st.sash && sp.role !== 'cleaner') L.sash = st.sash; return L; }
+function hudBadges() { const H = HQ(); return [H.evt.pending || H.tOffer ? 1 : 0, giftInboxN || unreadN() || reqInN() ? 1 : 0, nextActions().length, mpPending()].join(','); }
+function applyHudBadges(k) { const [hq, gift, , mp] = k.split(','); const b3 = $('#toolbar [data-act="online"]'); if (b3) b3.innerHTML = '🛒 Online' + (+mp ? ` <span class="tbn">${mp}</span>` : ''); const b1 = $('#toolbar [data-act="hq"]'), b2 = $('#toolbar [data-act="profil"]'); if (b1) b1.classList.toggle('dot', hq === '1'); if (b2) b2.classList.toggle('dot', gift === '1'); }
+// ---- aset mewah ----
+const luxOwned = () => (S.hq && S.hq.lux) || [];
+const luxSig = () => luxOwned().join(',');
+function luxBonus(k) { if (!S || !S.hq) return 0; return Math.min(0.08, luxOwned().reduce((a, id) => { const x = D.luxury.find(l => l.id === id); return a + (x && x.bonus[k] || 0); }, 0)); }
+const luxImg = id => `assets/luxury/${id}.webp`;
+function buyLux(id, how) {
+  const x = D.luxury.find(l => l.id === id), H = HQ(); if (!x || luxOwned().includes(id)) return false;
+  const c = cashCost(x.cash), d = diaDisc(x.dia); if (S.cash < c || S.diamonds < d) { SFX.err(); return false; }
+  S.cash -= c; S.diamonds -= d; S.stats.diaSpent += d; addXP(d * D.diamond.bonusXpPerDia); day.capex += c; plAdd('exp', 'Aset mewah', c);
+  H.lux = [...luxOwned(), id]; staticKey = ''; SFX.level(); save(); cloudSave(true); float(640, 300, `🔑 ${x.name} milikmu!`, '#7b1fa2'); return true;
+}
+const LUXB = { traffic: k => `🚶 +${(k * 100).toFixed(1)}% pengunjung`, patience: k => `😌 +${(k * 100).toFixed(0)}% sabar`, sales: k => `💰 +${(k * 100).toFixed(1)}% kas jual`, repDay: k => `⭐ +${k} reputasi/hari` };
+function openLux(cat = 'Semua') {
+  const cats = ['Semua', ...new Set(D.luxury.map(x => x.cat))], own = luxOwned();
+  const list = D.luxury.filter(x => cat === 'Semua' || x.cat === cat);
+  modal(`<h2>🏎️ Toko Aset Mewah <span class="muted" style="font-size:14px">· 💰 ${rp(S.cash)} · 💎 ${S.diamonds.toLocaleString('id-ID')} · prestise ${prestige()}</span></h2>
+    <div class="card small">Setiap aset dibayar <b>kas + 💎 (keduanya wajib)</b>. Aset menambah <b>prestise</b>, <b>kekayaan bersih</b> (${Math.round(D.luxValue * 100)}% harga kas) & bonus kecil. Kendaraan tampil <b>parkir di depan toko pusat</b>. Nama & foto generik, bukan merek apa pun.</div>
+    <div class="tabs wrap">${cats.map(c => `<button class="btn small ${c === cat ? '' : 'sec'}" data-lc="${c}">${c}</button>`).join('')}<button class="btn small gold" id="garage">🏁 Garasi & Koleksi (${own.length})</button></div>
+    <div class="luxg">${list.map(x => { const has = own.includes(x.id), c = cashCost(x.cash), d = diaDisc(x.dia), ok = S.cash >= c && S.diamonds >= d;
+      return `<div class="luxc ${has ? 'got' : ''}"><img loading="lazy" src="${luxImg(x.id)}" alt="${esc(x.name)}"><div class="lb"><b>${x.name}</b><span class="muted">${x.desc}</span><span class="lbon">👑 prestise +${x.pres} · ${Object.entries(x.bonus).map(([k, v]) => LUXB[k](v)).join(' · ')}${x.park ? ' · 🅿️ parkir di toko' : ''}</span>
+        ${has ? '<span class="price">✅ Dimiliki</span>' : `<div class="row"><span class="price">${rp(c)} + 💎 ${d}</span><button class="btn gold small" data-lux="${x.id}" ${ok ? '' : 'disabled'}>Beli</button></div>${ok ? '' : `<span class="muted" style="font-size:12px">${S.cash < c ? 'Kas kurang ' + rpShort(c - S.cash) : ''}${S.cash < c && S.diamonds < d ? ' · ' : ''}${S.diamonds < d ? '💎 kurang ' + (d - S.diamonds) : ''}</span>`}`}</div></div>`; }).join('')}</div>
+    <div class="row between"><a class="muted" style="font-size:12px" href="assets/luxury/CREDITS.txt" target="_blank" rel="noopener">📷 Kredit foto (Wikimedia Commons, CC)</a><div class="row"><button class="btn sec" id="hq">🏛️ HQ</button>${closeBtn()}</div></div>`, true);
+  $$('[data-lc]').forEach(b => b.onclick = () => openLux(b.dataset.lc)); $('#garage').onclick = openGarage; $('#hq').onclick = () => openHQ('ringkas');
+  $$('[data-lux]').forEach(b => b.onclick = () => { const x = D.luxury.find(l => l.id === b.dataset.lux); if (!confirm(`Beli ${x.name} seharga ${rp(cashCost(x.cash))} + ${diaDisc(x.dia)} 💎?`)) return; if (buyLux(x.id)) openGarage(x.id); }); bindClose();
+}
+function openGarage(fresh) {
+  const own = luxOwned().map(id => D.luxury.find(x => x.id === id)).filter(Boolean), val = own.reduce((a, x) => a + x.cash * D.luxValue, 0);
+  modal(`<h2>🏁 Garasi & Koleksi <span class="muted" style="font-size:14px">· ${own.length}/${D.luxury.length} aset · nilai ${rp(Math.round(val))} · ${prestigeTitle()}</span></h2>
+    ${own.length ? `<div class="garage">${own.map(x => `<div class="gslot ${fresh === x.id ? 'fresh' : ''}"><img src="${luxImg(x.id)}" alt="${esc(x.name)}"><div class="gl"><b>${x.name}</b><span>${x.cat} · prestise +${x.pres}${x.park ? ' · 🅿️ di toko pusat' : ''}</span></div></div>`).join('')}</div>` : '<div class="card center muted"><div style="font-size:48px">🏁</div>Garasi masih kosong. Beli aset pertamamu di Toko Aset Mewah.</div>'}
+    <div class="row end"><button class="btn sec" id="shop">🏎️ Toko Aset Mewah</button>${closeBtn()}</div>`, true);
+  $('#shop').onclick = () => openLux(); bindClose();
+}
+
+// ---- v5.3: teras depan (kaca etalase depan) — suasana luar terlihat jelas ----
+const FRONT = { x0: 84, x1: 852, y0: 560, y1: 654 };
+function drawFrontStatic(g, env) {
+  const { x0, x1, y0, y1 } = FRONT, w = x1 - x0, R = lcg(env.length * 131 + 7);
+  g.save(); g.beginPath(); g.rect(x0, y0, w, y1 - y0); g.clip();
+  const G = { street: ['#cfd8dc', '#90a4ae'], mall: ['#fff3e0', '#ffe0b2'], rs: ['#e0e0e0', '#9e9e9e'], bdg: ['#c5e1a5', '#9e9e9e'], sby: ['#ffe0b2', '#a1887f'], jkt: ['#cfd8dc', '#ef5350'], bali: ['#ffe9b8', '#4fc3f7'] }[env] || ['#cfd8dc', '#90a4ae'];
+  g.fillStyle = G[0]; g.fillRect(x0, y0, w, y1 - y0);
+  if (env === 'mall') { for (let x = x0; x < x1; x += 48) { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x, y0, 2, y1 - y0); } g.fillStyle = 'rgba(255,183,77,.35)'; g.fillRect(x0, y0 + 30, w, 3);
+    [[150, '#81c784'], [470, '#81c784'], [780, '#81c784']].forEach(([x, c]) => { rr(g, x - 14, y1 - 18, 28, 16, 4, '#8d6e63'); g.fillStyle = c; g.beginPath(); g.arc(x, y1 - 24, 12, 0, 7); g.fill(); });
+    rr(g, 300, y0 + 4, 90, 18, 4, '#5e35b1'); txt(g, 'SALE 50%', 345, y0 + 13, 10, '#fff'); rr(g, 600, y0 + 4, 90, 18, 4, '#00897b'); txt(g, 'FOOD COURT ▸', 645, y0 + 13, 9, '#fff'); }
+  else if (env === 'bali') { g.fillStyle = G[1]; g.fillRect(x0, y1 - 14, w, 14); g.fillStyle = 'rgba(255,255,255,.8)'; for (let x = x0; x < x1; x += 40) { g.beginPath(); g.ellipse(x + 20, y1 - 14, 18, 3, 0, 0, 7); g.fill(); }
+    for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(141,110,99,.25)'; g.fillRect(x0 + R() * w, y0 + 6 + R() * 26, 2, 2); }
+    [[200, '#ff7043'], [560, '#4dd0e1']].forEach(([x, c]) => { g.strokeStyle = '#6d4c41'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y1 - 14); g.lineTo(x, y0 + 8); g.stroke(); g.fillStyle = c; g.beginPath(); g.moveTo(x - 26, y0 + 14); g.quadraticCurveTo(x, y0 - 4, x + 26, y0 + 14); g.fill(); });
+    rr(g, 380, y0 + 18, 40, 8, 3, '#fff59d'); rr(g, 690, y0 + 6, 70, 16, 4, '#00838f'); txt(g, 'SURF 🏄', 725, y0 + 14, 9, '#fff'); }
+  else { // jalan: trotoar + aspal
+    const sw = 44; g.fillStyle = G[0]; g.fillRect(x0, y0, w, sw); g.strokeStyle = 'rgba(0,0,0,.08)'; g.lineWidth = 1; for (let x = x0; x < x1; x += 32) { g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + sw); g.stroke(); }
+    g.fillStyle = '#9e9e9e'; g.fillRect(x0, y0 + sw, w, 3); g.fillStyle = env === 'jkt' ? '#b71c1c' : '#546e7a'; g.fillRect(x0, y0 + sw + 3, w, y1 - y0 - sw - 3);
+    g.fillStyle = 'rgba(255,255,255,.85)'; for (let x = x0; x < x1; x += 60) g.fillRect(x, y1 - 10, 30, 2);
+    if (env === 'jkt') { txt(g, 'BUSWAY', 460, y1 - 14, 9, 'rgba(255,255,255,.8)'); }
+    if (env === 'rs') { for (let k = 0; k < 6; k++) { g.fillStyle = '#fff'; g.fillRect(600 + k * 12, y0 + sw + 4, 7, y1 - y0 - sw - 6); } rr(g, 160, y0 + 2, 64, 18, 4, '#d32f2f'); txt(g, '🚑 IGD 24 JAM', 192, y0 + 11, 8.5, '#fff'); rr(g, 760, y0 + 2, 70, 18, 4, '#1565c0'); txt(g, 'P  DROP-OFF', 795, y0 + 11, 8.5, '#fff');
+      g.save(); g.translate(400, y1 - 4); g.scale(1.25, 1.25); rr(g, -32, -26, 64, 24, 4, '#ffffff'); g.fillStyle = '#e53935'; g.fillRect(-32, -12, 64, 4); g.fillRect(-4, -24, 8, 10); g.fillRect(-8, -20, 16, 3); g.fillStyle = '#212121'; g.beginPath(); g.arc(-20, 0, 4.5, 0, 7); g.arc(20, 0, 4.5, 0, 7); g.fill(); g.restore(); }
+    if (env === 'bdg') { [130, 420, 720].forEach(x => { g.fillStyle = '#7cb342'; g.fillRect(x - 30, y0, 60, 6); }); g.save(); g.translate(560, y1 - 3); g.scale(1.2, 1.2); rr(g, -30, -26, 60, 24, 4, '#26a69a'); g.fillStyle = '#ffeb3b'; g.fillRect(-30, -10, 60, 3); g.fillStyle = 'rgba(178,235,242,.9)'; for (let k = 0; k < 4; k++) g.fillRect(-26 + k * 14, -22, 10, 8); g.fillStyle = '#212121'; g.beginPath(); g.arc(-18, 0, 4, 0, 7); g.arc(18, 0, 4, 0, 7); g.fill(); g.restore(); txt(g, '☕ Kopi & Batagor', 260, y0 + 12, 9, '#33691e'); }
+    if (env === 'sby') { rr(g, 640, y0 + 2, 96, 18, 4, '#e65100'); txt(g, '⚓ Ke Pelabuhan 2 km', 688, y0 + 11, 8, '#fff'); rr(g, 220, y0 + 2, 70, 18, 4, '#ffb300'); txt(g, '🍹 Es Degan', 255, y0 + 11, 9, '#4e342e'); }
+    if (env === 'street') { rr(g, 120, y0 + 2, 58, 18, 4, '#0b7a5a'); txt(g, '🅿️ Parkir', 149, y0 + 11, 9, '#fff'); }
+  }
+  g.restore();
+  // kaca depan + kusen
+  const gg = g.createLinearGradient(0, y0, 0, y1); gg.addColorStop(0, 'rgba(255,255,255,.28)'); gg.addColorStop(1, 'rgba(255,255,255,.04)'); g.fillStyle = gg; g.fillRect(x0, y0, w, y1 - y0);
+  g.fillStyle = 'rgba(255,255,255,.18)'; for (let x = x0 + 40; x < x1; x += 190) { g.beginPath(); g.moveTo(x, y1); g.lineTo(x + 30, y0); g.lineTo(x + 46, y0); g.lineTo(x + 16, y1); g.fill(); }
+  g.fillStyle = '#607d8b'; g.fillRect(x0 - 4, y0 - 4, w + 8, 4); for (let x = x0; x <= x1; x += 128) g.fillRect(Math.min(x, x1 - 3), y0, 3, y1 - y0);
+  txt(g, '◂ suasana luar ▸', x1 - 60, y0 - 9, 9, 'rgba(55,71,79,.55)');
+}
+let frontAg = [];
+function drawFrontDynamic(now, run) {
+  const env = locStyle().env; if (!env) return; const { x0, x1, y0, y1 } = FRONT;
+  const nW = env === 'mall' || env === 'jkt' ? 6 : 4; while (frontAg.length < nW) { const a = envWalker(env); a.x = a.dir > 0 ? x0 - 20 - Math.random() * 300 : x1 + 20 + Math.random() * 300; a.y = y0 + 40 + Math.random() * 8; a.sp *= 1.2; frontAg.push(a); }
+  ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+  if (HQ().cur === 'pusat') drawParkedLuxFront(ctx, now);
+  frontAg.sort((a, b) => a.y - b.y).forEach(a => { a.x += a.dir * a.sp * run; a.ph += run * 9; P.draw(ctx, a.L, a.x, a.y, a.ph, true, { size: 0.72 }); });
+  const tc = tintColor(); if (tc) { ctx.fillStyle = tc.replace(/,([\d.]+)\)$/, (m, a) => ',' + Math.min(0.6, +a * 1.6).toFixed(3) + ')'); ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
+  ctx.restore(); frontAg = frontAg.filter(a => a.dir > 0 ? a.x < x1 + 340 : a.x > x0 - 340);
+}
+function drawParkedLuxFront(g, now) {
+  const items = luxOwned().map(id => D.luxury.find(x => x.id === id)).filter(x => x && x.park).slice(0, 6);
+  items.forEach((x, i) => { g.save(); g.translate(250 + i * 112, FRONT.y1 - 3); g.scale(1.45, 1.45); drawLuxShape(g, x, now, i); g.restore(); });
+}
+const PARK_X = [70, 160, 720, 800, 880];
+function drawParkedLux(g, now) {
+  const items = luxOwned().map(id => D.luxury.find(x => x.id === id)).filter(x => x && x.park).slice(0, PARK_X.length);
+  items.forEach((x, i) => { g.save(); g.translate(PARK_X[i], ENV_GY - 4); drawLuxShape(g, x, now, i); g.restore(); });
+}
+function drawLuxShape(g, x, now, i) { const c = x.color || '#90a4ae';
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(0, 2, 34, 3, 0, 0, 7); g.fill();
+    const wheel = (wx, r) => { g.fillStyle = '#212121'; g.beginPath(); g.arc(wx, -r, r, 0, 7); g.fill(); g.fillStyle = '#cfd8dc'; g.beginPath(); g.arc(wx, -r, r * 0.45, 0, 7); g.fill(); };
+    if (x.park === 'moto' || x.park === 'cruiser') { wheel(-13, 7); wheel(13, 7); g.fillStyle = c; if (x.park === 'moto') poly(g, [[-14, -12], [-2, -22], [12, -24], [18, -14], [4, -10]], c); else { rr(g, -12, -18, 24, 8, 4, c); g.fillStyle = '#9e9e9e'; g.fillRect(8, -28, 2, 12); g.fillRect(4, -28, 10, 2); } g.fillStyle = '#212121'; rr(g, -10, -24, 12, 4, 2, '#212121'); }
+    else { const low = x.park === 'super', long = x.park === 'classic' || x.park === 'sedan', h = x.park === 'suv' ? 20 : low ? 12 : 15, w = long ? 70 : 62;
+      rr(g, -w / 2, -h - 6, w, h, low ? 6 : 4, c); g.fillStyle = shade(c, 0.85);
+      if (x.park === 'classic') { rr(g, -12, -h - 10, 22, 5, 2, 'rgba(178,235,242,.9)'); } else poly(g, [[-w * 0.25, -h - 6], [-w * 0.12, -h - 6 - (low ? 8 : 11)], [w * 0.2, -h - 6 - (low ? 8 : 11)], [w * 0.32, -h - 6]], 'rgba(120,144,156,.95)');
+      if (low) { g.fillStyle = '#263238'; g.fillRect(-w / 2 + 2, -h - 12, 10, 3); g.fillRect(-w / 2 + 6, -h - 10, 2, 5); }
+      wheel(-w / 2 + 13, 6); wheel(w / 2 - 13, 6); }
+    if (Math.sin(now / 500 + i * 1.7) > 0.85) { g.fillStyle = '#fff'; g.font = '10px sans-serif'; g.fillText('✨', -4 + i * 3, -30); }
+}
+
+// ================= v5.3: PESANAN ONLINE (marketplace fiktif) =================
+const MP = () => D.market;
+const platById = id => D.market.plats.find(p => p.id === id);
+function newMp() { return { o: [], r: Object.fromEntries(D.market.plats.map(p => [p.id, D.market.startRating])), seq: 1, fl: {}, extra: {}, done: 0, stat: { ok: 0, late: 0, cancel: 0 } }; }
+function mpSan(m) { m = Object.assign(newMp(), m || {}); m.o = (m.o || []).filter(o => o && o.items && platById(o.p)).slice(-80); D.market.plats.forEach(p => { if (!(m.r[p.id] > 0)) m.r[p.id] = D.market.startRating; }); return m; }
+const platOpen = p => S.level >= p.lvl;
+const mpPending = () => S.mp ? S.mp.o.filter(o => o.s === 'new' || o.s === 'packed').length : 0;
+function mpUnits() { // armada toko ini: kendaraan yang dimiliki + unit tambahan
+  const own = (S.ownedVehicles || []).filter(id => D.vehicles.find(v => v.id === id)), u = [];
+  own.forEach(id => { const v = D.vehicles.find(x => x.id === id); u.push({ key: id + '#0', v }); for (let k = 1; k <= ((S.mp.extra || {})[id] || 0); k++) u.push({ key: id + '#' + k, v }); });
+  return u;
+}
+function mpGen(plat) {
+  const cats = unlockedCats().filter(c => !D.market.noCats.includes(c)), pool = D.products.filter(p => cats.includes(p.cat) && !D.market.noCats.includes(p.cat)); if (!pool.length) return;
+  const n = Math.random() < 0.55 ? 1 : Math.random() < 0.7 ? 2 : 3, items = {};
+  for (let i = 0; i < n; i++) { const p = pick(pool); items[p.id] = (items[p.id] || 0) + rint(1, Math.random() < 0.25 ? 4 : 2); }
+  const val = Object.entries(items).reduce((a, [id, q]) => a + prodById[id].sell * q, 0);
+  S.mp.o.push({ id: S.mp.seq++, p: plat.id, b: pick(D.market.buyers), items, val, at: day.t, s: 'new' });
+}
+let mpAcc = {};
+function mpTick(dt) {
+  if (!S.mp || !day || day.ended) return; const M = D.market, lb = M.locBoost[baseId(HQ().cur)] || 1;
+  M.plats.forEach(p => { if (!platOpen(p)) return; const rate = (M.baseRate + M.perLevel * S.level) * p.w * lb * Math.pow(S.mp.r[p.id] / 5, 2) / 3;
+    mpAcc[p.id] = (mpAcc[p.id] || 0) + rate * dt * (0.6 + Math.random() * 0.8); while (mpAcc[p.id] >= 1) { mpAcc[p.id] -= 1; mpGen(p); } });
+  let ch = false;
+  S.mp.o.forEach(o => {
+    if (o.s === 'ship' && day.t >= o.eta) { o.s = 'done'; const pl = platById(o.p), net = Math.round(o.val * (1 - pl.comm)) - (o.cour ? M.courierFee : 0); earn(net); o.net = net;
+      const el = o.eta - o.at, st = el <= M.sla ? 5 : el <= M.sla * 1.6 ? 4 : 3; o.star = st; mpRate(o.p, st); S.mp.done++; S.mp.stat[st >= 5 ? 'ok' : 'late']++; ch = true; }
+    else if (o.s === 'new' && day.t - o.at > M.cancelAfter) { o.s = 'cancel'; o.star = 1; mpRate(o.p, 1); S.mp.stat.cancel++; ch = true; }
+  });
+  if (ch) { S.mp.o = S.mp.o.filter((o, i, a) => o.s === 'new' || o.s === 'packed' || o.s === 'ship' || a.length - i <= 40); if ($('#mbox .mpwrap') && !$('#modal').classList.contains('hidden')) mpRefresh(); }
+}
+function mpRate(pid, st) { S.mp.r[pid] = Math.max(1, Math.min(5, S.mp.r[pid] * 0.93 + st * 0.07)); }
+function mpPack(o) { // pick & pack: ambil stok (FEFO). Barang kedaluwarsa → pesanan batal
+  if (o.s !== 'new') return 'skip'; if (!Object.entries(o.items).every(([id, n]) => qty(id) >= n)) return 'stock';
+  let exp = 0; Object.entries(o.items).forEach(([id, n]) => exp += take(id, n));
+  if (exp) { o.s = 'cancel'; o.star = 1; mpRate(o.p, 1); S.mp.stat.cancel++; changeRep(-3); return 'exp'; }
+  o.s = 'packed'; return 'ok';
+}
+function mpDispatch(list) { // kirim pesanan yang sudah dikemas memakai armada toko (tanpa batas jumlah)
+  const now = day.t, units = mpUnits(); let n = 0;
+  list = list.filter(o => o.s === 'packed').sort((a, b) => a.at - b.at);
+  if (!units.length) { list.forEach(o => { o.s = 'ship'; o.cour = true; o.eta = now + D.market.courierTime * (0.85 + Math.random() * 0.3); o.u = '🛵 Kurir platform'; n++; }); return n; }
+  while (list.length) {
+    const u = units.slice().sort((a, b) => (S.mp.fl[a.key] || 0) - (S.mp.fl[b.key] || 0))[0], start = Math.max(now, S.mp.fl[u.key] || 0), trip = list.splice(0, u.v.orders);
+    trip.forEach((o, i) => { o.s = 'ship'; o.eta = start + u.v.time * (0.8 + 0.25 * i + Math.random() * 0.2); o.u = u.v.emoji + ' ' + u.v.name + (u.key.endsWith('#0') ? '' : ' ' + (+u.key.split('#')[1] + 1)); n++; });
+    S.mp.fl[u.key] = start + u.v.time * 1.6;
+  }
+  return n;
+}
+function mpNewDay() { if (!S.mp) return; S.mp.o.forEach(o => { if (o.s === 'ship') { o.eta = 0; } if (o.s === 'packed') o.at = 0; if (o.s === 'new') { o.s = 'cancel'; o.star = 0; o.night = true; } }); S.mp.fl = {}; mpAcc = {};
+  const pend = S.mp.o.filter(o => o.s === 'ship'); pend.forEach(o => { o.s = 'done'; const pl = platById(o.p), net = Math.round(o.val * (1 - pl.comm)) - (o.cour ? D.market.courierFee : 0); S.cash += net; o.net = net; });
+  S.mp.o = S.mp.o.filter(o => o.s === 'packed').concat(S.mp.o.filter(o => o.s !== 'packed').slice(-30)); }
+let mpTab = 'all';
+const platBadge = (p, big) => `<span class="mpb ${big ? 'big' : ''}" style="background:${p.color};color:${p.fg};box-shadow:inset 0 -3px 0 ${p.accent}">${p.short}</span>`;
+const stars = r => '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r));
+function openOnline(tab) {
+  if (tab) mpTab = tab; const M = D.market, units = mpUnits();
+  const plats = M.plats, list = S.mp.o.filter(o => mpTab === 'all' || o.p === mpTab).slice().sort((a, b) => ({ new: 0, packed: 1, ship: 2, done: 3, cancel: 4 }[a.s] - { new: 0, packed: 1, ship: 2, done: 3, cancel: 4 }[b.s]) || b.at - a.at);
+  const cnt = s => S.mp.o.filter(o => (mpTab === 'all' || o.p === mpTab) && o.s === s).length;
+  const row = o => { const pl = platById(o.p), can = o.s === 'new' && Object.entries(o.items).every(([id, n]) => qty(id) >= n);
+    const st = { new: can ? '🆕 Baru' : '⚠️ Stok kurang', packed: '📦 Siap kirim', ship: `🚚 ${esc(o.u || '')} · tiba ±${Math.max(0, Math.ceil((o.eta - day.t) / day.len * 14))} jam`, done: `✅ Terkirim ${o.star ? stars(o.star) : ''} +${rpShort(o.net || 0)}`, cancel: o.night ? '🌙 Batal otomatis (toko tutup)' : '❌ Dibatalkan pembeli ★' }[o.s];
+    return `<div class="mpo s-${o.s}">${platBadge(pl)}<div class="mpi"><b>#${o.id} · ${esc(o.b)}</b> <span class="muted">${Object.entries(o.items).map(([id, n]) => `${prodById[id].emoji} ${esc(prodById[id].name)} ×${n}`).join(', ')}</span><small>${st}</small></div><span class="price">${rpShort(o.val)}</span>
+      ${o.s === 'new' ? `<button class="btn small" data-mp="pack" data-v="${o.id}" ${can ? '' : 'disabled'}>📦 Proses</button>` : o.s === 'packed' ? `<button class="btn small gold" data-mp="ship" data-v="${o.id}">🚚 Kirim</button>` : ''}</div>`; };
+  modal(`<div class="mpwrap"><h2>🛒 Pesanan Online — ${esc(storeName())}</h2>
+    <div class="mptabs"><button class="btn small ${mpTab === 'all' ? '' : 'sec'}" data-mt="all">Semua (${mpPending()})</button>${plats.map(p => `<button class="btn small mpt ${mpTab === p.id ? 'on' : ''}" data-mt="${p.id}" style="--pc:${p.color};--pa:${p.accent}" ${platOpen(p) ? '' : 'disabled'}>${platBadge(p)} ${p.name} ${platOpen(p) ? `<small>${S.mp.r[p.id].toFixed(1)}★ · ${S.mp.o.filter(o => o.p === p.id && (o.s === 'new' || o.s === 'packed')).length}</small>` : `<small>🔒 Lv ${p.lvl}</small>`}</button>`).join('')}</div>
+    <div class="card small row"><div style="flex:1">🚚 <b>Armada ${esc(storeName())}</b>: ${units.length ? units.map(u => { const f = (S.mp.fl[u.key] || 0) - day.t; return `${u.v.emoji} ${f > 0 ? `<span class="muted">sibuk ${Math.ceil(f)}d</span>` : '<b style="color:#0b7a5a">siap</b>'}`; }).join(' · ') : '<span class="muted">belum punya kendaraan — dikirim kurir platform (lebih lambat, ongkos Rp9.000/pesanan). Beli di Upgrade → Kendaraan.</span>'}
+      <br><span class="muted" style="font-size:12px">Tanpa batas jumlah pesanan. Waktu antar tergantung kendaraan (🚲 lambat · 🛵 sedang · 🚐 cepat & muat 4). Obat keras/resep <b>tidak dijual online</b>. Rating dari platform: kirim cepat ⭐5, telat ⭐3–4, dibatalkan ⭐1.</span></div>
+      ${units.length ? `<button class="btn small sec" id="mpfleet">＋ Armada</button>` : ''}</div>
+    <div class="row"><span class="muted">🆕 ${cnt('new')} · 📦 ${cnt('packed')} · 🚚 ${cnt('ship')} · ✅ ${S.mp.done} selesai</span><span style="flex:1"></span><button class="btn gold" id="mpall" ${cnt('new') + cnt('packed') ? '' : 'disabled'}>⚡ Proses semua</button></div><div id="mpmsg" class="muted"></div>
+    <div class="mpl">${list.map(row).join('') || `<div class="card center muted">${plats.some(platOpen) ? 'Belum ada pesanan — pesanan masuk selama toko buka.' : `🔒 Marketplace terbuka di Level ${plats[0].lvl}.`}</div>`}</div>
+    <div class="row end">${closeBtn()}</div></div>`, true);
+  $$('[data-mt]').forEach(b => b.onclick = () => openOnline(b.dataset.mt));
+  $$('[data-mp]').forEach(b => b.onclick = () => { const o = S.mp.o.find(x => x.id === +b.dataset.v); if (!o) return; if (b.dataset.mp === 'pack') { const r = mpPack(o); r === 'ok' ? SFX.ok() : SFX.err(); if (r === 'exp') float(640, 300, '⚠️ Ada barang kedaluwarsa — pesanan batal', '#d84343'); } else { mpDispatch([o]); SFX.ok(); } save(); openOnline(); });
+  $('#mpall').onclick = () => { let ok = 0, miss = 0, ex = 0; S.mp.o.filter(o => (mpTab === 'all' || o.p === mpTab) && o.s === 'new').forEach(o => { const r = mpPack(o); if (r === 'ok') ok++; else if (r === 'stock') miss++; else if (r === 'exp') ex++; });
+    const n = mpDispatch(S.mp.o.filter(o => (mpTab === 'all' || o.p === mpTab) && o.s === 'packed')); SFX.level(); save(); openOnline();
+    $('#mpmsg').innerHTML = `⚡ ${ok} dikemas · ${n} dikirim${miss ? ` · ⚠️ ${miss} stok kurang <button class="btn small sec" id="mpstk">📦 Restock</button>` : ''}${ex ? ` · ❌ ${ex} batal (kedaluwarsa)` : ''}`; if ($('#mpstk')) $('#mpstk').onclick = () => openStock(); };
+  if ($('#mpfleet')) $('#mpfleet').onclick = openFleet;
+  bindClose();
+}
+let mpRefT = 0; function mpRefresh() { const n = performance.now(); if (n - mpRefT < 900) return; mpRefT = n; const sc = $('#mbox .mpl') ? $('#mbox .mpl').scrollTop : 0; openOnline(); if ($('#mbox .mpl')) $('#mbox .mpl').scrollTop = sc; }
+function openFleet() {
+  const M = D.market, own = (S.ownedVehicles || []).filter(id => M.extraUnit[id]);
+  modal(`<h2>🚚 Tambah Armada — ${esc(storeName())}</h2><div class="card small">Unit tambahan mengantar pesanan online paralel. Maks ${M.maxExtra} unit tambahan per jenis per toko.</div>
+    ${own.length ? own.map(id => { const v = D.vehicles.find(x => x.id === id), n = S.mp.extra[id] || 0, c = Math.round(M.extraUnit[id] * (1 + 0.25 * n)); return `<div class="card row"><span style="font-size:30px">${v.emoji}</span><div style="flex:1"><b>${v.name}</b> · muat ${v.orders} pesanan · ${v.time} dtk/antar<br><span class="muted">Unit: ${n + 1}${n >= M.maxExtra ? ' (maks)' : ''}</span></div>${n >= M.maxExtra ? '' : `<button class="btn small" data-fx="${id}" ${S.cash >= c ? '' : 'disabled'}>＋1 ${rp(c)}</button>`}</div>`; }).join('') : '<div class="card muted">Beli 🛵 Motor Antar atau 🚐 Van Apotek dulu di Upgrade → Kendaraan.</div>'}
+    <div class="row end"><button class="btn sec" id="back">← Pesanan</button>${closeBtn()}</div>`);
+  $$('[data-fx]').forEach(b => b.onclick = () => { const id = b.dataset.fx, n = S.mp.extra[id] || 0, c = Math.round(M.extraUnit[id] * (1 + 0.25 * n)); if (S.cash < c) return SFX.err(); S.cash -= c; day.capex += c; S.mp.extra[id] = n + 1; SFX.ok(); save(); openFleet(); });
+  $('#back').onclick = () => openOnline(); bindClose();
+}
+// ================= v5.3: IPO SAHAM (fiktif) =================
+function newIpo() { return { listed: false, ph: [], own: 1, px: 0, hist: [], div: 0.2, raised: 0, divPaid: 0, day0: 0, rivals: D.ipo.rivals.map(r => ({ ...r, h: [r.p] })), late: 0, tick: '' }; }
+function ipoSan(x) { x = Object.assign(newIpo(), x || {}); x.ph = (x.ph || []).slice(-14); x.hist = (x.hist || []).slice(-30); x.rivals = (x.rivals || []).filter(r => r && r.t); return x; }
+const IPO = () => HQ().ipo;
+const ipoTicker = () => { const w = (S.apotekName || 'Apotek').toUpperCase().replace(/^APOTEK\s+/, '').replace(/[^A-Z]/g, ''); return (w + 'APTK').slice(0, 4); };
+function ipoFund() { const x = IPO(), ph = x.ph.slice(-7), avg = ph.length ? ph.reduce((a, v) => a + v, 0) / ph.length : 0; return Math.max(D.ipo.minValue, Math.round(Math.max(0, avg) * 365 * D.ipo.pe)); }
+function ipoReqs() { const R = D.ipo.req, H = HQ(); return [
+  ['🏬 Cabang', Object.keys(H.br).length - 1, R.branches, v => v + ' cabang'], ['💰 Total omset', S.stats.totalOmset, R.omset, v => rpShort(v)], ['⭐ Rating', +avgRating().toFixed(2), R.rating, v => v.toFixed(1)], ['🎖️ Level', S.level, R.level, v => 'Lv ' + v]]; }
+const ipoReady = () => ipoReqs().every(r => r[1] >= r[2]);
+function ipoDaily(lines) { // dipanggil di akhir hari (hqEndDay)
+  const H = HQ(), x = H.ipo; let prof = 0; Object.values(H.br).forEach(b => { if (b.st && b.st.dDay === S.day) prof += b.st.dP || 0; }); x.ph.push(Math.round(prof)); x.ph = x.ph.slice(-14);
+  x.rivals.forEach(r => { r.p = Math.max(50, Math.round(r.p * (1 + 0.0006 + gauss() * 0.022))); r.h.push(r.p); r.h = r.h.slice(-30); });
+  if (x.listed && x.late < D.ipo.lateRivals.length && Math.random() < 0.04) { const r = D.ipo.lateRivals[x.late++]; x.rivals.push({ ...r, h: [r.p] }); lines.push(`📰 Pesaing ${r.n} (${r.t}) resmi IPO di bursa fiktif!`); }
+  if (!x.listed) return;
+  const fund = ipoFund() / D.ipo.shares, avg = x.ph.slice(-8, -1).reduce((a, v) => a + v, 0) / Math.max(1, x.ph.slice(-8, -1).length), perf = avg > 0 ? Math.max(-1, Math.min(1, prof / avg - 1)) : 0;
+  const old = x.px; x.px = Math.max(1, x.px * (1 + 0.12 * (fund / x.px - 1) + 0.04 * perf + 0.01 * x.div + gauss() * D.ipo.noise)); x.hist.push(x.px); x.hist = x.hist.slice(-30);
+  let dv = 0; if (prof > 0 && x.div > 0) { dv = Math.round(prof * x.div * (1 - x.own)); S.cash -= dv; x.divPaid += dv; plAdd('exp', 'Dividen pemegang saham', dv); }
+  lines.push(`📈 Saham ${x.tick} ${x.px >= old ? '▲' : '▼'} ${(Math.abs(x.px / old - 1) * 100).toFixed(1)}% → Rp${Math.round(x.px).toLocaleString('id-ID')}/lembar · kapitalisasi ${rpShort(x.px * D.ipo.shares)}${dv ? ` · dividen publik −${rpShort(dv)}` : ''}`);
+}
+function ipoGo(pct) {
+  const x = IPO(); if (x.listed || !ipoReady() || !D.ipo.pcts.includes(pct)) return false;
+  const V = ipoFund(), cash = Math.round(V * pct * (1 - D.ipo.fee)); x.listed = true; x.own = 1 - pct; x.px = V / D.ipo.shares; x.hist = [x.px]; x.raised = cash; x.day0 = S.day; x.tick = ipoTicker();
+  S.cash += cash; plAdd('rev', 'Dana IPO (bukan omset)', cash); SFX.level(); save(); cloudSave(true);
+  modal(`<div class="cer"><div class="conf">${'🎉📈✨🔔'.repeat(6).split('').filter(c => c.trim()).map((c, i) => `<span style="left:${(i * 37) % 100}%;animation-delay:${(i % 7) * 0.15}s">${c}</span>`).join('')}</div><h2>🔔 ${esc(S.apotekName)} resmi melantai di bursa!</h2>
+    <div class="card center"><div style="font-size:54px">📈</div>Kode saham <b>${x.tick}</b> · harga perdana <b>Rp${Math.round(x.px).toLocaleString('id-ID')}</b>/lembar<br>Dijual ${Math.round(pct * 100)}% saham · dana masuk <b class="price">${rp(cash)}</b> (setelah biaya penjamin ${D.ipo.fee * 100}%)<br><span class="muted">Kepemilikanmu ${Math.round(x.own * 100)}%. Dana IPO tidak dihitung sebagai omset peringkat.</span></div><div class="row end"><button class="btn gold" id="x">Mantap!</button></div></div>`); bindClose(); return true;
+}
+function ipoTrade(kind, pct) {
+  const x = IPO(); if (!x.listed) return; const sh = D.ipo.shares * pct;
+  if (kind === 'buy') { if (x.own + pct > 1.0001) return SFX.err(); const c = Math.round(sh * x.px * (1 + D.ipo.buyPrem)); if (S.cash < c) return SFX.err(); S.cash -= c; x.own = Math.min(1, x.own + pct); plAdd('exp', 'Buyback saham', c); float(640, 300, `🔁 Buyback ${Math.round(pct * 100)}% −${rpShort(c)}`, '#1565c0'); }
+  else { if (x.own - pct < D.ipo.minOwn - 1e-9) return SFX.err(); const c = Math.round(sh * x.px * (1 - D.ipo.sellDisc) * (1 - D.ipo.fee)); S.cash += c; x.own -= pct; plAdd('rev', 'Jual saham (bukan omset)', c); float(640, 300, `💵 Jual ${Math.round(pct * 100)}% saham +${rpShort(c)}`, '#0b7a5a'); }
+  SFX.ok(); save();
+}
+function spark2(h, w = 220, ht = 46, col = '#0b7a5a') { if (!h || h.length < 2) return ''; const mn = Math.min(...h), mx = Math.max(...h), r = mx - mn || 1; const pts = h.map((v, i) => `${(i / (h.length - 1) * w).toFixed(1)},${(ht - 4 - (v - mn) / r * (ht - 8)).toFixed(1)}`).join(' '); return `<svg width="${w}" height="${ht}" viewBox="0 0 ${w} ${ht}"><polyline fill="none" stroke="${h[h.length - 1] >= h[0] ? col : '#d84343'}" stroke-width="2.5" points="${pts}"/></svg>`; }
+function ipoHTML() {
+  const x = IPO(), V = ipoFund(), reqs = ipoReqs();
+  const riv = `<div class="card"><b>🏦 Bursa Farmasi Nusantara (fiktif)</b><table class="rep small">${x.listed ? `<tr><td><b>${x.tick}</b> ${esc(S.apotekName)} 👑</td><td>Rp${Math.round(x.px).toLocaleString('id-ID')}</td><td>${spark2(x.hist, 120, 26)}</td></tr>` : ''}${x.rivals.map(r => `<tr><td><b>${r.t}</b> ${esc(r.n)}</td><td>Rp${r.p.toLocaleString('id-ID')}</td><td>${spark2(r.h, 120, 26, '#1565c0')}</td></tr>`).join('')}</table><span class="muted" style="font-size:12px">Semua perusahaan & harga fiktif — bukan saham sungguhan.</span></div>`;
+  if (!x.listed) return `<div class="demo">📈 Perusahaan & bursa FIKTIF, hanya permainan — bukan saran investasi.</div>
+    <div class="card"><b>🎯 Syarat IPO</b>${reqs.map(([k, v, need, f]) => `<div class="row"><span style="width:130px">${v >= need ? '✅' : '⬜'} ${k}</span><div class="hbar wide" style="flex:1"><div style="width:${Math.min(100, v / need * 100)}%"></div></div><span style="width:170px;text-align:right">${f(v)} / ${f(need)}</span></div>`).join('')}</div>
+    <div class="card"><b>💼 Valuasi perkiraan:</b> ${rp(V)} <span class="muted">(laba rata-rata 7 hari × 365 × PER ${D.ipo.pe}; min ${rpShort(D.ipo.minValue)})</span><br>Jumlah saham ${(D.ipo.shares / 1e9).toFixed(0)} miliar lembar · harga perdana ±Rp${(V / D.ipo.shares).toFixed(0)}/lembar · biaya penjamin emisi ${D.ipo.fee * 100}%
+      <div class="row" style="margin-top:6px">${D.ipo.pcts.map(p => `<button class="btn ${ipoReady() ? 'gold' : 'sec'}" data-a="ipo" data-v="${p}" ${ipoReady() ? '' : 'disabled'}>🔔 IPO ${p * 100}% → ${rpShort(Math.round(V * p * (1 - D.ipo.fee)))}</button>`).join('')}</div>
+      <span class="muted" style="font-size:12px">Setelah IPO: harga saham harian mengikuti laba perusahaan + gejolak pasar, dividen dibayar ke pemegang saham publik, dan nilai saham milikmu masuk kekayaan bersih (menggantikan nilai buku cabang).</span></div>${riv}`;
+  const cap = x.px * D.ipo.shares, chg = x.hist.length > 1 ? x.px / x.hist[x.hist.length - 2] - 1 : 0;
+  return `<div class="demo">📈 Perusahaan & bursa FIKTIF, hanya permainan — bukan saran investasi.</div>
+    <div class="row top" style="gap:12px"><div class="card" style="flex:1"><b>${x.tick}</b> · ${esc(S.apotekName)} Tbk <span class="ptag ok">IPO hari ${x.day0}</span><div style="font-size:30px;font-weight:900">Rp${Math.round(x.px).toLocaleString('id-ID')} <span style="font-size:16px;color:${chg >= 0 ? '#0b7a5a' : '#d84343'}">${pct(chg)}</span></div>${spark2(x.hist, 300, 60)}
+      <div class="muted" style="font-size:13px">Kapitalisasi ${rpShort(cap)} · nilai wajar ±Rp${(ipoFund() / D.ipo.shares).toFixed(0)} · dana IPO ${rpShort(x.raised)}</div></div>
+    <div class="card" style="flex:1"><b>👑 Kepemilikanmu ${(x.own * 100).toFixed(1)}%</b> = <b class="price">${rp(Math.round(x.own * cap))}</b><br><span class="muted" style="font-size:12px">Publik ${((1 - x.own) * 100).toFixed(1)}% · dividen dibayar total ${rpShort(x.divPaid)}</span>
+      <div style="margin-top:6px"><b>Rasio dividen</b> (dari laba harian, bagian publik dibayar kas): ${D.ipo.divOpts.map(d => `<button class="btn small ${x.div === d ? '' : 'sec'}" data-a="ipoDiv" data-v="${d}">${d * 100}%</button>`).join('')}</div>
+      <div style="margin-top:6px"><b>Buyback</b>: ${[0.01, 0.05].map(p => `<button class="btn small" data-a="ipoBuy" data-v="${p}" ${x.own + p <= 1.0001 ? '' : 'disabled'}>🔁 ${p * 100}% · ${rpShort(D.ipo.shares * p * x.px * (1 + D.ipo.buyPrem))}</button>`).join('')}
+      <br><b>Jual saham</b> (min milikmu ${D.ipo.minOwn * 100}%): ${[0.01, 0.05].map(p => `<button class="btn small sec" data-a="ipoSell" data-v="${p}" ${x.own - p >= D.ipo.minOwn - 1e-9 ? '' : 'disabled'}>💵 ${p * 100}% · ${rpShort(D.ipo.shares * p * x.px * (1 - D.ipo.sellDisc) * (1 - D.ipo.fee))}</button>`).join('')}</div></div></div>${riv}`;
+}
+
+// ================= v5.3: MULTI-KASIR (maks 4 per toko) =================
+const KAS_W = 90, KAS_X = k => 1176 - (k - 1) * 94;
+function newKas() { return { n: 1, st: {}, comp: 0 }; }
+function kasSan(k) { k = Object.assign(newKas(), k || {}); k.n = Math.max(1, Math.min(D.kasir.max, k.n | 0)); k.st = k.st || {}; Object.keys(k.st).forEach(i => { if (+i > k.n || !k.st[i]) delete k.st[i]; }); if (k.comp > k.n || k.comp === 1) k.comp = 0; return k; }
+const kasMulti = () => S.kas && S.kas.n > 1;
+const kasOpen = k => k === 1 || !!(S.kas.st[k] || (S.kas.comp === k && activeComp()));
+const kasScale = () => D.kasir.locScale[baseId(HQ().cur)] || 1.2;
+const kasPrice = k => { const p = D.kasir.price[k - 2]; return p ? { cash: Math.round(p.cash * kasScale() / 1e6) * 1e6, dia: Math.round(p.dia * kasScale()) } : null; };
+const kasirQk = k => queueOf('kasir').filter(c => (c.kc || 1) === k && !c.path.length);
+function kasPos(k, i) { if (!kasMulti()) return kasirQueuePos(i); const x = KAS_X(k) + KAS_W / 2; return i < 5 ? { x, y: 512 + i * 30 } : { x: x - (i - 4) * 18, y: 636 }; }
+function kasAssign(c) { if (!kasMulti()) { c.kc = 1; return; } let best = 1, bn = 1e9; for (let k = 1; k <= S.kas.n; k++) { if (!kasOpen(k)) continue; const n = queueOf('kasir').filter(x => (x.kc || 1) === k).length; if (n < bn) { bn = n; best = k; } } c.kc = best; }
+const kasRun = {};
+function kasTick(dt) {
+  if (!S.kas) return; customers.forEach(c => { if (c.state === 'kasir' && c.kc > 1 && !kasOpen(c.kc)) c.kc = 1; });
+  for (let k = 2; k <= S.kas.n; k++) {
+    if (!S.kas.st[k]) { if (kasRun[k]) { kasRun[k].c.compProg = 0; delete kasRun[k]; } continue; }
+    let r = kasRun[k]; if (r && !(customers.includes(r.c) && r.c.state === 'kasir' && !r.c.path.length && r.c.kc === k)) { r.c.compProg = 0; r = kasRun[k] = null; }
+    if (!r) { const c = kasirQk(k)[0]; if (!c) continue; r = kasRun[k] = { c, t: 0, dur: (D.kasir.base + D.kasir.perItem * c.items.length) * (vipOn() ? 1 - D.vip.comp : 1) }; }
+    r.t += dt; r.c.compProg = Math.min(1, r.t / r.dur);
+    if (r.t >= r.dur) { delete kasRun[k]; r.c.compProg = 0; addChillerDrink(r.c); finalizeCheckout(r.c, { promo: true, member: Math.random() < 0.7, auto: true, comp: true }); }
+  }
+}
+const kasWage = () => Object.keys(S.kas ? S.kas.st : {}).length * D.kasir.wage;
+function kasStaffLook(k) { const s = S.kas.st[k]; if (!s) return null; const st = locStyle(); return seeded(s.seed, () => { const L = P.make('kasir'); Object.assign(L, { skin: pick(CREW_SKINS), shirt: st.uniform || L.shirt, hair: pick(CREW_HAIR), hairStyle: pick(['short', 'long', 'bun', 'spiky']) }); if (Math.random() < 0.5) L.hijab = pick(['#ffffff', st.trim || '#e0f2f1', '#f8bbd0']); if (st.batik) L.batik = true; return L; }); }
+function drawMiniKasir(g, k) {
+  const x = KAS_X(k), y0 = KASIR.y0, y1 = KASIR.y1, h = KASIR.h, kc = theme().kasir || ['#6d4c41', '#8d6e63', '#4e342e'], tt = y1 - h;
+  box3d(g, x, y0, y1, KAS_W, h, kc[0], kc[1], kc[2]);
+  rr(g, x + 34, tt - 36, 40, 30, 4, '#263238'); rr(g, x + 37, tt - 33, 34, 21, 2, '#4fc3f7'); g.fillStyle = '#263238'; g.fillRect(x + 50, tt - 6, 8, 5);
+  rr(g, x + 6, tt - 14, 22, 12, 3, '#37474f'); txt(g, 'KASIR ' + k, x + KAS_W / 2, y1 - 18, 12, '#fff');
+  rr(g, x + 4, tt - 50, 34, 14, 5, '#ffeb3b'); txt(g, '🛒' + k, x + 21, tt - 43, 9, '#3e2723');
+}
+function drawMultiKasir(list) {
+  for (let k = 1; k <= S.kas.n; k++) {
+    list.push({ y: KASIR.y1, f: () => sprite('kas' + k, 'mk' + k + styleSig(), KAS_X(k) - 8, KASIR.y0 - KASIR.h - 56, KAS_W + 30, KASIR.h + 76, g => drawMiniKasir(g, k)) });
+    if (k === 1) continue; const px = KAS_X(k) + 60;
+    list.push({ y: 420, f: () => {
+      const a = activeComp();
+      if (S.kas.comp === k && a) { P.draw(ctx, compLook(a.def), px, 420, 0, false); const nm = personOf(a.def), w = nm.length * 6 + 14; rr(ctx, px - w / 2, 322, w, 14, 7, '#1565c0'); txt(ctx, nm, px, 329, 8.5, '#fff'); return; }
+      const s = S.kas.st[k]; if (s) { P.draw(ctx, kasStaffLook(k), px, 420, 0, false); const w = s.name.length * 6 + 14; rr(ctx, px - w / 2, 322, w, 14, 7, locStyle().uniform || '#0b7a5a'); txt(ctx, s.name, px, 329, 8.5, '#fff'); return; }
+    } });
+    list.push({ y: KASIR.y1 + 1, f: () => { if (kasOpen(k)) return; rr(ctx, KAS_X(k) + 12, KASIR.y0 + 6, 66, 20, 6, '#b71c1c'); txt(ctx, '⛔ TUTUP', KAS_X(k) + 45, KASIR.y0 + 16, 11, '#fff'); } });
+  }
+}
+function kasTap(p) { if (!kasMulti()) return 0; if (p.x < KAS_X(S.kas.n) - 8 || p.y < KASIR.y0 - KASIR.h - 40 || p.y > 654) return 0; for (let k = 1; k <= S.kas.n; k++) if (p.x >= KAS_X(k) - 4 && p.x <= KAS_X(k) + KAS_W + 4) return k; return 0; }
+function buyKasir(how) {
+  const k = S.kas.n + 1, pr = kasPrice(k); if (!pr) return false; const c = cashCost(pr.cash), d = diaDisc(pr.dia);
+  if (S.cash < c || S.diamonds < d) { SFX.err(); return false; }
+  S.cash -= c; S.diamonds -= d; S.stats.diaSpent += d; day.capex += c; S.kas.n = k; spriteCache.clear(); staticKey = ''; SFX.level(); save(); cloudSave(true); float(640, 300, `🛒 Kasir ${k} terpasang! Tugaskan petugas agar buka.`, '#0b7a5a'); return true;
+}
+function openKasirs() {
+  const K = S.kas, nx = kasPrice(K.n + 1), a = activeComp();
+  const rows = []; for (let k = 1; k <= K.n; k++) { const s = K.st[k];
+    rows.push(`<div class="card row"><span style="font-size:28px">🛒</span><div style="flex:1"><b>Kasir ${k}</b> ${kasOpen(k) ? '<span class="ptag ok">BUKA</span>' : '<span class="ptag">TUTUP — belum ada petugas</span>'}<br><span class="muted" style="font-size:13px">${k === 1 ? 'Kasir utama: kamu (manual)' + (a && !K.comp ? ` + 🧑‍⚕️ ${esc(personOf(a.def))}` : '') : s ? `👤 ${esc(s.name)} · gaji ${rp(D.kasir.wage)}/hari` : K.comp === k && a ? `🧑‍⚕️ ${esc(personOf(a.def))} (apoteker pendamping)` : 'Kosong — antrean tidak diarahkan ke sini'} · antre ${queueOf('kasir').filter(c => (c.kc || 1) === k).length}</span></div>
+      ${k > 1 ? (s ? `<button class="btn small sec" data-kf="${k}">Berhentikan</button>` : `<button class="btn small" data-kh="${k}">👤 Rekrut kasir</button>${a ? `<button class="btn small sec" data-kc="${k}">🧑‍⚕️ Tugaskan pendamping</button>` : ''}`) : ''}${k > 1 && K.comp === k ? `<button class="btn small sec" data-kc="0">↩️ Pendamping ke Kasir 1</button>` : ''}</div>`); }
+  modal(`<h2>🛒 Kasir — ${esc(storeName())} <span class="muted" style="font-size:14px">${K.n}/${D.kasir.max}</span></h2>
+    <div class="card small">Pelanggan otomatis memilih antrean terpendek di kasir yang <b>buka</b>. Kasir tambahan butuh petugas (kasir rekrutan atau apoteker pendamping); kasir tanpa petugas tutup. Kamu tetap bisa melayani kasir mana pun dengan mengetuknya.</div>${rows.join('')}
+    ${nx ? `<div class="card row prem"><div style="flex:1"><b>➕ Pasang Kasir ${K.n + 1}</b><br><span class="muted" style="font-size:13px">Investasi jangka panjang — harga naik tiap kasir & menyesuaikan lokasi (×${kasScale().toFixed(2)}).</span></div><span class="price">${rp(cashCost(nx.cash))} + 💎 ${diaDisc(nx.dia)}</span><button class="btn gold" id="kbuy" ${S.cash >= cashCost(nx.cash) && S.diamonds >= diaDisc(nx.dia) ? '' : 'disabled'}>Pasang</button></div>` : '<div class="card center muted">Semua 4 kasir sudah terpasang.</div>'}
+    <div class="row end"><button class="btn sec" id="back">← Toko</button>${closeBtn()}</div>`);
+  if ($('#kbuy')) $('#kbuy').onclick = () => { if (buyKasir()) openKasirs(); };
+  $$('[data-kh]').forEach(b => b.onclick = () => { const k = +b.dataset.kh; K.st[k] = { name: uniqueName(baseId(HQ().cur), '', usedNames()), seed: rint(1, 1e9), since: S.day }; if (K.comp === k) K.comp = 0; SFX.ok(); save(); openKasirs(); });
+  $$('[data-kf]').forEach(b => b.onclick = () => { delete K.st[+b.dataset.kf]; save(); openKasirs(); });
+  $$('[data-kc]').forEach(b => b.onclick = () => { const k = +b.dataset.kc; K.comp = k; if (k) delete K.st[k]; if (comp.task) { comp.task.c.compProg = 0; comp.task = null; } save(); openKasirs(); });
+  $('#back').onclick = openToko; bindClose();
+}
+
+// ================= v5.3: TEMAN, CHAT 1:1, INTIP APOTEK (profil publik) =================
+const SOC = { friends: [], reqs: [], blocks: [], chats: [], at: 0, busy: false };
+const socOnline = () => giftOnline() && BK.social;
+const chatIdOf = (a, b) => [a, b].sort().join('_');
+const BADW = ['anjing', 'anjir', 'bangsat', 'babi', 'kontol', 'memek', 'ngentot', 'entot', 'goblok', 'goblog', 'tolol', 'bego', 'kampret', 'jancok', 'jancuk', 'asu', 'tai', 'bajingan', 'keparat', 'pepek', 'fuck', 'fucking', 'shit', 'bitch', 'asshole', 'dick', 'bastard', 'cunt', 'motherfucker'];
+const BADRE = new RegExp('\\b(' + BADW.join('|') + ')\\b', 'gi');
+const cleanText = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 200).replace(BADRE, m => m[0] + '*'.repeat(m.length - 1));
+function unreadN() { if (!session) return 0; return SOC.chats.filter(c => c.lastFrom && c.lastFrom !== session.uid && c.lastAt > ((S.social.readAt || {})[c.id] || 0)).length; }
+const reqInN = () => session ? SOC.reqs.filter(r => r.to === session.uid && r.status === 'pending' && !SOC.blocks.includes(r.from)).length : 0;
+async function pollSocial(force) { // polling ringan (hemat kuota): maks 1× / 2 menit kecuali dipaksa
+  if (!socOnline() || SOC.busy) return; if (!force && Date.now() - SOC.at < 120000) return; SOC.busy = true; SOC.at = Date.now(); const me = session.uid, X = BK.social;
+  try {
+    const [reqs, fr, bl, ch] = await Promise.all([X.listReqs(me), X.listFriends(me), X.listBlocks(me), X.listChats(me)]);
+    SOC.reqs = reqs; SOC.friends = fr; SOC.blocks = bl; SOC.chats = ch.sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
+    for (const r of reqs.filter(r => r.from === me && r.status === 'accepted')) { // permintaanku diterima → tambahkan di daftarku & bersihkan
+      if (!fr.some(f => f.uid === r.to)) { const c = await X.getPublic(r.to).catch(() => null); await X.addFriend(me, r.to, { name: (c && c.name) || 'Teman', apotekName: (c && c.apotekName) || 'Apotek', code: (c && c.code) || '' }); SOC.friends.push({ uid: r.to, name: (c && c.name) || 'Teman', apotekName: (c && c.apotekName) || 'Apotek' }); }
+      await X.deleteReq(r.id).catch(() => {}); }
+    for (const r of reqs.filter(r => r.from === me && r.status === 'declined')) await X.deleteReq(r.id).catch(() => {});
+  } catch (e) { console.warn('sosial', e && (e.code || e.message)); }
+  SOC.busy = false; hudCache = ''; pushPublic();
+}
+// ---- profil publik: ringkasan saja (tanpa simpanan), maks 1× / 5 menit ----
+function snapStore() { try { const v = $('#cv'), c = document.createElement('canvas'), fh = v.height * BOTTOM / H; c.width = 480; c.height = Math.round(480 * fh / v.width); const g = c.getContext('2d'); g.fillStyle = '#eef3f1'; g.fillRect(0, 0, c.width, c.height); g.drawImage(v, 0, 0, v.width, fh, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.62); } catch (e) { return ''; } }
+function publicSummary() {
+  const H = HQ(), a = allOmset(), x = H.ipo;
+  if (H.cur === 'pusat') { const sn = snapStore(); if (sn) try { localStorage.setItem('asm_snap', sn); } catch (e) {} }
+  return { name: (S.playerName || 'Apoteker').slice(0, 24), apotekName: (S.apotekName || 'Apotek').slice(0, 24), level: S.level | 0, frameId: S.frameId || '', logoId: S.logoId || '', code: S.gift.code || '', rep: Math.round(S.rep), rating: +avgRating().toFixed(2),
+    branches: Object.keys(H.br).slice(0, 60).map(id => ({ n: storeName(id).slice(0, 32), i: storeIcon(id), m: storeOmset(id).month })), monthKey: monthKey(), monthOmset: a.month,
+    lux: (H.lux || []).slice(0, 20), prestige: prestige(), title: prestigeTitle().slice(0, 40), snap: (localStorage.getItem('asm_snap') || '').slice(0, 150000), ipo: x && x.listed ? { t: x.tick, px: Math.round(x.px), own: +x.own.toFixed(3) } : {} };
+}
+async function pushPublic(force) { if (!socOnline()) return; if (!force && Date.now() - (S.social.lastPub || 0) < 305000) return; S.social.lastPub = Date.now(); try { await BK.social.setPublic(session.uid, publicSummary()); } catch (e) { console.warn('profil publik', e && (e.code || e.message)); } }
+// ---- UI teman ----
+async function openFriends(msg) {
+  if (!socOnline()) { modal(`<h2>👫 Teman & Chat</h2><div class="demo">Butuh akun online (Menu → Daftar / Masuk).</div><div class="row end">${closeBtn()}</div>`); return bindClose(); }
+  if (!SOC.at) { modal(`<h2>👫 Teman & Chat</h2><div class="muted">⏳ Memuat…</div>`); await pollSocial(true); }
+  const me = session.uid, inc = SOC.reqs.filter(r => r.to === me && r.status === 'pending' && !SOC.blocks.includes(r.from)), out = SOC.reqs.filter(r => r.from === me && r.status === 'pending');
+  const chatOf = f => SOC.chats.find(c => c.id === chatIdOf(me, f.uid)), unr = f => { const c = chatOf(f); return c && c.lastFrom && c.lastFrom !== me && c.lastAt > ((S.social.readAt || {})[c.id] || 0); };
+  modal(`<h2>👫 Teman & Chat <span class="muted" style="font-size:14px">· kodemu <b>${esc(S.gift.code || '…')}</b></span></h2>
+    <div class="card row"><input id="fcode" maxlength="6" placeholder="Kode pemain teman (6 huruf/angka)" style="flex:1;text-transform:uppercase"><button class="btn" id="fadd">➕ Tambah teman</button><button class="btn sec small" id="fref">🔄</button></div><div id="fmsg" class="muted">${msg || ''}</div>
+    ${inc.length ? `<h3>📨 Permintaan masuk (${inc.length})</h3>${inc.map(r => `<div class="card row small"><div style="flex:1">🏪 <b>${esc(r.fromApotek)}</b> · ${esc(r.fromName)} <span class="muted">${esc(r.fromCode)}</span></div><button class="btn small" data-fa="${r.id}">✅ Terima</button><button class="btn small sec" data-fd="${r.id}">✖ Tolak</button><button class="btn small sec" data-fb="${r.from}">🚫 Blokir</button></div>`).join('')}` : ''}
+    <h3>👥 Teman (${SOC.friends.length})</h3><div class="flist">${SOC.friends.map(f => `<div class="card row small"><div style="flex:1">🏪 <b>${esc(f.apotekName)}</b> · ${esc(f.name)} ${unr(f) ? '<span class="hbad2">baru</span>' : ''}<br><span class="muted" style="font-size:12px">${chatOf(f) ? '💬 ' + esc((chatOf(f).last || '').slice(0, 40)) : 'Belum ada obrolan'}</span></div>
+      <button class="btn small" data-fc="${f.uid}">💬 Chat</button><button class="btn small sec" data-fp="${f.uid}">👁️ Intip</button><button class="btn small sec" data-fr="${f.uid}">Hapus</button><button class="btn small sec" data-fb="${f.uid}">🚫</button></div>`).join('') || '<div class="card muted center">Belum ada teman. Tukar kode pemain lalu tambahkan di atas.</div>'}</div>
+    ${out.length ? `<div class="muted" style="font-size:13px">⏳ Menunggu: ${out.map(r => `<span class="ptag">${esc(r.to.slice(0, 6))}… <a href="#" data-fx="${r.id}">batal</a></span>`).join(' ')}</div>` : ''}
+    ${SOC.blocks.length ? `<div class="muted" style="font-size:13px">🚫 Diblokir: ${SOC.blocks.map(b => `<span class="ptag">${esc(b.slice(0, 6))}… <a href="#" data-fu="${b}">buka</a></span>`).join(' ')}</div>` : ''}
+    <div class="muted" style="font-size:12px">Chat hanya dengan teman yang saling menerima. Pesan maks 200 huruf; kata kasar disensor otomatis. Channel global tidak disediakan (boros kuota gratis).</div>
+    <div class="row end"><button class="btn sec" id="back">← Profil</button>${closeBtn()}</div>`, true);
+  const X = BK.social, act = async (f, ok) => { try { await f(); SOC.at = 0; await pollSocial(true); openFriends(ok); } catch (e) { $('#fmsg').textContent = '⚠️ ' + (e && (e.code || e.message)); SFX.err(); } };
+  $('#fadd').onclick = () => act(async () => { const code = $('#fcode').value.trim().toUpperCase(); if (!/^[A-Z0-9]{6}$/.test(code)) throw new Error('Kode 6 huruf/angka'); const t = await BK.gift.getCode(code); if (!t) throw new Error('Kode tidak ditemukan'); if (t.uid === me) throw new Error('Itu kodemu sendiri'); if (SOC.friends.some(f => f.uid === t.uid)) throw new Error('Sudah berteman');
+    const back = SOC.reqs.find(r => r.from === t.uid && r.to === me && r.status === 'pending'); if (back) { await X.respond(back.id, 'accepted'); await X.addFriend(me, t.uid, { name: t.name || '', apotekName: t.apotekName || '', code }); return; }
+    await X.sendReq(t.uid, { fromName: (S.playerName || 'Apoteker').slice(0, 24), fromApotek: (S.apotekName || 'Apotek').slice(0, 24), fromCode: S.gift.code || '' }); }, '📨 Permintaan pertemanan terkirim.');
+  $('#fref').onclick = () => act(async () => {}, '🔄 Diperbarui.');
+  $$('[data-fa]').forEach(b => b.onclick = () => act(async () => { const r = SOC.reqs.find(x => x.id === b.dataset.fa); await X.respond(r.id, 'accepted'); await X.addFriend(me, r.from, { name: r.fromName, apotekName: r.fromApotek, code: r.fromCode }); }, '✅ Teman ditambahkan.'));
+  $$('[data-fd]').forEach(b => b.onclick = () => act(() => X.respond(b.dataset.fd, 'declined'), 'Permintaan ditolak.'));
+  $$('[data-fx]').forEach(b => b.onclick = e => { e.preventDefault(); act(() => X.deleteReq(b.dataset.fx), 'Dibatalkan.'); });
+  $$('[data-fu]').forEach(b => b.onclick = e => { e.preventDefault(); act(() => X.unblock(me, b.dataset.fu), 'Blokir dibuka.'); });
+  $$('[data-fr]').forEach(b => b.onclick = () => { if (confirm('Hapus teman ini?')) act(() => X.removeFriend(me, b.dataset.fr), 'Teman dihapus.'); });
+  $$('[data-fb]').forEach(b => b.onclick = () => { if (confirm('Blokir pemain ini? Dia tidak bisa mengirim pesan / permintaan lagi.')) act(async () => { await X.block(me, b.dataset.fb); await X.removeFriend(me, b.dataset.fb).catch(() => {}); const r = SOC.reqs.find(x => x.from === b.dataset.fb && x.to === me); if (r) await X.deleteReq(r.id).catch(() => {}); }, '🚫 Diblokir.'); });
+  $$('[data-fc]').forEach(b => b.onclick = () => openChat(SOC.friends.find(f => f.uid === b.dataset.fc)));
+  $$('[data-fp]').forEach(b => b.onclick = () => openPeek(b.dataset.fp));
+  $('#back').onclick = openProfilHub; bindClose();
+}
+let chatUnsub = null, chatWatch = 0, chatLastSend = 0;
+function chatStop() { if (chatUnsub) { try { chatUnsub(); } catch (e) {} chatUnsub = null; } clearInterval(chatWatch); }
+function openChat(f) {
+  if (!f || !socOnline()) return; chatStop(); const me = session.uid, cid = chatIdOf(me, f.uid);
+  modal(`<div id="chatbox"><h2>💬 ${esc(f.apotekName)} <span class="muted" style="font-size:14px">· ${esc(f.name)}</span></h2><div class="chatl" id="chl"><div class="muted center">⏳ Memuat…</div></div>
+    <div class="row"><input id="chin" maxlength="200" placeholder="Tulis pesan (maks 200)…" style="flex:1"><span id="chc" class="muted">0/200</span><button class="btn" id="chs">Kirim</button></div><div id="chm" class="muted" style="font-size:12px"></div>
+    <div class="row between"><div><button class="btn small sec" id="chrep">⚠️ Laporkan</button><button class="btn small sec" id="chblk">🚫 Blokir</button><button class="btn small sec" id="chpk">👁️ Intip apotek</button></div><div><button class="btn sec" id="back">← Teman</button><button class="btn sec" id="cl">Tutup</button></div></div></div>`);
+  const render = ms => { const el = $('#chl'); if (!el) return chatStop(); el.innerHTML = ms.length ? ms.map(m => `<div class="msg ${m.from === me ? 'me' : ''}"><span>${esc(cleanText(m.text))}</span><small>${new Date(m.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' })}</small></div>`).join('') : '<div class="muted center">Belum ada pesan — sapa temanmu! 👋</div>'; el.scrollTop = el.scrollHeight; S.social.readAt[cid] = Date.now(); const c = SOC.chats.find(x => x.id === cid); if (c) c.readSeen = 1; hudCache = ''; };
+  chatUnsub = BK.social.watchMsgs(cid, render, e => { $('#chm').textContent = '⚠️ ' + (e.code || e.message); });
+  chatWatch = setInterval(() => { if (!$('#chatbox') || $('#modal').classList.contains('hidden')) chatStop(); }, 1000); // listener hanya hidup selama chat terbuka (hemat kuota)
+  const inp = $('#chin'); inp.oninput = () => { $('#chc').textContent = inp.value.length + '/200'; };
+  const send = async () => { const t = cleanText(inp.value); if (!t) return; if (Date.now() - chatLastSend < 1500) { $('#chm').textContent = '⏳ Pelan-pelan… (maks 1 pesan / 1,5 dtk)'; return; } chatLastSend = Date.now(); inp.value = ''; $('#chc').textContent = '0/200';
+    try { await BK.social.sendMsg(cid, me, t); $('#chm').textContent = ''; const c = SOC.chats.find(x => x.id === cid); if (c) Object.assign(c, { last: t, lastFrom: me, lastAt: Date.now() }); else SOC.chats.unshift({ id: cid, last: t, lastFrom: me, lastAt: Date.now() }); } catch (e) { $('#chm').textContent = '⚠️ Gagal kirim: ' + (/permission/.test(e.code || '') ? 'pertemanan belum aktif di kedua sisi (temanmu perlu membuka game sekali setelah kamu menerima), diblokir, atau terlalu cepat' : (e.code || e.message)); inp.value = t; } };
+  $('#chs').onclick = send; inp.onkeydown = e => { if (e.key === 'Enter') send(); };
+  $('#chrep').onclick = async () => { const r = prompt('Alasan laporan: spam / kasar / penipuan / lainnya', 'kasar'); if (!r) return; const reason = ['spam', 'kasar', 'penipuan'].includes(r.trim().toLowerCase()) ? r.trim().toLowerCase() : 'lainnya'; try { await BK.social.report({ from: me, target: f.uid, reason, text: r.slice(0, 300), chatId: cid }); $('#chm').textContent = '✅ Laporan terkirim. Terima kasih.'; } catch (e) { $('#chm').textContent = '⚠️ ' + (e.code || e.message); } };
+  $('#chblk').onclick = async () => { if (!confirm('Blokir pemain ini?')) return; try { await BK.social.block(me, f.uid); await BK.social.removeFriend(me, f.uid).catch(() => {}); chatStop(); SOC.at = 0; openFriends('🚫 Diblokir.'); } catch (e) { $('#chm').textContent = '⚠️ ' + (e.code || e.message); } };
+  $('#chpk').onclick = () => { chatStop(); openPeek(f.uid); };
+  $('#back').onclick = () => { chatStop(); openFriends(); }; $('#cl').onclick = () => { chatStop(); closeModal(); };
+}
+async function openPeek(uid) {
+  if (!socOnline()) return; modal(`<h2>👁️ Intip Apotek</h2><div class="muted">⏳ Memuat profil publik…</div>`);
+  let p = null; try { p = await BK.social.getPublic(uid); } catch (e) {}
+  if (!p) { modal(`<h2>👁️ Intip Apotek</h2><div class="card muted center">Profil publik belum tersedia (pemain belum main sejak v5.3).</div><div class="row end">${closeBtn()}</div>`); return bindClose(); }
+  const lux = (p.lux || []).map(id => D.luxury.find(x => x.id === id)).filter(Boolean), tot = (p.branches || []).reduce((a, b) => a + (b.m || 0), 0);
+  modal(`<h2>👁️ ${esc(p.apotekName)} <span class="muted" style="font-size:14px">· milik ${esc(p.name)}</span></h2>
+    <div class="row top" style="gap:12px"><div style="flex:1.2">${p.snap ? `<img class="peeksnap" src="${p.snap}" alt="Toko pusat">` : '<div class="card center muted">📷 Belum ada foto toko</div>'}<div class="muted" style="font-size:11px">Foto toko pusat (hanya-baca) · diperbarui ${p.updatedAt ? new Date(p.updatedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB' : '-'}</div></div>
+      <div class="card" style="flex:1"><div class="row">${badgeImg(p.frameId, p.logoId, 70)}<div><b style="font-size:18px">Lv ${p.level}</b> · ${esc(p.title || '')}<br>⭐ ${(+p.rating || 0).toFixed(1)} · reputasi ${p.rep}/100 · 👑 prestise ${p.prestige || 0}${p.code ? `<br>kode <b>${esc(p.code)}</b>` : ''}${p.ipo && p.ipo.t ? `<br>📈 ${esc(p.ipo.t)} Rp${(+p.ipo.px).toLocaleString('id-ID')} · milik ${Math.round(p.ipo.own * 100)}%` : ''}</div></div>
+        <b>🧾 Omset ${esc(p.monthKey || '')} per toko</b><table class="rep small">${(p.branches || []).map(b => `<tr><td>${esc(b.i || '')} ${esc(b.n)}</td><td>${rpShort(b.m || 0)}</td></tr>`).join('')}<tr><td><b>Σ Total</b></td><td><b>${rpShort(p.monthOmset || tot)}</b></td></tr></table></div></div>
+    ${lux.length ? `<div class="card"><b>🏁 Aset mewah (${lux.length})</b><div class="peeklux">${lux.map(x => `<div><img src="assets/luxury/${x.id}.webp" alt=""><small>${esc(x.name)}</small></div>`).join('')}</div></div>` : ''}
+    <div class="row end">${uid !== session.uid && !SOC.friends.some(f => f.uid === uid) && p.code ? `<button class="btn sec" id="padd">➕ Tambah teman</button>` : ''}${closeBtn()}</div>`, true);
+  if ($('#padd')) $('#padd').onclick = async () => { try { await BK.social.sendReq(uid, { fromName: (S.playerName || 'Apoteker').slice(0, 24), fromApotek: (S.apotekName || 'Apotek').slice(0, 24), fromCode: S.gift.code || '' }); $('#padd').textContent = '📨 Terkirim'; $('#padd').disabled = true; } catch (e) { $('#padd').textContent = '⚠️ ' + (e.code || 'gagal'); } };
+  bindClose();
+}
+// ---- DEV: prompt verifikasi jelas + cek ulang saat fokus ----
+function devPrompt() {
+  modal(`<h2>🛠️ Hadiah DEV 1.000.000 💎 menunggu</h2><div class="card">Email <b>${esc(session.email)}</b> belum diverifikasi.<ol style="margin:6px 0 0;padding-left:20px"><li>Ketuk <b>Kirim ulang verifikasi</b>.</li><li>Buka email dari Firebase (cek folder <b>Spam</b>), klik link-nya.</li><li>Kembali ke game — hadiah masuk otomatis, atau ketuk <b>Saya sudah verifikasi</b>.</li></ol></div>
+    <div class="row"><button class="btn sec" id="resend">📧 Kirim ulang verifikasi</button><button class="btn gold" id="recheck">🔄 Saya sudah verifikasi</button></div><div id="vmsg" class="muted"></div><div class="row end"><button class="btn sec" id="later">Nanti</button></div>`);
+  $('#resend').onclick = async () => { try { await BK.sendVerification(); $('#vmsg').textContent = '📧 Email verifikasi dikirim. Cek juga folder spam.'; } catch (e) { $('#vmsg').textContent = authErr(e); } };
+  $('#recheck').onclick = async () => { $('#vmsg').textContent = '⏳ Memeriksa…'; try { await BK.reloadUser(); } catch (e) {} if (!devCheck()) $('#vmsg').textContent = '⚠️ Belum terverifikasi. Klik link di email dulu, lalu coba lagi.'; };
+  $('#later').onclick = closeModal;
+}
+let devFocusAt = 0;
+async function devRecheck() { // dipanggil saat tab kembali fokus
+  if (!session || session.kind !== 'user' || !BK || !BK.currentUser || S.devGrant1M) return; const u = BK.currentUser(); if (!u || (u.email || '').toLowerCase() !== D.devEmail || u.emailVerified) return;
+  if (Date.now() - devFocusAt < 8000) return; devFocusAt = Date.now(); try { await BK.reloadUser(); } catch (e) { return; } devCheck();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { devRecheck(); pollSocial(); } });
+window.addEventListener('focus', () => devRecheck());
+
 function defaultState() {
-  return { v: 5, sv: '5.2', cash: 1500000, diamonds: D.startDiamonds ?? 5, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
+  return { v: 5, sv: '5.3', cash: 1500000, diamonds: D.startDiamonds ?? 5, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
     theme: 'standar', ownedThemes: ['standar'], vehicle: null, ownedVehicles: [],
     stock: freshStock(1), ratings: [], reviews: [], members: 0, muted: false,
     starterBought: false, tutorialDone: false, totalServed: 0, notice: null,
@@ -451,7 +1553,9 @@ function defaultState() {
     // v5.1
     comp: { own: { magang: 0, senior: 0, ahli: 0 }, active: '', skins: [], skin: '' }, vipUntil: 0, vipClaim: '', perks: { premShelf: false }, freeDia: { d: '', n: 0 },
     // v5.2
-    hq: defaultHQ() };
+    hq: defaultHQ(),
+    // v5.3
+    interior: [], impulse: false, mp: newMp(), kas: newKas(), social: { readAt: {}, lastPub: 0 }, album: { got: [] }, gift: { d: '', n: 0, dia: 0, cash: 0, rd: '', rdia: 0, log: [] }, tour53: false };
 }
 function sanitize(m) {
   m.hq = sanitizeHQ(m.hq); syncRnd(m);
@@ -459,14 +1563,14 @@ function sanitize(m) {
   m.ownedThemes = (m.ownedThemes || ['standar']).filter(t => D.themes.some(x => x.id === t)); if (!m.ownedThemes.includes('standar')) m.ownedThemes.unshift('standar');
   if (!m.ownedThemes.includes(m.theme)) m.theme = 'standar';
   m.ownedVehicles = (m.ownedVehicles || []).filter(v => D.vehicles.some(x => x.id === v)); if (!m.ownedVehicles.includes(m.vehicle)) m.vehicle = null;
-  m.shelves = Math.min(10, Math.max(4, m.shelves || 4));
+  m.shelves = Math.min(D.maxShelves, Math.max(4, m.shelves || 4));
   const d0 = defaultState(); m.stats = Object.assign(d0.stats, m.stats || {}); m.login = Object.assign(d0.login, m.login || {});
   m.spg = (m.spg || []).filter(x => D.spgRoles.some(r => r.id === x.role)); m.merch = (m.merch || []).filter(id => D.merch.some(x => x.id === id));
   m.reviews = (m.reviews || []).map((r, i) => Object.assign({ id: 'r' + i + '_' + (r.day || 0), ts: Date.now(), tag: '', reply: null }, r)); m.claimed = m.claimed || {}; m.reviewCount = Math.max(m.reviewCount || 0, m.reviews.length);
   // v5
   m.perks = Object.assign({ premShelf: false }, m.perks || {});
-  const okCat = c => catById[c] && c !== 'keras' && !(catById[c].exclusive && !m.perks.premShelf);
-  m.shelfCats = Array.from({ length: 10 }, (_, i) => okCat((m.shelfCats || [])[i]) ? m.shelfCats[i] : D.shelfOrder[i]);
+  const okCat = c => catById[c] && c !== 'keras' && !catById[c].fixture && !(catById[c].loc && !catById[c].loc.includes(baseId(m.hq.cur))) && !(catById[c].exclusive && !m.perks.premShelf);
+  m.shelfCats = Array.from({ length: D.maxShelves }, (_, i) => okCat((m.shelfCats || [])[i]) ? m.shelfCats[i] : D.shelfOrder[i]);
   m.ownedFrames = (m.ownedFrames || []).filter(id => D.frames.some(f => f.id === id)); m.ownedLogos = (m.ownedLogos || []).filter(id => D.logos.some(f => f.id === id));
   if (!m.ownedFrames.includes(m.frameId)) m.frameId = ''; if (!m.ownedLogos.includes(m.logoId)) m.logoId = '';
   m.premiumSpg = (m.premiumSpg || []).filter(id => D.premiumSpg.some(x => x.id === id));
@@ -476,10 +1580,10 @@ function sanitize(m) {
   D.companions.forEach(d => { m.comp.own[d.id] = Math.max(0, Math.min(d.maxLv, Math.floor(+m.comp.own[d.id] || 0))); });
   if (!(m.comp.own[m.comp.active] > 0)) { const best = [...D.companions].reverse().find(d => m.comp.own[d.id] > 0); m.comp.active = best ? best.id : ''; }
   m.comp.skins = (m.comp.skins || []).filter(id => D.compSkins.some(x => x.id === id)); if (!m.comp.skins.includes(m.comp.skin)) m.comp.skin = '';
-  m.vipUntil = Math.max(0, +m.vipUntil || 0); m.vipClaim = m.vipClaim || ''; m.freeDia = Object.assign({ d: '', n: 0 }, m.freeDia || {}); m.sv = '5.2'; ensureAllStocks(m);
+  m.vipUntil = Math.max(0, +m.vipUntil || 0); m.vipClaim = m.vipClaim || ''; m.freeDia = Object.assign({ d: '', n: 0 }, m.freeDia || {}); m.sv = '5.3'; sanitize53(m); m.mp = mpSan(m.mp); m.kas = kasSan(m.kas); m.social = Object.assign({ readAt: {}, lastPub: 0 }, m.social || {}); Object.values(m.hq.stores).forEach(st => { st.mp = mpSan(st.mp); st.kas = kasSan(st.kas); }); m.hq.ipo = ipoSan(m.hq.ipo); ensureAllStocks(m);
   m.v = 5; return m;
 }
-function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && (s.v === 5 || s.v === 4)) { const old = s.sv !== '5.2', m = sanitize(Object.assign(defaultState(), s)); if (old) m.notice = (s.sv ? '' : V51_NOTICE + ' ') + V52_NOTICE; return m; } } catch (e) {} return null; }
+function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && (s.v === 5 || s.v === 4)) { const old = s.sv !== '5.3', m = sanitize(Object.assign(defaultState(), s)); if (old) m.notice = s.sv === '5.2' ? V53_NOTICE : (s.sv ? '' : V51_NOTICE + ' ') + V52_NOTICE + ' ' + V53_NOTICE; return m; } } catch (e) {} return null; }
 const V52_NOTICE = 'Update v5.2! 🏛️ Kantor Pusat baru (tombol HQ): buka cabang di Bandung, Surabaya, Bali & lainnya, kelola omset lewat investasi, bisnis sampingan, marketing, CSR, R&D, pinjaman & aset, plus event acak dan tender. Progresmu tetap aman.';
 const V51_NOTICE = 'Game diperbarui ke v5.1! Baru: 🧑‍⚕️ Apoteker Pendamping yang menangani kasir sendiri (menu 👥 Tim), 👑 Prime Pass, Koleksi Premium eksklusif, dan 💎 kini 3× lebih bernilai (tukar ke kas hanya 1 💎 = Rp12.500). Top-up sementara "Segera hadir" dan tidak ada permata gratis lagi. Progresmu tetap aman.';
 function readLegacy() { // simpanan versi lama di perangkat ini → { state, key } (tidak dihapus di sini)
@@ -570,16 +1674,16 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 
 // ---------- LAYOUT 2.5D (proyeksi kabinet: belakang = ke atas & sedikit ke kanan) ----------
 const TOP = 56, WALL_B = 150, BOTTOM = 654, SKEW = 0.4;
-const SH = { w: 130, depth: 35, h: 95, dx: 14 };
+const SH = { w: 112, depth: 35, h: 95, dx: 14 };
 const DOOR = { x: 46, y: 612 };
 const AISLE = [298, 478];
 const CORR_X = 905;
 const COUNTER = { x: 960, y0: 192, y1: 225, w: 290, h: 46 };
 const KASIR = { x: 1000, y0: 440, y1: 475, w: 240, h: 46 };
-function shelfRect(i) { const row = i < 5 ? 0 : 1, col = i % 5, y0 = row ? 385 : 215; return { x: 90 + col * 160, y0, y1: y0 + SH.depth, w: SH.w, h: SH.h, row }; }
+function shelfRect(i) { const row = i < 6 ? 0 : 1, col = i % 6, y0 = row ? 385 : 215; return { x: 90 + col * 134, y0, y1: y0 + SH.depth, w: SH.w, h: SH.h, row }; }
 const shelfCat = i => (S.shelfCats || D.shelfOrder)[i];
 const unlockedCats = () => [...new Set((S.shelfCats || D.shelfOrder).slice(0, S.shelves))];
-const catAvailable = c => c.id !== 'keras' && (c.exclusive ? !!(S.perks && S.perks.premShelf) : (!c.lvl || S.level >= c.lvl)); // kategori yang boleh dipasang di rak
+const catAvailable = c => c.id !== 'keras' && !c.fixture && !(c.loc && !c.loc.includes(baseId(HQ().cur))) && (c.exclusive ? !!(S.perks && S.perks.premShelf) : (!c.lvl || S.level >= c.lvl)); // kategori yang boleh dipasang di rak
 const kasirQueuePos = i => ({ x: 1100 - i * 50, y: 606 });
 const counterQueuePos = i => ({ x: 1110 - i * 50, y: 345 });
 
@@ -600,9 +1704,10 @@ const staff = { apoteker: P.make('apoteker'), kasir: P.make('kasir') };
 function newDay() {
   if (delivery && delivery.busy > 0) S.cash += delivery.reward;
   if (S.orders && S.orders.length) deliverOrders(true);
+  mpNewDay();
   const ev = curEvent(); let w = S.day === 1 ? 'cerah' : pick(['cerah', 'cerah', 'hujan', 'hujan', 'panas']); if (ev && ev.rain && Math.random() < ev.rain) w = 'hujan';
   S.clean = Math.min(100, (S.clean ?? 100) + 30);
-  const promoCat = pick(unlockedCats());
+  const promoCat = pickPromo();
   const hasExp = D.products.some(p => expiredQty(p.id) > 0);
   let pool = shuffle(MISSIONS.filter(m => m.key !== 'expRemoved' || hasExp));
   if (!pool.slice(0, 3).some(m => m.key === 'upAccepted') && Math.random() < 0.6) pool = [MISSIONS.find(m => m.key === 'upAccepted'), ...pool.filter(m => m.key !== 'upAccepted')];
@@ -611,7 +1716,7 @@ function newDay() {
     weather: w, promoCat, rushShown: false, todayReviews: [], counted: 0, capex: 0, compServed: 0, compEsc: 0, spgStat: {}, dirt: [], inspAt: S.day >= 4 && Math.random() < 0.2 ? rnd(40, 120) : null, inspDone: false,
     missions: pool.slice(0, 3).map(m => { const n = m.n(); return { key: m.key, n, text: m.text(n), reward: m.reward, done: false }; }) };
   customers = []; floats = []; flies = []; spawnT = 1.5;
-  delivery = { orders: makeOrders(), busy: 0, current: null }; hqDue = true;
+  delivery = { orders: makeOrders(), busy: 0, current: null }; hqDue = true; daySegInit();
 }
 function makeOrders() {
   const v = D.vehicles.find(v => v.id === S.vehicle); if (!v) return [];
@@ -631,7 +1736,7 @@ function spawnCustomer(force) {
   const type = force || (r < 1 - swB - rxA ? 'shop' : r < 1 - swB ? 'rx' : 'sw');
   const c = { id: nextId++, type, x: -30, y: DOOR.y, path: [], state: 'enter', patience: 0, maxPatience: 34 * (1 + mod('patience') + (vipOn() ? D.vip.patience : 0) + 0.05 * brLv('tim') + fxSum('patience') + (HQ().morale - 50) / 500), items: [], wait: 0, phase: Math.random() * 6, reach: 0, member: Math.random() < Math.min(0.6, 0.2 + S.members * 0.01) };
   if (type === 'shop') {
-    c.look = P.random(); c.vip = Math.random() < 0.08; if (c.vip) c.maxPatience = 20;
+    c.look = localLook(); c.vip = Math.random() < 0.08; if (c.vip) c.maxPatience = 20;
     if (vipOn() && Math.random() < D.vip.sultan) { c.sultan = true; c.vip = false; c.maxPatience = 28; float(150, 560, '👑 Pelanggan Sultan datang!', '#7b1fa2'); }
     let s = Math.floor(Math.random() * S.shelves);
     const idx = cat => [...Array(S.shelves).keys()].filter(i => shelfCat(i) === cat);
@@ -639,7 +1744,7 @@ function spawnCustomer(force) {
     if (day.weather === 'panas' && idx('minuman').length && Math.random() < 0.3) s = pick(idx('minuman'));
     if (day.weather === 'hujan' && Math.random() < 0.25) s = 0;
     if (ev && ev.prefer && Math.random() < 0.25) { const ix = ev.prefer.flatMap(idx); if (ix.length) s = pick(ix); }
-    { const dm = curLoc().demand; if (dm.length && Math.random() < 0.35) { const ix = dm.flatMap(idx); if (ix.length) s = pick(ix); } }
+    { const dm = demandCats(); if (dm.length && Math.random() < 0.35) { const ix = dm.flatMap(idx); if (ix.length) s = pick(ix); } }
     for (const sp of S.spg) { const role = spgRole(sp.role); if (role.cat && idx(role.cat).length && Math.random() < 0.2) { s = idx(role.cat)[0]; c.spg = sp.role; } }
     if (c.sultan) { const px = idx('premium'); if (px.length && Math.random() < 0.7) s = pick(px); }
     const sr = shelfRect(s); c.shelf = s; c.toPick = c.sultan ? rint(4, 6) : c.vip ? rint(3, 5) : rint(1, 3);
@@ -687,11 +1792,11 @@ function updateCustomers(dt) {
       if (c.wait <= 0) {
         if (c.items.length < c.toPick && pickOne(c)) { c.wait = rnd(0.6, 0.9); staticDirty(); }
         else if (!c.items.length) { float(c.x, c.y - 80, 'Stok habis! 😞', '#d84343'); changeRep(-2); rate(2, c, 'stok'); day.lost++; leave(c, 'sad'); }
-        else { c.state = 'kasir'; c.qAt = performance.now() + Math.random(); c.path = [{ x: CORR_X, y: c.y }, { x: CORR_X, y: 606 }]; }
+        else { impulseGrab(c); c.state = 'kasir'; c.qAt = performance.now() + Math.random(); kasAssign(c); c.path = [{ x: CORR_X, y: c.y }, { x: CORR_X, y: 606 }]; }
       }
     } else if (c.state === 'toCounter') { c.state = 'counter'; c.qAt = performance.now() + Math.random(); }
     if (c.state === 'kasir' || c.state === 'counter') {
-      const q = queueOf(c.state), i = q.indexOf(c), pos = c.state === 'kasir' ? kasirQueuePos(i) : counterQueuePos(i);
+      const q = c.state === 'kasir' ? queueOf('kasir').filter(x => (x.kc || 1) === (c.kc || 1)) : queueOf(c.state), i = q.indexOf(c), pos = c.state === 'kasir' ? kasPos(c.kc || 1, i) : counterQueuePos(i);
       if (Math.abs(pos.x - c.x) > 2 || Math.abs(pos.y - c.y) > 2) c.path = [pos];
       else { c.patience += dt; if (c.patience > c.maxPatience) { float(c.x, c.y - 90, 'Kelamaan! 😠', '#d84343'); changeRep(-3); rate(1, c, 'antre'); day.lost++; SFX.err(); if (c.type === 'shop') c.items.forEach(i => addStock(i.id, 1)); leave(c, 'angry'); } }
     }
@@ -741,7 +1846,7 @@ const price = id => Math.round(prodById[id].sell * (prodById[id].cat === day.pro
 
 // ---------- KASIR v5: keranjang per pelanggan, scan, promo/member, upsell ----------
 const listPrice = id => Math.round(prodById[id].sell / 100) * 100;
-const kasirQ = () => queueOf('kasir').filter(c => !c.path.length);
+const kasirQ = () => kasirQk(1);
 function addChillerDrink(c) {
   if (hasMerch('chiller') && !c.chillDone && Math.random() < (day.weather === 'panas' ? 0.5 : 0.3)) { c.chillDone = true; const dr = ['air', 'isotonik', 'kedelai'].filter(id => qty(id) > 0); if (dr.length) { const id = pick(dr); c.items.push({ id, exp: take(id, 1), chill: true }); float(c.x, c.y - 130, '🧊 +minuman dingin', '#0277bd'); } }
   c.chillDone = true;
@@ -779,8 +1884,8 @@ function swapFresh(c, k) { // tukar barang ED di keranjang dengan batch baru
   const bs = S.stock[it.id].filter(b => b.ed >= S.day && b.q > 0).sort((a, b) => a.ed - b.ed)[0]; bs.q--; S.stock[it.id] = S.stock[it.id].filter(b => b.q > 0);
   it.exp = 0; it.swapped = true; return true;
 }
-function openKasir() {
-  const c = kasirQ()[0]; if (!c) return;
+function openKasir(k = 1) {
+  const c = kasirQk(k)[0] || kasirQ()[0]; if (!c) return; if (kasRun[c.kc]) { kasRun[c.kc].c.compProg = 0; delete kasRun[c.kc]; }
   addChillerDrink(c);
   const st = c.kst || (c.kst = { scanned: new Set(), promo: false, member: false, offered: {} });
   function render() {
@@ -1020,7 +2125,7 @@ function bindClose() { const x = $('#x'); if (x) x.onclick = closeModal; }
 
 // ---------- STOK ----------
 function openStock(cat) {
-  const cats = [...unlockedCats(), 'keras']; cat = cats.includes(cat) ? cat : cats[0];
+  const cats = [...unlockedCats(), 'keras', ...(S.impulse ? ['impuls'] : [])]; cat = cats.includes(cat) ? cat : cats[0];
   const prods = D.products.filter(p => p.cat === cat), anyExp = D.products.some(p => expiredQty(p.id) > 0);
   const need = p => Math.max(0, 15 - (qty(p.id) - expiredQty(p.id)) - pendingQty(p.id)), fillCost = Math.round(prods.reduce((s, p) => s + p.buy * need(p), 0) * buyMult());
   modal(`<h2>📦 Stok, Kedaluwarsa & Restock</h2>
@@ -1044,10 +2149,10 @@ const shelfCost = () => D.shelfCost(S.shelves);
 function openUpgrade(tab = 'rak') {
   let body = ''; const pays = {};
   if (tab === 'rak') {
-    const next = S.shelves < 10 ? catById[shelfCat(S.shelves)] : null;
-    const opts = i => D.categories.filter(c => c.id !== 'keras').map(c => `<option value="${c.id}" ${shelfCat(i) === c.id ? 'selected' : ''} ${catAvailable(c) ? '' : 'disabled'}>${c.name}${catAvailable(c) ? '' : c.exclusive ? ' 🔒 💎 Fitur Khusus' : ' 🔒 Lv ' + c.lvl}</option>`).join('');
-    body = `<div class="card"><b>Rak terpasang: ${S.shelves}/10</b><br><span class="muted">Rak baru membuat pelanggan lebih ramai. Kategori tiap rak bisa diatur bebas (gratis).</span>
-      ${next ? `<p>Rak berikutnya: <b>${next.name}</b></p><div class="row">${payBtns('shelf', shelfCost())}</div>` : '<p>✅ Rak sudah maksimal.</p>'}</div>
+    const next = S.shelves < D.maxShelves ? catById[shelfCat(S.shelves)] : null;
+    const opts = i => D.categories.filter(c => c.id !== 'keras' && !c.fixture).map(c => `<option value="${c.id}" ${shelfCat(i) === c.id ? 'selected' : ''} ${catAvailable(c) ? '' : 'disabled'}>${c.local ? '⭐ ' : ''}${c.name}${catAvailable(c) ? (c.local ? ' (lokal)' : '') : c.exclusive ? ' 🔒 💎 Fitur Khusus' : c.loc ? ' 🔒 ' + c.local : ' 🔒 Lv ' + c.lvl}</option>`).join('');
+    body = `<div class="card"><b>Rak terpasang: ${S.shelves}/${D.maxShelves}</b><br><span class="muted">Rak baru membuat pelanggan lebih ramai. Kategori tiap rak bisa diatur bebas (gratis).</span>
+      ${next ? `<p>Rak berikutnya: <b>${next.name}</b></p><div class="row">${payBtns('shelf', shelfCost())}</div>` : '<p>✅ Rak sudah maksimal.</p>'}</div>${impulseCard(pays)}
       <h3>🗂️ Atur kategori rak</h3><div class="grid shelfset">${[...Array(S.shelves).keys()].map(i => `<label class="card small">Rak ${i + 1}<select data-sc="${i}">${opts(i)}</select></label>`).join('')}</div>
       <p class="muted" style="font-size:13px">Kategori baru terbuka per level: ${D.categories.filter(c => c.lvl).map(c => `${c.name} (Lv ${c.lvl})`).join(' · ')}.</p>${diaNote()}`;
     pays.shelf = { cost: shelfCost(), ok: () => S.shelves++ };
@@ -1139,8 +2244,9 @@ function premiumStatus(id) {
   return '';
 }
 function openDiamond(tab = 'paket') {
+  if (tab === 'interior') return openInterior(); if (tab === 'lux') return openLux();
   const ex = D.diamond.exchangeValue, dv = D.diamond.directValue, live = !!(window.Payment && window.Payment.configured);
-  const tabs = `<div class="tabs">${[['paket', '💎 Paket'], ['prime', '👑 Prime'], ['premium', '⚡ Fitur Khusus'], ['gaya', '🖼️ Bingkai & Logo']].map(([k, l]) => `<button class="btn small ${tab === k ? '' : 'sec'}" data-dt="${k}">${l}</button>`).join('')}<span class="pill dark">💎 ${S.diamonds.toLocaleString('id-ID')}</span></div>`;
+  const tabs = `<div class="tabs">${[['paket', '💎 Paket'], ['prime', '👑 Prime'], ['premium', '⚡ Fitur Khusus'], ['interior', '🛋️ Interior'], ['lux', '🏎️ Aset Mewah'], ['gaya', '🖼️ Bingkai & Logo']].map(([k, l]) => `<button class="btn small ${tab === k ? '' : 'sec'}" data-dt="${k}">${l}</button>`).join('')}<span class="pill dark">💎 ${S.diamonds.toLocaleString('id-ID')}</span></div>`;
   let body = '';
   if (tab === 'paket') {
     body = `${live ? '<div class="card small">💳 Bayar via <b>QRIS</b> atau <b>Virtual Account</b>. Permata masuk otomatis setelah pembayaran terverifikasi server.</div>' : '<div class="demo">🔒 <b>Top-up segera hadir</b> — pembayaran QRIS/Virtual Account belum aktif. Tombol beli dinonaktifkan dan <b>tidak memberi permata apa pun</b> (tidak ada permata gratis).</div>'}
@@ -1202,9 +2308,9 @@ function openProfile() {
       <div class="muted">${user ? `📧 ${esc(session.email)} · ${u && u.emailVerified ? '✅ email terverifikasi' : '⚠️ email belum diverifikasi'}` : '👤 Mode tamu'}</div></div></div>
     ${devPending ? `<div class="demo">🛠️ <b>Hadiah DEV 1.000.000 💎 tertunda</b>: email akun ini belum diverifikasi. Buka email dari Firebase (cek folder spam), klik link verifikasi, lalu ketuk <b>Saya sudah verifikasi</b>.</div>` : ''}
     ${user && u && !u.emailVerified ? `<div class="row"><button class="btn sec small" id="resend">📧 Kirim ulang verifikasi</button><button class="btn small" id="recheck">🔄 Saya sudah verifikasi</button><span id="vmsg" class="muted"></span></div>` : ''}
-    <div class="row"><button class="btn gold" id="style">🖼️ Bingkai & Logo (💎)</button><button class="btn sec" id="ach">🏅 Prestasi & Cabang</button></div>
+    ${user ? `<div class="card small">🎁 Kode pemainmu: <b style="font-size:20px;letter-spacing:2px">${esc(S.gift.code || '…')}</b> <span class="muted">— bagikan ke teman agar bisa menerima hadiah.</span> <button class="btn small" id="gsend1">🎁 Kirim</button><button class="btn small sec" id="ginb1">📬 Kotak (${giftInboxN})</button></div>` : '<div class="card small muted">🎁 Kirim/terima hadiah butuh akun online.</div>'}<div class="row"><button class="btn gold" id="style">🖼️ Bingkai & Logo (💎)</button><button class="btn sec" id="ach">🏅 Prestasi & Cabang</button></div>
     <div class="row end">${closeBtn()}</div>`);
-  $('#style').onclick = () => openDiamond('gaya'); $('#ach').onclick = openAchievements;
+  $('#style').onclick = () => openDiamond('gaya'); $('#ach').onclick = openAchievements; if ($('#gsend1')) { $('#gsend1').onclick = () => openGiftSend(); $('#ginb1').onclick = () => openGiftInbox(); }
   if ($('#resend')) $('#resend').onclick = async () => { try { await BK.sendVerification(); $('#vmsg').textContent = '📧 Email verifikasi dikirim. Cek juga folder spam.'; } catch (e) { $('#vmsg').textContent = authErr(e); } };
   if ($('#recheck')) $('#recheck').onclick = async () => { $('#vmsg').textContent = '⏳ Memeriksa…'; try { await BK.reloadUser(); } catch (e) {} const g = devCheck(); if (g) return; openProfile(); };
   bindClose();
@@ -1215,7 +2321,7 @@ function devCheck() {
   if (!session || session.kind !== 'user' || !BK || !BK.currentUser) return false;
   const u = BK.currentUser(); if (!u || (u.email || '').toLowerCase() !== D.devEmail) return false;
   if (!u.emailVerified) {
-    if (!devPromptShown) { devPromptShown = true; float(640, 260, '🛠️ Hadiah DEV tertunda: verifikasi email dulu (Menu → Profil)', '#e65100'); }
+    if (!devPromptShown) { devPromptShown = true; setTimeout(() => { if ($('#modal').classList.contains('hidden')) devPrompt(); else float(640, 260, '🛠️ Hadiah DEV tertunda: verifikasi email dulu (Profil)', '#e65100'); }, 900); }
     return false;
   }
   if (S.devGrant1M) return false;
@@ -1248,7 +2354,7 @@ function openMenu() {
     <li>🛍️ Tawarkan <b>produk pendamping</b> yang relevan. 👥 Rekrut <b>SPG</b> & pasang <b>merchandise</b> pakai omset. 🧹 Ketuk noda lantai untuk membersihkan. 🌡️ Catat suhu tiap hari (cek termometer di dinding).</li>
     <li>🧑‍⚕️ <b>Apoteker Pendamping</b> (menu 👥 Tim) menangani kasir sendiri; Magang dari omset, Senior & Ahli eksklusif 💎. 👑 <b>Prime Pass</b> di 💎 Permata.</li>
     <li>🏛️ <b>Kantor Pusat (HQ)</b>: buka cabang di kota lain, investasi, bisnis sampingan, marketing, CSR, R&D, pinjaman, aset & gaya hidup — plus event acak & tender. Cabang berjalan otomatis saat kamu tidak di sana.</li>
-    <li>📍 Balas ulasan pelanggan. 🏆 Kejar peringkat omset bulanan: juara 1/2/3 dapat bonus 30%/20%/15% omset + 5 💎.</li></ul>
+    <li>📍 Balas ulasan pelanggan. 🏆 Kejar peringkat omset bulanan: juara 1/2/3 dapat bonus 30%/20%/15% omset + 50/30/20 💎.</li></ul>
     <div class="row"><button class="btn" id="prof">👤 Profil, Bingkai & Logo</button><button class="btn sec" id="ach">🏅 Prestasi & Cabang</button><button class="btn sec" id="home">📲 Layar penuh / Layar Utama</button></div>
     <p class="muted">Versi ${GAME_VERSION} · Hari ke-${S.day}, total dilayani ${S.totalServed}.</p>
     <div class="row between"><button class="btn red" id="reset">Ulang dari awal</button>${closeBtn()}</div>`);
@@ -1273,15 +2379,15 @@ function tutorial(next) {
   $('#st').onclick = () => { S.tutorialDone = true; S.notice = null; audio(); SFX.chime(); closeModal(); if (!homeHint(false) && next) next(); else if (next) pendingNext = next; };
 }
 function endDayReport() {
-  day.reportShown = true;
-  const ops = hqRent() + 60000 + S.shelves * 12000 + (S.vehicle ? 25000 : 0) + S.merch.length * 8000, wages = Math.round((S.spg.reduce((a, sp) => a + spgRole(sp.role).salary, 0) + compWage()) * (vipOn() ? 1 - D.vip.wages : 1)); S.cash -= ops + wages;
+  day.reportShown = true; segClose();
+  const ops = rentToday() + 60000 + S.shelves * 12000 + (S.vehicle ? 25000 : 0) + S.merch.length * 8000, wages = Math.round((S.spg.reduce((a, sp) => a + spgRole(sp.role).salary, 0) + compWage() + kasWage()) * (vipOn() ? 1 - D.vip.wages : 1)); S.cash -= ops + wages;
   const hqr = hqEndDay(ops, wages);
   const perfect = day.rxBad + day.swBad === 0 && day.lost === 0 && day.expiredSold === 0 && day.served >= 5, pg = perfect ? freeDia(1) : 0;
   const profit = day.income - day.spent - ops - wages;
   const roi = S.spg.map(sp => { const r = spgRole(sp.role), st = spgStat(sp.role); return r.staff ? `<tr><td>🧹 ${esc(sp.name)} (${r.name})</td><td>kebersihan ${Math.round(S.clean)}% · gaji ${rp(r.salary)}</td></tr>` : `<tr><td>👥 ${esc(sp.name)} (${r.name})</td><td>terbantu ${rp(st.sales)} · laba kotor ${rp(st.margin)} · gaji ${rp(r.salary)} → ROI <span style="color:${st.margin >= r.salary ? '#0b7a5a' : '#d84343'}">${Math.round((st.margin - r.salary) / r.salary * 100)}%</span></td></tr>`; }).join('');
   modal(`<h2>🌙 Laporan Hari ${S.day} ${WEATHER[day.weather].icon}</h2>
     <div class="row top" style="gap:20px"><table class="rep" style="flex:1">
-      <tr><td>Omset</td><td>${rp(day.income)}</td></tr><tr><td>…dari upsell pendamping</td><td>${rp(day.upRevenue)}</td></tr><tr><td>Belanja stok</td><td>${rp(-day.spent)}</td></tr>
+      <tr><td>Omset${Object.keys(day.incBy).filter(k => day.incBy[k] > 0).length > 1 ? ' (semua toko yang kamu mainkan)' : ' ' + esc(storeName())}</td><td>${rp(day.income)}</td></tr>${Object.keys(day.incBy).filter(k => day.incBy[k] > 0).length > 1 ? Object.entries(day.incBy).filter(([, v]) => v > 0).map(([k, v]) => `<tr><td class="muted">… ${storeIcon(k)} ${esc(storeName(k))}</td><td class="muted">${rp(v)}</td></tr>`).join('') : ''}<tr><td>…dari upsell pendamping</td><td>${rp(day.upRevenue)}</td></tr><tr><td>Belanja stok</td><td>${rp(-day.spent)}</td></tr>
       <tr><td>Operasional (listrik, gaji kasir, sewa)</td><td>${rp(-ops)}</td></tr>${wages ? `<tr><td>Gaji SPG, staf & apoteker pendamping${vipOn() ? ' (Prime −20%)' : ''}</td><td>${rp(-wages)}</td></tr>` : ''}${day.capex ? `<tr><td class="muted">Investasi (rak/renovasi/merch/SPG)</td><td>${rp(-day.capex)}</td></tr>` : ''}
       <tr><td><b>Laba hari ini</b></td><td style="color:${profit >= 0 ? '#0b7a5a' : '#d84343'}">${rp(profit)}</td></tr><tr><td>Kas sekarang</td><td>${rp(S.cash)}</td></tr><tr><td>🏆 Omset ${monthName(S.month)}</td><td>${rp(S.monthOmset)}</td></tr></table>
     <table class="rep" style="flex:1">
@@ -1307,17 +2413,20 @@ cv.addEventListener('pointerdown', e => {
   const p = toGame(e), inR = (x, y, w, h, pad = 0) => p.x >= x - pad && p.x <= x + w + pad && p.y >= y - pad && p.y <= y + h + pad;
   if (tapFloor(p)) return;
   if (p.x >= 900 && p.x <= 950 && p.y >= TOP && p.y <= TOP + 92) return openTemp();
+  { const kk = kasTap(p); if (kk) return openKasir(kk); }
   if (inR(KASIR.x, KASIR.y0 - KASIR.h, KASIR.w, KASIR.h + 35, 20) || (p.x > 860 && p.y > 525 && p.y < 654)) return openKasir();
   if (inR(COUNTER.x, COUNTER.y0 - COUNTER.h, COUNTER.w, COUNTER.h + 33, 20) || (p.x > 905 && p.y > 240 && p.y < 400)) return openCounter();
-  for (let i = 0; i < 10; i++) { const r = shelfRect(i); if (inR(r.x, r.y0 - r.h, r.w + SH.dx, r.h + SH.depth)) { if (i < S.shelves) openStock(shelfCat(i)); else openUpgrade('rak'); return; } }
+  for (let i = 0; i < D.maxShelves; i++) { const r = shelfRect(i); if (inR(r.x, r.y0 - r.h, r.w + SH.dx, r.h + SH.depth)) { if (i < S.shelves) openStock(shelfCat(i)); else openUpgrade('rak'); return; } }
   if (p.x > 955 && p.y < 150) openStock('keras');
 });
-$$('#toolbar button').forEach(b => b.onclick = () => { SFX.click(); ({ stok: () => openStock(), upgrade: () => openUpgrade(), spg: openSPG, antar: openDelivery, misi: openMissions, ulasan: openReviews, rank: openLeaderboard, diamond: openDiamond, hq: () => openHQ(hqTab === 'cabang' ? 'cabang' : 'ringkas'), menu: openMenu })[b.dataset.act](); });
+$$('#toolbar button').forEach(b => b.onclick = () => { SFX.click(); ({ toko: openToko, stok: () => openStock(), upgrade: () => openUpgrade(), spg: openSPG, antar: openDelivery, misi: openMissions, ulasan: openReviews, rank: openLeaderboard, diamond: () => openDiamond(), hq: () => openHQ(hqTab === 'cabang' ? 'cabang' : 'ringkas'), profil: openProfilHub, lux: () => openLux(), online: () => openOnline(), kasir: openKasirs, teman: () => openFriends(), help: openHelp, menu: openMenu })[b.dataset.act](); });
 $('#h-mute').onclick = () => { S.muted = !S.muted; save(); if (!S.muted) SFX.click(); };
 $('#h-fs').onclick = () => toggleFullscreen();
 
 // ---------- GAMBAR 2.5D ----------
-const theme = () => D.themes.find(t => t.id === S.theme) || D.themes[0];
+const theme = () => { const t = D.themes.find(t => t.id === S.theme) || D.themes[0], st = S && S.hq && D.locStyle[baseId(S.hq.cur)]; let r = t;
+  if (st && st.floor1 && S.theme === 'standar') r = Object.assign({}, t, { floor1: st.floor1, floor2: st.floor2, wall: st.wall, accent: st.accent, shelf: st.shelf, kasir: st.kasir, pattern: st.pattern });
+  if (S && S.interior && S.interior.includes('marmer')) r = Object.assign({}, r, { floor1: '#f7f5f2', floor2: '#ebe6df', pattern: 'marmer' }); return r; };
 const shade = A.shade;
 function rr(g, x, y, w, h, r, fill, stroke, lw = 2) { g.beginPath(); g.roundRect(x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); } }
 function poly(g, pts, fill, stroke) { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); } }
@@ -1345,7 +2454,7 @@ function sprite(key, sig, x, y, w, h, drawFn) {
 let staticKey = '';
 const staticCanvas = document.createElement('canvas');
 function drawStatic() {
-  const th = theme(), ev = curEvent(), key = [S.theme, day.weather, day.promoCat, K, S.apotekName, ev ? ev.id : '', S.frameId, S.logoId].join('|');
+  const th = theme(), ev = curEvent(), key = [styleSig(), day.weather, day.promoCat, K, storeName(), ev ? ev.id : '', S.frameId, S.logoId, luxSig()].join('|');
   if (key !== staticKey) {
     staticKey = key; staticCanvas.width = cv.width; staticCanvas.height = cv.height;
     const g = staticCanvas.getContext('2d'); g.setTransform(K, 0, 0, K, 0, 0);
@@ -1358,33 +2467,38 @@ function drawStatic() {
         poly(g, [[xb, yb], [xb + tw, yb], [xt + tw, yt], [xt, yt]], (k + r) % 2 ? th.floor1 : th.floor2, 'rgba(0,0,0,.05)');
       }
     }
+    drawFloorPattern(g, th);
     const lg = g.createRadialGradient(520, 360, 60, 520, 360, 760); lg.addColorStop(0, 'rgba(255,255,255,.38)'); lg.addColorStop(1, 'rgba(0,0,0,.10)'); g.fillStyle = lg; g.fillRect(0, WALL_B, W, BOTTOM - WALL_B);
     const fg = g.createLinearGradient(0, WALL_B, 0, WALL_B + 40); fg.addColorStop(0, 'rgba(0,0,0,.14)'); fg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = fg; g.fillRect(0, WALL_B, W, 40);
     // dinding belakang
     const wg = g.createLinearGradient(0, TOP, 0, WALL_B); wg.addColorStop(0, shade(th.wall, 1.05)); wg.addColorStop(1, shade(th.wall, 0.9)); g.fillStyle = wg; g.fillRect(0, TOP, W, WALL_B - TOP);
+    const envOn = !!locStyle().env; if (envOn) { drawEnvStatic(g, locStyle().env); drawStorefront(g); drawFrontStatic(g, locStyle().env); }
     g.fillStyle = shade(th.wall, 0.7); g.fillRect(0, WALL_B - 8, W, 8);
     if (th.deco === 'batik') { g.strokeStyle = 'rgba(93,46,12,.35)'; g.lineWidth = 1.5; for (let x = 10; x < W; x += 36) for (let y = TOP + 14; y < WALL_B - 12; y += 30) { g.beginPath(); g.ellipse(x + (y % 60 ? 18 : 0), y, 10, 6, 0, 0, 7); g.stroke(); g.beginPath(); g.arc(x + (y % 60 ? 18 : 0), y, 2, 0, 7); g.stroke(); } }
     if (th.deco === 'neon') { ['#ff4dff', '#00e5ff'].forEach((c, i) => { g.save(); g.shadowColor = c; g.shadowBlur = 12; g.strokeStyle = c; g.lineWidth = 3; g.beginPath(); g.moveTo(0, WALL_B - 14 - i * 8); g.lineTo(W, WALL_B - 14 - i * 8); g.stroke(); g.restore(); }); }
     if (th.deco === 'emerald') { g.fillStyle = '#c9a227'; g.fillRect(0, WALL_B - 12, W, 4); g.fillRect(0, TOP + 4, W, 3); for (let x = 30; x < W; x += 120) { g.fillStyle = '#004d40'; g.beginPath(); g.moveTo(x, TOP + 12); g.lineTo(x + 8, TOP + 20); g.lineTo(x, TOP + 28); g.lineTo(x - 8, TOP + 20); g.fill(); } }
     if (th.deco === 'sakura') { for (let i = 0; i < 40; i++) { const x = (i * 97) % W, y = TOP + 10 + (i * 37) % (WALL_B - TOP - 24); g.fillStyle = i % 3 ? 'rgba(255,255,255,.75)' : 'rgba(194,24,91,.35)'; for (let k = 0; k < 5; k++) { const a = k * 1.256; g.beginPath(); g.ellipse(x + Math.cos(a) * 4, y + Math.sin(a) * 4, 3.4, 2, a, 0, 7); g.fill(); } } }
-    for (let i = 0; i < 9; i++) { const lx = 60 + i * 140; const lgr = g.createRadialGradient(lx, TOP + 2, 2, lx, TOP + 2, 70); lgr.addColorStop(0, 'rgba(255,255,240,.55)'); lgr.addColorStop(1, 'rgba(255,255,240,0)'); g.fillStyle = lgr; g.fillRect(lx - 70, TOP, 140, 80); rr(g, lx - 18, TOP, 36, 5, 2, '#fffde7'); }
-    [20, 118].forEach(x => { rr(g, x, TOP + 12, 84, 62, 6, '#eceff1'); const sky = day.weather === 'hujan' ? ['#78909c', '#b0bec5'] : day.weather === 'panas' ? ['#ffb74d', '#ffe0b2'] : ['#4fc3f7', '#b3e5fc']; const sg = g.createLinearGradient(0, TOP + 16, 0, TOP + 70); sg.addColorStop(0, sky[0]); sg.addColorStop(1, sky[1]); rr(g, x + 5, TOP + 17, 74, 52, 3, sg); g.fillStyle = '#eceff1'; g.fillRect(x + 40, TOP + 17, 4, 52); g.fillStyle = 'rgba(255,255,255,.35)'; poly(g, [[x + 10, TOP + 66], [x + 24, TOP + 20], [x + 32, TOP + 20], [x + 18, TOP + 66]]); });
+    if (!envOn) for (let i = 0; i < 9; i++) { const lx = 60 + i * 140; const lgr = g.createRadialGradient(lx, TOP + 2, 2, lx, TOP + 2, 70); lgr.addColorStop(0, 'rgba(255,255,240,.55)'); lgr.addColorStop(1, 'rgba(255,255,240,0)'); g.fillStyle = lgr; g.fillRect(lx - 70, TOP, 140, 80); rr(g, lx - 18, TOP, 36, 5, 2, '#fffde7'); }
+    if (!envOn) [20, 118].forEach(x => { rr(g, x, TOP + 12, 84, 62, 6, '#eceff1'); const sky = day.weather === 'hujan' ? ['#78909c', '#b0bec5'] : day.weather === 'panas' ? ['#ffb74d', '#ffe0b2'] : ['#4fc3f7', '#b3e5fc']; const sg = g.createLinearGradient(0, TOP + 16, 0, TOP + 70); sg.addColorStop(0, sky[0]); sg.addColorStop(1, sky[1]); rr(g, x + 5, TOP + 17, 74, 52, 3, sg); g.fillStyle = '#eceff1'; g.fillRect(x + 40, TOP + 17, 4, 52); g.fillStyle = 'rgba(255,255,255,.35)'; poly(g, [[x + 10, TOP + 66], [x + 24, TOP + 20], [x + 32, TOP + 20], [x + 18, TOP + 66]]); });
+    if (envOn) { g.strokeStyle = '#78909c'; g.lineWidth = 1.5; [250, 530].forEach(x => { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, TOP + 8); g.stroke(); }); }
     rr(g, 222, TOP + 8, 336, 46, 12, th.accent); rr(g, 222, TOP + 8, 336, 18, [12, 12, 0, 0], 'rgba(255,255,255,.15)');
-    { const hasB = S.frameId || S.logoId, nm = (hasB ? '' : '✚ ') + (S.apotekName || 'Apotek Sehat Mart').toUpperCase(), maxW = hasB ? 276 : 318; let fs = 24; g.font = `800 ${fs}px Nunito,sans-serif`; while (g.measureText(nm).width > maxW && fs > 12) { fs--; g.font = `800 ${fs}px Nunito,sans-serif`; } txt(g, nm, hasB ? 412 : 390, TOP + 31, fs, '#fff');
+    { const hasB = S.frameId || S.logoId, nm = (hasB ? '' : '✚ ') + storeName().toUpperCase(), maxW = hasB ? 276 : 318; let fs = 24; g.font = `800 ${fs}px Nunito,sans-serif`; while (g.measureText(nm).width > maxW && fs > 12) { fs--; g.font = `800 ${fs}px Nunito,sans-serif`; } txt(g, nm, hasB ? 412 : 390, TOP + 31, fs, '#fff');
       if (hasB) A.badge(g, 248, TOP + 31, 21, S.frameId, S.logoId, shade(th.accent, 0.8)); }
     rr(g, 222, TOP + 58, 336, 26, 8, '#e53935'); txt(g, `PROMO: ${catById[day.promoCat].name.toUpperCase()} DISKON 15%`, 390, TOP + 71, 13, '#fff');
-    rr(g, 688, TOP + 10, 72, 76, 6, '#ffffff', '#cfd8dc'); txt(g, 'CUCI', 724, TOP + 28, 12, '#1565c0'); txt(g, 'TANGAN', 724, TOP + 43, 12, '#1565c0'); A.product(g, 'box', '#4db6ac', 724, TOP + 80, 22);
+    if (!envOn) { rr(g, 688, TOP + 10, 72, 76, 6, '#ffffff', '#cfd8dc'); txt(g, 'CUCI', 724, TOP + 28, 12, '#1565c0'); txt(g, 'TANGAN', 724, TOP + 43, 12, '#1565c0'); A.product(g, 'box', '#4db6ac', 724, TOP + 80, 22);
     if (ev) { rr(g, 772, TOP + 10, 124, 76, 6, '#e8f5e9', '#66bb6a'); txt(g, 'EVENT MINGGU INI', 834, TOP + 19, 8.5, '#2e7d32'); emoji(g, ev.icon, 834, TOP + 34, 15); const wds = ev.name.split(' '), half = Math.ceil(wds.length / 2); txt(g, wds.slice(0, half).join(' '), 834, TOP + 50, 9, '#1b5e20'); txt(g, wds.slice(half).join(' '), 834, TOP + 61, 9, '#1b5e20'); }
-    else { rr(g, 772, TOP + 10, 124, 76, 6, '#fff8e1', '#ffcc80'); txt(g, 'MEMBER', 834, TOP + 28, 13, '#e65100'); txt(g, 'Kumpulkan poin', 834, TOP + 46, 11, '#6d4c41', 'center', 700); txt(g, 'tiap belanja!', 834, TOP + 62, 11, '#6d4c41', 'center', 700); }
+    else { rr(g, 772, TOP + 10, 124, 76, 6, '#fff8e1', '#ffcc80'); txt(g, 'MEMBER', 834, TOP + 28, 13, '#e65100'); txt(g, 'Kumpulkan poin', 834, TOP + 46, 11, '#6d4c41', 'center', 700); txt(g, 'tiap belanja!', 834, TOP + 62, 11, '#6d4c41', 'center', 700); } }
     rr(g, 904, TOP + 10, 40, 80, 6, '#ffffff', '#cfd8dc'); rr(g, 920, TOP + 18, 8, 50, 4, '#eceff1', '#b0bec5', 1); g.fillStyle = '#e53935'; g.beginPath(); g.arc(924, TOP + 72, 7, 0, 7); g.fill(); g.fillRect(922, TOP + 40, 4, 30); txt(g, 'SUHU', 924, TOP + 84, 8, '#455a64');
+    drawStaticExtras(g);
     // pintu otomatis (dinding kiri)
     rr(g, 0, 548, 26, 104, 3, '#78909c'); rr(g, 28, 572, 46, 76, 6, 'rgba(0,0,0,.08)'); txt(g, 'MASUK', 50, 646, 11, th.accent);
   }
   ctx.drawImage(staticCanvas, 0, 0, W, H);
 }
 function drawDynamicWall(now) {
+  drawEnvDynamic(now);
   rr(ctx, 574, TOP + 14, 94, 42, 10, '#263238'); txt(ctx, clockText(), 621, TOP + 35, 20, '#69f0ae');
-  if (day.weather === 'hujan') { ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.4; [20, 118].forEach(x => { for (let i = 0; i < 8; i++) { const yy = (now / 6 + i * 23) % 46; ctx.beginPath(); ctx.moveTo(x + 10 + i * 9, TOP + 19 + yy); ctx.lineTo(x + 7 + i * 9, TOP + 25 + yy); ctx.stroke(); } }); }
+  if (locStyle().env) {} else if (day.weather === 'hujan') { ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.4; [20, 118].forEach(x => { for (let i = 0; i < 8; i++) { const yy = (now / 6 + i * 23) % 46; ctx.beginPath(); ctx.moveTo(x + 10 + i * 9, TOP + 19 + yy); ctx.lineTo(x + 7 + i * 9, TOP + 25 + yy); ctx.stroke(); } }); }
   else if (day.weather === 'panas') { ctx.fillStyle = '#ffeb3b'; ctx.beginPath(); ctx.arc(80, TOP + 34, 10, 0, 7); ctx.fill(); }
   else { ctx.fillStyle = '#fff'; [[62, 40], [72, 36], [82, 40]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, TOP + y, 7, 0, 7); ctx.fill(); }); }
   if (S.tempDay !== S.day && Math.sin(now / 250) > 0) { rr(ctx, 896, TOP + 2, 56, 16, 8, '#d84343'); txt(ctx, 'CATAT!', 924, TOP + 10, 9, '#fff'); }
@@ -1397,6 +2511,7 @@ function drawDynamicWall(now) {
     g.fillStyle = 'rgba(180,220,255,.22)'; g.fillRect(960, TOP + 8, 288, 82); g.fillStyle = 'rgba(255,255,255,.4)'; poly(g, [[980, TOP + 88], [1010, TOP + 10], [1024, TOP + 10], [994, TOP + 88]]);
     rr(g, 1018, TOP + 76, 174, 16, 5, '#b71c1c'); txt(g, 'OBAT KERAS — DENGAN RESEP', 1105, TOP + 84, 10, '#fff');
   });
+  drawWallDynamic(now);
   // pintu otomatis
   const near = customers.some(c => c.x < 120 && c.y > 530); doorOpen += ((near ? 1 : 0) - doorOpen) * 0.12;
   const dh = 50 * (1 - doorOpen); rr(ctx, 3, 550, 20, dh, 2, 'rgba(178,235,242,.85)', '#607d8b', 1); rr(ctx, 3, 650 - dh, 20, dh, 2, 'rgba(178,235,242,.85)', '#607d8b', 1);
@@ -1413,9 +2528,9 @@ function drawShelf(g, i) {
     const gl = g.createLinearGradient(x, ft, x + w, ft + h); gl.addColorStop(0, 'rgba(129,212,250,.35)'); gl.addColorStop(1, 'rgba(255,255,255,.1)'); g.fillStyle = gl; g.fillRect(x + 4, ft + 16, w - 8, h - 22);
     g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + w / 2, ft + 16); g.lineTo(x + w / 2, y1 - 6); g.stroke();
     g.fillStyle = '#eceff1'; g.fillRect(x + w / 2 - 6, ft + 40, 2, 20); g.fillRect(x + w / 2 + 4, ft + 40, 2, 20);
-    rr(g, x, ft, w, 15, [3, 3, 0, 0], cat.color); txt(g, '❄ MINUMAN DINGIN', x + w / 2, ft + 8, 9, '#fff');
+    rr(g, x, ft, w, 15, [3, 3, 0, 0], cat.color); txt(g, '❄ ' + cat.name.toUpperCase(), x + w / 2, ft + 8, cat.name.length > 14 ? 7 : 8.5, '#fff');
   } else {
-    box3d(g, x, y0, y1, w, h, '#f4f6f7', '#fbfcfc', '#b8c4c9');
+    { const sp = theme().shelf || ['#f4f6f7', '#fbfcfc', '#b8c4c9']; box3d(g, x, y0, y1, w, h, sp[0], sp[1], sp[2]); }
     const tiers = 3, th = (h - 20) / tiers, per = Math.ceil(prods.length / tiers), slotW = (w - 8) / per;
     for (let t = 0; t < tiers; t++) {
       const top = ft + 16 + t * th, lip = top + th - 3;
@@ -1434,9 +2549,9 @@ function drawShelf(g, i) {
         if (expiredQty(p.id) > 0) { g.fillStyle = '#d84343'; g.beginPath(); g.arc(sx + 6, lip - sz + 4, 4.5, 0, 7); g.fill(); txt(g, '!', sx + 6, lip - sz + 4, 7, '#fff'); }
         rr(g, sx + 1, lip, Math.min(slotW - 2, 30), 8, 1, '#fff59d'); txt(g, rpTag(price(p.id)), sx + 1 + Math.min(slotW - 2, 30) / 2, lip + 4, 6.5, '#3e2723', 'center', 900);
       });
-      g.fillStyle = '#90a4ae'; g.fillRect(x, lip, w, 2);
+      g.fillStyle = '#90a4ae'; g.fillRect(x, lip, w, 2); if (hasInt('led')) ledStrip(g, x, lip, w);
     }
-    rr(g, x, ft, w, 15, [3, 3, 0, 0], cat.color); txt(g, cat.name.toUpperCase(), x + w / 2, ft + 8, cat.name.length > 16 ? 8 : 9.5, '#fff');
+    rr(g, x, ft, w, 15, [3, 3, 0, 0], cat.color); txt(g, cat.name.toUpperCase(), x + w / 2, ft + 8, cat.name.length > 20 ? 6.5 : cat.name.length > 14 ? 7.5 : 9, '#fff');
   }
   // label atas (top face) & talker promo
   const total = prods.reduce((s, p) => s + qty(p.id), 0);
@@ -1465,7 +2580,7 @@ function drawCounter(g) {
 }
 function drawKasir(g) {
   const c = KASIR;
-  box3d(g, c.x, c.y0, c.y1, c.w, c.h, '#6d4c41', '#8d6e63', '#4e342e');
+  { const kc = theme().kasir || ['#6d4c41', '#8d6e63', '#4e342e']; box3d(g, c.x, c.y0, c.y1, c.w, c.h, kc[0], kc[1], kc[2]); }
   const tt = c.y1 - c.h; // permukaan depan atas
   poly(g, [[c.x + 6, tt - 2], [c.x + 96, tt - 2], [c.x + 96 + 12, c.y0 - c.h + 2], [c.x + 6 + 12, c.y0 - c.h + 2]], '#3e2723');
   for (let k = 0; k < 6; k++) { g.fillStyle = '#5d4037'; g.fillRect(c.x + 10 + k * 15, tt - 12, 8, 9); }
@@ -1497,18 +2612,21 @@ function drawCustomer(c) {
 function drawScene() {
   drawDirt();
   const list = [];
-  for (let i = 0; i < 10; i++) { const r = shelfRect(i); list.push({ y: r.y1, f: () => { const pad = 24; if (i < S.shelves) sprite('s' + i, shelfSig(i) + S.theme, r.x - pad, r.y0 - r.h - pad, r.w + SH.dx + pad * 2 + 10, r.h + SH.depth + pad * 2, g => drawShelf(g, i)); else sprite('l' + i, 'L' + S.shelves + shelfCost() + shelfCat(i), r.x - 10, r.y0 - r.h - 10, r.w + SH.dx + 30, r.h + SH.depth + 20, g => drawLocked(g, i)); } }); }
-  list.push({ y: 175, f: () => P.draw(ctx, staff.apoteker, COUNTER.x + 145, 175, 0, false) });
-  list.push({ y: COUNTER.y1, f: () => sprite('counter', S.theme, COUNTER.x - 10, COUNTER.y0 - COUNTER.h - 30, COUNTER.w + 40, COUNTER.h + 50, drawCounter) });
-  list.push({ y: 420, f: () => { const a = activeComp(), px = KASIR.x + 182; if (!a) return P.draw(ctx, staff.kasir, px, 420, 0, false); const busy = !!comp.task, nm = `🧑‍⚕️ ${a.def.person} · Lv${a.lv}${a.rental ? ' (sewa)' : ''}`, col = compSkin() ? compSkin().uniform : a.def.uniform; P.draw(ctx, compLook(a.def), px, 420, 0, false, { reach: busy && Math.sin(performance.now() / 170) > 0.1 }); rr(ctx, px - 62, 420 - 98, 124, 15, 7, col); txt(ctx, nm, px, 420 - 90, 9, '#fff'); if (a.def.tier > 1) txt(ctx, a.def.tier > 2 ? '★★★' : '★★', px, 420 - 108, 10, '#f5b301'); } });
-  list.push({ y: KASIR.y1, f: () => sprite('kasir', 'k', KASIR.x - 10, KASIR.y0 - KASIR.h - 40, KASIR.w + 40, KASIR.h + 60, drawKasir) });
+  for (let i = 0; i < D.maxShelves; i++) { const r = shelfRect(i); list.push({ y: r.y1, f: () => { const pad = 24; if (i < S.shelves) sprite('s' + i, shelfSig(i) + styleSig(), r.x - pad, r.y0 - r.h - pad, r.w + SH.dx + pad * 2 + 10, r.h + SH.depth + pad * 2, g => drawShelf(g, i)); else sprite('l' + i, 'L' + S.shelves + shelfCost() + shelfCat(i), r.x - 10, r.y0 - r.h - 10, r.w + SH.dx + 30, r.h + SH.depth + 20, g => drawLocked(g, i)); } }); }
+  list.push({ y: 175, f: () => drawCrewAt('apoteker', staff.apoteker, COUNTER.x + 145, 175) });
+  list.push({ y: COUNTER.y1, f: () => sprite('counter', styleSig(), COUNTER.x - 10, COUNTER.y0 - COUNTER.h - 30, COUNTER.w + 40, COUNTER.h + 50, drawCounter) });
+  list.push({ y: 420, f: () => { const a = S.kas && S.kas.comp > 1 ? null : activeComp(), px = kasMulti() ? KAS_X(1) + 60 : KASIR.x + 182; if (!a) return drawCrewAt('kasir', staff.kasir, px, 420); const busy = !!comp.task, nm = `🧑‍⚕️ ${personOf(a.def)} · Lv${a.lv}${a.rental ? ' (sewa)' : ''}`, col = compSkin() ? compSkin().uniform : isBranch() ? (locStyle().uniform || a.def.uniform) : a.def.uniform; P.draw(ctx, compLook(a.def), px, 420, 0, false, { reach: busy && Math.sin(performance.now() / 170) > 0.1 }); rr(ctx, px - 62, 420 - 98, 124, 15, 7, col); txt(ctx, nm, px, 420 - 90, 9, '#fff'); if (a.def.tier > 1) txt(ctx, a.def.tier > 2 ? '★★★' : '★★', px, 420 - 108, 10, '#f5b301'); } });
+  if (kasMulti()) drawMultiKasir(list); else list.push({ y: KASIR.y1, f: () => sprite('kasir', 'k' + styleSig(), KASIR.x - 10, KASIR.y0 - KASIR.h - 40, KASIR.w + 40, KASIR.h + 60, drawKasir) });
   const v = D.vehicles.find(v => v.id === S.vehicle);
   if (v) list.push({ y: 640, f: () => {
     if (delivery.busy > 0) { rr(ctx, 1110, 612, 160, 36, 10, 'rgba(255,255,255,.88)'); txt(ctx, `${v.emoji} antar ${Math.ceil(delivery.busy)} dtk`, 1190, 630, 16, '#0b5a43'); }
     else { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(1236, 646, 26, 6, 0, 0, 7); ctx.fill(); emoji(ctx, v.emoji, 1235, 624, 42); const left = delivery.orders.filter(o => !o.done).length; if (left) { rr(ctx, 1250, 596, 24, 22, 11, '#d84343'); txt(ctx, String(left), 1262, 607, 13, '#fff'); } } } });
   S.merch.forEach(id => { const m = merchById[id]; list.push({ y: m.id === 'chiller' ? 478 : 575, f: () => sprite('m_' + id, id + S.theme, m.id === 'chiller' ? 900 : m.x - 60, m.id === 'chiller' ? 380 : 470, 130, 120, g => drawMerch(g, m)) }); });
-  S.spg.forEach((sp, i) => { const pos = spgPos(sp, i); if (!pos) return; list.push({ y: pos.y, f: () => { P.draw(ctx, sp.look || (sp.look = P.make(sp.role === 'cleaner' ? 'cleaner' : 'spg', { uniform: spgRole(sp.role).uniform })), pos.x, pos.y, pos.phase || 0, !!pos.moving, { reach: !pos.moving && sp.role !== 'cleaner' && Math.sin(performance.now() / 600 + i) > 0.7 }); if (sp.role !== 'cleaner') { rr(ctx, pos.x - 26, pos.y - 92, 52, 13, 6, spgRole(sp.role).uniform); txt(ctx, 'SPG ' + sp.name, pos.x, pos.y - 85, 8.5, '#fff'); } } }); });
+  S.spg.forEach((sp, i) => { const pos = spgPos(sp, i); if (!pos) return; list.push({ y: pos.y, f: () => { P.draw(ctx, sp.look || (sp.look = spgMake(sp)), pos.x, pos.y, pos.phase || 0, !!pos.moving, { reach: !pos.moving && sp.role !== 'cleaner' && Math.sin(performance.now() / 600 + i) > 0.7 }); if (sp.role !== 'cleaner') { rr(ctx, pos.x - 26, pos.y - 92, 52, 13, 6, spgRole(sp.role).uniform); txt(ctx, 'SPG ' + sp.name, pos.x, pos.y - 85, 8.5, '#fff'); } } }); });
   (S.premiumSpg || []).forEach((id, i) => { const r = D.premiumSpg.find(x => x.id === id); if (!r) return; const pos = { x: id === 'legend' ? 612 : 452, y: 548 }; list.push({ y: pos.y, f: () => { const sp = premiumLooks[id] || (premiumLooks[id] = P.make('spg', { uniform: r.uniform })); P.draw(ctx, sp, pos.x, pos.y, 0, false, { reach: Math.sin(performance.now() / 500 + i) > 0.6 }); rr(ctx, pos.x - 34, pos.y - 94, 68, 14, 7, r.uniform); txt(ctx, id === 'legend' ? '★ LEGENDARIS' : '★ PREMIUM', pos.x, pos.y - 87, 8.5, '#fff'); } }); });
+  { const now = performance.now(); (S.interior || []).forEach(id => { const it = D.interior.find(x => x.id === id); if (!it || it.kind !== 'floor' || id === 'marmer') return; const pos = FLOOR_ITEMS[id] || LOC_ITEM_POS; list.push({ y: pos[1], f: () => drawFloorItem(id, now) }); });
+    if (isBranch()) list.push({ y: 566, f: () => drawBranchProp(now) });
+    if (S.impulse) list.push({ y: 478, f: () => sprite('imp', 'i' + D.products.filter(p => p.cat === 'impuls').map(p => qty(p.id) > 0 ? 1 : 0).join(''), 1226, 380, 54, 106, drawImpulseRack) }); }
   customers.forEach(c => list.push({ y: c.y, f: () => drawCustomer(c) }));
   list.sort((a, b) => a.y - b.y).forEach(o => o.f());
   for (const f of flies) { const t = f.t, x = f.x0 + (f.x1 - f.x0) * t, y = f.y0 + (f.y1 - f.y0) * t - Math.sin(t * Math.PI) * 30; const L = look(f.id); A.product(ctx, L[0], L[1], x, y, 16); }
@@ -1520,11 +2638,10 @@ function drawFloats(dt) {
 function drawOverlay() {
   const kq = queueOf('kasir').filter(c => !c.path.length).length, cq = queueOf('counter').filter(c => !c.path.length).length;
   ctx.globalAlpha = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(performance.now() / 200));
-  if (kq) { const ac = activeComp(); txt(ctx, ac ? `🤝 ${ac.def.person} di kasir · ketuk untuk ambil alih` : '👆 Ketuk untuk scan & bayar', 1272, KASIR.y1 + 18, 15, ac ? '#1565c0' : '#b07d00', 'right'); }
+  if (kq) { const ac = activeComp(); txt(ctx, ac ? `🤝 ${personOf(ac.def)} di kasir · ketuk untuk ambil alih` : '👆 Ketuk untuk scan & bayar', 1272, KASIR.y1 + 18, 15, ac ? '#1565c0' : '#b07d00', 'right'); }
   if (cq) txt(ctx, '👆 Ketuk untuk melayani', 1035, 362, 15, '#b07d00');
   ctx.globalAlpha = 1;
-  if (branchesOpen().length) { const l = curLoc(); rr(ctx, 12, 70, 20 + l.name.length * 8.4, 26, 13, '#0b5a43cc'); txt(ctx, `${l.icon} ${l.name}`, 24, 83, 13, '#fff', 'left'); }
-  if (isRush() && !day.ended) { rr(ctx, 350, 620, 300, 30, 15, '#ff7043'); txt(ctx, '⏰ JAM SIBUK! Pelanggan membludak', 500, 635, 14, '#fff'); }
+  if (isRush() && !day.ended) { rr(ctx, 350, 516, 300, 30, 15, '#ff7043'); txt(ctx, '⏰ JAM SIBUK! Pelanggan membludak', 500, 531, 14, '#fff'); }
   if (day.ended && !day.reportShown) { rr(ctx, 440, 300, 400, 60, 16, 'rgba(0,0,0,.65)'); txt(ctx, '🌙 Toko tutup… melayani sisa pelanggan', 640, 330, 19, '#fff'); }
 }
 let hudCache = '';
@@ -1532,8 +2649,9 @@ function updateHUD() {
   const vals = [`Hari ${S.day} · ${clockText()}`, rp(S.cash), `💎 ${S.diamonds}${vipOn() ? ' 👑' : ''}`, `Lv ${S.level}`, `⭐ ${avgRating().toFixed(1)}`, WEATHER[day.weather].icon, S.muted ? '🔇' : '🔊', (D.vehicles.find(v => v.id === S.vehicle) || { emoji: '🛵' }).emoji + ' Antar', `🎯 Misi ${day.missions.filter(m => m.done).length}/3`];
   $('#h-time').style.width = Math.min(100, day.t / day.len * 100) + '%';
   $('#h-xp').style.width = (S.xp / xpNeed(S.level) * 100) + '%';
-  const k = vals.join('|'); if (k === hudCache) return; hudCache = k;
-  ['#h-day', '#h-cash', '#h-dia', '#h-lvl', '#h-rep', '#h-weather', '#h-mute', '#b-antar', '#b-misi'].forEach((s, i) => $(s).textContent = vals[i]);
+  renderBrbar(); const om = omsetHTML(), hb = hudBadges(); vals.push(om, hb); const k = vals.join('|'); if (k === hudCache) return; hudCache = k;
+  if ($('#h-oms')) $('#h-oms').innerHTML = om; applyHudBadges(hb); { const hud = $('#hud'), st = locStyle(); hud.classList.toggle('see', !!st.env); hud.style.setProperty('--hudc', st.hud || 'rgba(11,90,67,.62)'); }
+  ['#h-day', '#h-cash', '#h-dia', '#h-lvl', '#h-rep', '#h-weather', '#h-mute', '#b-antar', '#b-misi'].forEach((s, i) => { const el = $(s); if (el) el.textContent = vals[i]; });
 }
 
 // ================= v4: SPG, MERCHANDISE, PERMATA, ULASAN, PERINGKAT, AKUN =================
@@ -1544,13 +2662,13 @@ const spgRole = id => D.spgRoles.find(r => r.id === id);
 const hasSpg = id => S.spg.some(s => s.role === id);
 const hasMerch = id => S.merch.includes(id);
 const spgStat = id => (day.spgStat[id] = day.spgStat[id] || { sales: 0, margin: 0 });
-const mod = k => S.merch.reduce((a, id) => a + (merchById[id][k] || 0), 0) + (S.premiumSpg || []).reduce((a, id) => a + ((D.premiumSpg.find(x => x.id === id) || {})[k] || 0), 0);
+const mod = k => intMod(k) + luxBonus(k) + S.merch.reduce((a, id) => a + (merchById[id][k] || 0), 0) + (S.premiumSpg || []).reduce((a, id) => a + ((D.premiumSpg.find(x => x.id === id) || {})[k] || 0), 0);
 const autoKasirOn = () => S.boost && S.boost.autoDay === S.day;
 const fastOn = () => S.boost && S.boost.fastDay === S.day;
 function curEvent() { const wk = Math.floor((S.day - 1) / 7); return wk >= 1 ? D.events[(wk - 1) % D.events.length] : null; }
 function trafficMult() {
   let m = 1 + (avgRating() - 3.5) * 0.15 + mod('traffic') + S.spg.filter(s => s.role !== 'cleaner').length * 0.04 + ((curEvent() || {}).traffic || 0) + (vipOn() ? D.vip.traffic : 0);
-  if (S.clean < 50) m -= 0.08; return Math.max(0.6, m) * locTrafficMult() * (1 + mktBonus());
+  if (S.clean < 50) m -= 0.08; return Math.max(0.6, m) * locTrafficMult() * (1 + mktBonus() + seasonTraffic());
 }
 function rollMonth() { const m = monthKey(); if (S.month !== m) { S.lastMonth = { month: S.month, omset: Math.round(S.monthOmset) }; S.month = m; S.monthOmset = 0; } }
 const prevMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; };
@@ -1612,13 +2730,14 @@ function activeComp() {
 const compSkin = () => D.compSkins.find(s => s.id === (S.comp && S.comp.skin));
 const compLooks = {};
 function compLook(def) {
+  if (isBranch()) { const L = crewLook(def.id); if (L) return L; }
   const sk = compSkin(), key = def.id + '|' + (sk ? sk.id : '');
   return compLooks[key] || (compLooks[key] = P.make('pendamping', { uniform: sk ? sk.uniform : def.uniform, trim: sk ? sk.trim : def.trim, skin: def.id === 'ahli' ? '#dca47f' : def.id === 'magang' ? '#f6d5bd' : '#ecbf9c',
     hair: def.id === 'ahli' ? 'short' : null, hijab: def.id === 'senior' ? '#ffffff' : def.id === 'magang' ? '#a5d6a7' : null }));
 }
 const portraitCache = {};
 function compPortrait(def) {
-  const sk = compSkin(), key = def.id + '|' + (sk ? sk.id : '');
+  const sk = compSkin(), key = def.id + '|' + (sk ? sk.id : '') + '|' + (isBranch() ? HQ().cur : '');
   if (!portraitCache[key]) { const c = document.createElement('canvas'); c.width = 84; c.height = 112; const g = c.getContext('2d'); g.fillStyle = 'rgba(255,255,255,.0)'; P.draw(g, compLook(def), 42, 106, 0, false, { size: 1.15 }); portraitCache[key] = c.toDataURL(); }
   return portraitCache[key];
 }
@@ -1630,7 +2749,7 @@ function updateCompanion(dt) {
   let tk = comp.task;
   if (tk && !(customers.includes(tk.c) && !tk.c.path.length && tk.c.state === tk.kind)) { tk.c.compProg = 0; tk = comp.task = null; }
   if (!tk) {
-    const cands = []; const kc = kasirQ()[0]; if (kc) cands.push(kc);
+    const cands = []; const kc = kasirQk((S.kas && S.kas.comp) || 1)[0]; if (kc) cands.push(kc);
     if (d.counter) { const cc = queueOf('counter').filter(c => !c.path.length && !c.escalated)[0]; if (cc) cands.push(cc); }
     if (!cands.length) return;
     const c = cands.sort((x, y) => y.patience / y.maxPatience - x.patience / x.maxPatience)[0];
@@ -1663,10 +2782,10 @@ function compServeCounter(c, a) { // hanya Apoteker Ahli. Ragu / stok kurang →
   let paid = 0; lines.forEach(([id, n]) => { removeExpired(id); take(id, n); paid += price(id) * n; });
   if (c.type === 'rx') { paid += 5000; day.rxOk++; S.stats.rxOk++; changeRep(2); addXP(14); } else { day.swOk++; changeRep(1); addXP(10); }
   if (paid > 0) earn(paid, c.x, c.y - 90);
-  day.compServed++; day.served++; S.totalServed++; dirty(0.3); rate(5, c, c.type === 'rx' ? 'rx_ok' : 'ramah'); SFX.ok(); float(c.x, c.y - 120, '✅ ' + a.def.person + ' melayani', '#1565c0'); leave(c, 'happy'); checkMissions();
+  day.compServed++; day.served++; S.totalServed++; dirty(0.3); rate(5, c, c.type === 'rx' ? 'rx_ok' : 'ramah'); SFX.ok(); float(c.x, c.y - 120, '✅ ' + personOf(a.def) + ' melayani', '#1565c0'); leave(c, 'happy'); checkMissions();
 }
-function hireComp(id) { const d = compDef(id); S.comp.own[id] = 1; if (!S.comp.active || compDef(S.comp.active).tier < d.tier) S.comp.active = id; float(640, 330, `🧑‍⚕️ ${d.person} bergabung!`, '#1565c0'); checkAch(); }
-function upgradeComp(id) { const d = compDef(id); if (S.comp.own[id] < d.maxLv) S.comp.own[id]++; float(640, 330, `⬆️ ${d.person} naik ke Lv ${S.comp.own[id]}`, '#1565c0'); }
+function hireComp(id) { const d = compDef(id); S.comp.own[id] = 1; if (!S.comp.active || compDef(S.comp.active).tier < d.tier) S.comp.active = id; float(640, 330, `🧑‍⚕️ ${personOf(d)} bergabung!`, '#1565c0'); checkAch(); }
+function upgradeComp(id) { const d = compDef(id); if (S.comp.own[id] < d.maxLv) S.comp.own[id]++; float(640, 330, `⬆️ ${personOf(d)} naik ke Lv ${S.comp.own[id]}`, '#1565c0'); }
 const teamTabs = t => `<div class="tabs">${[['apoteker', '🧑‍⚕️ Apoteker Pendamping'], ['spg', '👥 SPG & Staf']].map(([k, l]) => `<button class="btn small ${t === k ? '' : 'sec'}" data-tt="${k}">${l}</button>`).join('')}<span class="pill dark">💰 ${rp(S.cash)} · 💎 ${S.diamonds.toLocaleString('id-ID')}</span></div>`;
 function openComp() {
   const pays = {}, a = activeComp(), own = S.comp.own;
@@ -1686,7 +2805,7 @@ function openComp() {
       else act = '<span class="price">✅ Level maksimal</span>';
       act += isAct ? ' <span class="ptag ok">BERTUGAS</span>' : ` <button class="btn small sec" data-ca="${d.id}">Jadikan bertugas</button>`;
     }
-    return `<div class="card row ${d.tier > 1 ? 'prem' : ''}"><img class="cport" src="${compPortrait(d)}" alt=""><div style="flex:1"><b>${d.name}</b> <span class="muted">· ${d.person}</span> ${d.tier > 1 ? '<span class="ptag">💎 EKSKLUSIF</span>' : '<span class="ptag ok">DARI OMSET</span>'} ${owned ? `<span class="muted">Lv ${lv}/${d.maxLv}</span>` : ''}
+    return `<div class="card row ${d.tier > 1 ? 'prem' : ''}"><img class="cport" src="${compPortrait(d)}" alt=""><div style="flex:1"><b>${d.name}</b> <span class="muted">· ${esc(personOf(d))}</span> ${d.tier > 1 ? '<span class="ptag">💎 EKSKLUSIF</span>' : '<span class="ptag ok">DARI OMSET</span>'} ${owned ? `<span class="muted">Lv ${lv}/${d.maxLv}</span>` : ''}
       <br><span class="muted">${d.desc}</span><br><span class="muted" style="font-size:13px">${abil.join(' · ')} · ${d.salary ? 'gaji ' + rp(d.salary) + '/hari' : 'tanpa gaji'}${d.hire && !owned ? ' · rekrut ' + rp(d.hire) : ''}${d.dia && !owned ? ' · ' + d.dia + ' 💎' : ''}</span>
       <div class="row" style="margin-top:6px">${act}</div></div></div>`;
   }).join('');
@@ -1728,7 +2847,7 @@ function openSPG(tab = 'apoteker') {
   const pays = {};
   const cards = D.spgRoles.map(r => {
     const hired = S.spg.find(s => s.role === r.id), catOk = !r.cat || unlockedCats().includes(r.cat), slotOk = r.staff ? S.level >= 2 : used < slots;
-    pays['h_' + r.id] = { cost: r.hire, ok: () => { const used = new Set(S.spg.map(s => s.name)); S.spg.push({ role: r.id, name: pick(D.spgNames.filter(n => !used.has(n))) || 'Rina', since: S.day }); float(640, 330, `👋 ${r.name} siap bekerja!`, '#0b7a5a'); }, after: () => openSPG('spg') };
+    pays['h_' + r.id] = { cost: r.hire, ok: () => { const used = new Set(S.spg.map(s => s.name)); S.spg.push({ role: r.id, name: uniqueName(baseId(HQ().cur), '') || 'Rina', since: S.day }); float(640, 330, `👋 ${r.name} siap bekerja!`, '#0b7a5a'); }, after: () => openSPG('spg') };
     const status = hired ? `<span class="price">✅ ${esc(hired.name)} bekerja sejak hari ${hired.since}</span><button class="btn red small" data-fire="${r.id}">Berhentikan</button>`
       : !catOk ? `<span class="muted">🔒 Butuh rak ${catById[r.cat].name}</span>` : !slotOk ? `<span class="muted">🔒 ${r.staff ? 'Buka di Level 2' : nextLv ? 'Slot penuh — slot baru di Level ' + nextLv : 'Slot penuh'}</span>` : payBtns('h_' + r.id, r.hire);
     return `<div class="card row"><span class="swatch" style="background:${r.uniform}">${r.staff ? '🧹' : '👩‍💼'}</span><div style="flex:1"><b>${r.name}</b> <span class="muted">· rekrut ${rp(r.hire)} · gaji ${rp(r.salary)}/hari</span><br><span class="muted">${r.desc}</span><div class="row" style="margin-top:6px">${status}</div></div></div>`;
@@ -1770,7 +2889,7 @@ function openTemp() {
   if ($('#log')) $('#log').onclick = () => { S.tempDay = S.day; addXP(5); SFX.ok(); closeModal(); };
   bindClose();
 }
-function runInspection() {
+function runInspectionJudge() {
   day.inspDone = true;
   const expN = D.products.reduce((a, p) => a + expiredQty(p.id), 0);
   const checks = [
@@ -1829,7 +2948,7 @@ function checkAch() {
 }
 function openAchievements() {
   modal(`<h2>🏅 Prestasi</h2><div class="grid3">${D.achievements.map(a => `<div class="card ach ${S.ach[a.id] ? 'got' : ''}"><span class="aicon">${a.icon}</span><div><b>${a.name}</b><br><span class="muted">${a.desc} · +${a.dia} 💎</span></div></div>`).join('')}</div>
-    <h3>🏛️ Kantor Pusat & Cabang</h3><div class="card">Cabang dibuka: <b>${branchesOpen().length}/${branchSlots()}</b> · Kekayaan bersih: <b>${rp(netWorth().total)}</b> · ${prestigeTitle()}<br><button class="btn small" id="gohq">Buka Kantor Pusat</button></div>
+    <h3>🏛️ Kantor Pusat & Cabang</h3><div class="card">Cabang dibuka: <b>${branchesOpen().length}</b> · Kekayaan bersih: <b>${rp(netWorth().total)}</b> · ${prestigeTitle()}<br><button class="btn small" id="gohq">Buka Kantor Pusat</button></div>
     <div class="row end"><button class="btn sec" id="bk">Kembali</button>${closeBtn()}</div>`, true);
   $('#bk').onclick = openMenu; $('#gohq').onclick = () => openHQ(); bindClose();
 }
@@ -1882,7 +3001,7 @@ function validateName(raw, min = 3) {
 function authScreen(tab = 'masuk', msg = '') {
   const local = !BK || BK.mode === 'local';
   modal(`<div class="auth"><div class="aleft"><div class="logo">✚</div><h1>Apotek Sehat Mart</h1><p>Simulator apotek supermarket: layani resep & swamedikasi, tawarkan produk pendamping, rekrut SPG, renovasi, dan kejar <b>peringkat omset bulanan</b> melawan semua pemain!</p>
-      <ul><li>☁️ Progres tersimpan di akun — main di HP mana pun</li><li>🏆 Juara 1/2/3 tiap bulan dapat bonus omset + 💎</li><li>🚫 Tanpa iklan</li></ul><div class="disc">Game ini hiburan/edukasi, bukan acuan medis.</div><p class="muted">Versi ${GAME_VERSION}${BK && BK.mode === 'mock' ? ' · MOCK (uji lokal)' : ''}</p></div>
+      <ul><li>☁️ Progres tersimpan di akun — main di HP mana pun</li><li>🏆 Juara 1/2/3 tiap bulan: bonus omset 30/20/15% + 50/30/20 💎</li><li>🚫 Tanpa iklan</li></ul><div class="disc">Game ini hiburan/edukasi, bukan acuan medis.</div><p class="muted">Versi ${GAME_VERSION}${BK && BK.mode === 'mock' ? ' · MOCK (uji lokal)' : ''}</p></div>
     <div class="aright">${local ? `<div class="demo">📴 ${BK && BK.reason === 'offline' ? 'Sedang offline' : 'Server akun belum tersedia'} — kamu tetap bisa <b>main sebagai tamu</b>; progres disimpan di perangkat ini.</div>` : ''}
       <div class="tabs"><button class="btn small ${tab === 'masuk' ? '' : 'sec'}" data-at="masuk">🔐 Masuk</button><button class="btn small ${tab === 'daftar' ? '' : 'sec'}" data-at="daftar">📝 Daftar akun baru</button></div>
       <label class="lbl">Email<input class="inp" id="em" type="email" autocomplete="email" inputmode="email" placeholder="nama@email.com" value="${esc(authEmail)}"></label>
@@ -1949,7 +3068,7 @@ async function startUser(u) {
   let cloud = null, failed = false;
   try { cloud = await Promise.race([BK.loadPlayer(u.uid), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))]); } catch (e) { failed = true; console.warn('loadPlayer gagal', e && (e.code || e.message)); }
   const cache = readKey(KEY_USER(u.uid)); let st = null;
-  if (cloud && cloud.stateJson) { try { const raw = JSON.parse(cloud.stateJson), old = raw.sv !== '5.2'; st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = (raw.sv ? '' : V51_NOTICE + ' ') + V52_NOTICE; } catch (e) {} }
+  if (cloud && cloud.stateJson) { try { const raw = JSON.parse(cloud.stateJson), old = raw.sv !== '5.3'; st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = raw.sv === '5.2' ? V53_NOTICE : (raw.sv ? '' : V51_NOTICE + ' ') + V52_NOTICE + ' ' + V53_NOTICE; } catch (e) {} }
   if (cache && (!st || (cache.savedAt || 0) > (st.savedAt || 0))) st = cache;
   if (st && cloud && cloud.devGrant1M) st.devGrant1M = true; // jangan pernah beri hadiah DEV dua kali
   walletDoc = cloud;
@@ -1973,7 +3092,7 @@ function begin(st) {
   if (session.kind === 'user') { cloudSave(true); submitLB(); }
   closeModal();
   if (session.kind === 'user' && walletDoc) { applyWallet(walletDoc); walletDoc = null; }
-  const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward, n => offR ? offlineModal(offR, n) : n(), vipDaily, n => { if (!devCheck()) n(); else pendingNext = n; }];
+  const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward, n => offR ? offlineModal(offR, n) : n(), vipDaily, n => { if (!S.tour53) { S.tour53 = true; save(); setTimeout(() => startTour(0), 600); } n(); }, n => { if (session.kind === 'user') registerCode().then(refreshInbox).then(() => pollSocial(true)).then(() => { hudCache = ''; }); n(); }, n => { if (!devCheck()) n(); else pendingNext = n; }];
   const go = () => { const f = steps.shift(); if (f) f(go); }; go();
 }
 async function logout() {
@@ -1987,11 +3106,12 @@ async function cloudSave(force) {
   cloudDirty = false; lastCloud = performance.now();
   try {
     // masuk antrean tulis (WAL) di backend.js — dikirim dgn retry & failover; paling sering tiap 20 dtk kecuali force
-    await BK.savePlayer(session.uid, { stateJson: JSON.stringify(S), apotekName: S.apotekName, name: S.playerName || 'Apoteker', level: S.level, clientSavedAt: S.savedAt, version: GAME_VERSION, claimed: S.claimed, devGrant1M: !!S.devGrant1M }, !!force);
+    let sj = JSON.stringify(S); if (sj.length > 360000) { compactStocks(); sj = JSON.stringify(S); } if (sj.length > 398000) { console.warn('simpanan terlalu besar', sj.length); float(640, 300, '⚠️ Simpanan cloud terlalu besar — kurangi jumlah cabang', '#d84343'); }
+    await BK.savePlayer(session.uid, { stateJson: sj, apotekName: S.apotekName, name: S.playerName || 'Apoteker', level: S.level, clientSavedAt: S.savedAt, version: GAME_VERSION, claimed: S.claimed, devGrant1M: !!S.devGrant1M }, !!force);
     syncState = 'ok'; return true;
   } catch (e) { cloudDirty = true; syncState = 'err'; console.warn('Sinkron gagal', e && (e.code || e.message)); return false; }
 }
-const lbEntry = () => ({ name: S.playerName || 'Apoteker', apotekName: S.apotekName, omset: Math.round(S.monthOmset), level: S.level, frameId: S.frameId || '', logoId: S.logoId || '', dev: !!(S.devGrant1M && devVerified()) });
+const lbEntry = () => ({ name: S.playerName || 'Apoteker', apotekName: S.apotekName, omset: Math.min(3000000000, Math.round(S.monthOmset)), level: S.level, frameId: S.frameId || '', logoId: S.logoId || '', dev: !!(S.devGrant1M && devVerified()) });
 async function submitLB() { // antrean; backend mengirim paling sering 1× per 5 menit
   if (!session || session.kind !== 'user' || !BK) return false;
   try { await BK.submitLeaderboard(S.month, session.uid, lbEntry()); return true; }
@@ -2014,7 +3134,7 @@ async function openLeaderboard(tab = 'now') {
   const m = tab === 'now' ? monthKey() : (S.lastMonth ? S.lastMonth.month : prevMonth(monthKey()));
   const today = wibDate(), [yy, mm] = today.split('-').map(Number), daysLeft = new Date(Date.UTC(yy, mm, 0)).getUTCDate() - Number(today.slice(8));
   const head = `<h2>🏆 Peringkat Omset Bulanan</h2><div class="tabs"><button class="btn small ${tab === 'now' ? '' : 'sec'}" data-lt="now">${monthName(monthKey())}</button><button class="btn small ${tab === 'prev' ? '' : 'sec'}" data-lt="prev">Bulan lalu</button>
-    <span class="pill dark">🥇 30% · 🥈 20% · 🥉 15% omset + 5 💎</span></div>`;
+    <span class="pill dark">🥇 30% + 50💎 · 🥈 20% + 30💎 · 🥉 15% + 20💎</span></div>`;
   const bind = () => { $$('[data-lt]').forEach(b => b.onclick = () => openLeaderboard(b.dataset.lt)); if ($('#login')) $('#login').onclick = () => { save(); authScreen('daftar'); }; bindClose(); };
   if (!session || session.kind !== 'user' || !BK || BK.mode === 'local') {
     modal(`${head}<div class="card">Peringkat online hanya untuk pemain dengan <b>akun email</b>. Omset bulan ini (tamu): <b>${rp(S.monthOmset)}</b>.</div>
@@ -2031,13 +3151,13 @@ async function openLeaderboard(tab = 'now') {
     let myRank = meIdx >= 0 ? meIdx + 1 : null, myEntry = meIdx >= 0 ? top[meIdx] : await BK.getEntry(m, session.uid);
     if (!myRank && myEntry) myRank = await BK.getMyRank(m, session.uid, myEntry.omset);
     const okF = id => D.frames.some(f => f.id === id) ? id : '', okL = id => D.logos.some(l => l.id === id) ? id : '';
-    const row = (e, k) => `<div class="lrow ${e.uid === session.uid ? 'me' : ''}"><span class="lrank">${k <= 3 ? ['🥇', '🥈', '🥉'][k - 1] : k}</span>${badgeImg(okF(e.frameId), okL(e.logoId), 56, 'badge sm')}<div style="flex:1"><b>${esc(e.apotekName)}</b>${e.dev ? ' <span class="devtag">DEV</span>' : ''}<br><span class="muted">${esc(e.name)} · Lv ${e.level | 0}</span></div><b class="price">${rp(e.omset)}</b></div>`;
+    const row = (e, k) => `<div class="lrow ${e.uid === session.uid ? 'me' : ''}"><span class="lrank">${k <= 3 ? ['🥇', '🥈', '🥉'][k - 1] : k}</span>${badgeImg(okF(e.frameId), okL(e.logoId), 56, 'badge sm')}<div style="flex:1"><b>${esc(e.apotekName)}</b>${e.dev ? ' <span class="devtag">DEV</span>' : ''}<br><span class="muted">${esc(e.name)} · Lv ${e.level | 0}</span></div><b class="price">${rp(e.omset)}</b>${e.uid !== session.uid ? `<button class="btn small sec" data-peek="${e.uid}" title="Intip apotek">👁️</button>` : ''}</div>`;
     modal(`${head}<p class="muted">${tab === 'now' ? `Bulan berjalan (WIB) · sisa ${daysLeft} hari. Hadiah dibagikan saat kamu login di bulan berikutnya.` : `Hasil akhir ${monthName(m)}.`} Omset dihitung maksimal ${rpShort(D.omsetDayCap(S.level))}/hari game.</p>
       <div class="lb">${top.map((e, i) => row(e, i + 1)).join('') || '<p class="muted">Belum ada pemain di bulan ini.</p>'}</div>
       ${meIdx < 0 && myEntry ? `<div class="lsep">⋯</div>${row({ ...myEntry, uid: session.uid }, myRank || '?')}` : ''}
       <div class="row between"><span class="muted">Peringkatmu: <b>${myRank ? '#' + myRank : '—'}</b></span>${closeBtn()}</div>`, true);
   } catch (e) { modal(`${head}<div class="demo">Gagal memuat peringkat (${esc(e.code || e.message)}). Coba lagi saat online.</div><div class="row end">${closeBtn()}</div>`); }
-  bind();
+  bind(); $$('[data-peek]').forEach(b => b.onclick = () => openPeek(b.dataset.peek));
 }
 function syncChip() {
   const el = $('#sync'); if (!el) return;
@@ -2055,6 +3175,7 @@ function tick(now) {
   if (!paused && day && fastOn() && !day.ended) dt *= 2; // ⏩ percepat hari (💎)
   if (!paused) {
     if (S.orders.length) deliverOrders(false);
+    mpTick(dt); kasTick(dt);
     updateCompanion(dt);
     if (hqDue && day.t > 1.2 && !day.ended) { hqDue = false; hqStartDay(); }
     day.t += dt;
@@ -2075,7 +3196,7 @@ function tick(now) {
   if (session && now - lastAuto > 60000) { lastAuto = now; save(); if (session.kind === 'user') { cloudSave(); submitLB(); } } // autosave 60 dtk (+ saat event penting)
   syncChip();
   ctx.setTransform(K, 0, 0, K, 0, 0);
-  drawStatic(); drawDynamicWall(now); drawScene(); drawOverlay(); drawFloats(paused ? 0 : dt); updateHUD();
+  drawStatic(); drawDynamicWall(now); drawScene(); { const tc = tintColor(); if (tc) { ctx.fillStyle = tc.replace(/,([\d.]+)\)$/, (m, a) => ',' + (+a * 0.35).toFixed(3) + ')'); ctx.fillRect(0, TOP, W, BOTTOM - TOP); } } drawOverlay(); drawFloats(paused ? 0 : dt); updateHUD();
   requestAnimationFrame(tick);
 }
 
@@ -2087,5 +3208,5 @@ requestAnimationFrame(t => { lastT = t; tick(t); });
   let u = null; try { u = BK ? await BK.waitAuth() : null; } catch (e) {}
   if (u) startUser(u); else if (localStorage.getItem('asm_guest') === '1') startGuest(); else authScreen();
 })();
-window.__game = { openHQ, HQACT, hqEndDay, hqStartDay, netWorth, storeSim, switchStore, openBranchNow, locCost, branchSlots, hqCatchUp, EVENTS, showEvent, tenderOffer, rollWeekly, passiveDay, investTick, curLoc, locMinLevel, sanitizeHQ, hqRent, bizDaily, get HQ() { return S.hq; }, vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
+window.__game = { closeModal, isPaused: () => paused, spawnCustomer, openOnline, mpGen, mpPack, mpDispatch, mpUnits, openFleet, openKasirs, buyKasir, kasAssign, openFriends, openChat, openPeek, pollSocial, pushPublic, publicSummary, ipoGo, ipoDaily, ipoTrade, ipoFund, ipoReady, IPO, SOC, devPrompt, unreadN, storeName, crewName, crewLook, storeOmset, allOmset, buyInterior, openInterior, openToko, openProfilHub, startTour, openHelp, openGiftSend, openGiftInbox, registerCode, refreshInbox, playerCode, giftBlock, nextActions, ceremony, firstVisit, rollBranchGoals, goalProg, seasons, usedNames, dedupeCrew, sanitize, runInspection, fixIssues, openLux, buyLux, openGarage, toggleBrpop, impulseGrab, get day() { return day; }, openHQ, HQACT, hqEndDay, hqStartDay, netWorth, storeSim, switchStore, openBranchNow, locCost, branchSlots, hqCatchUp, EVENTS, showEvent, tenderOffer, rollWeekly, passiveDay, investTick, curLoc, locMinLevel, sanitizeHQ, hqRent, bizDaily, get HQ() { return S.hq; }, vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
 })();

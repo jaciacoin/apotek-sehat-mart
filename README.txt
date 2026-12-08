@@ -1,4 +1,4 @@
-APOTEK SEHAT MART v5.2.0 — Simulator Apotek (web, tanpa iklan)
+APOTEK SEHAT MART v5.3.0 — Simulator Apotek (web, tanpa iklan)
 Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 
 Main: https://jaciacoin.github.io/apotek-sehat-mart/  (HP: putar landscape, tombol ⛶ / Tambahkan ke Layar Utama)
@@ -8,6 +8,9 @@ FILE
 - data.js                 : produk, kategori, resep, kasus swamedikasi, tema, kendaraan
 - data4.js                : v4 — SPG, merchandise, paket permata, teks ulasan, event mingguan, kuis, prestasi, hadiah login, filter kata kasar
 - data51.js               : v5.1 — kurs 💎 baru (tukar Rp12.500), Apoteker Pendamping, Prime Pass, Koleksi Premium, batas 💎 gratis
+- data53.js               : v5.3 — gaya visual tiap lokasi, kru per cabang, interior 💎, album, musim, target cabang, kirim hadiah
+- data54.js               : v5.3 — rak maks 12 & 191 produk, Aset Mewah, pesanan online (TokoHijau/TikTak Shop/Shoppa fiktif), IPO, multi-kasir, hadiah peringkat
+- assets/luxury/          : foto aset mewah (WebP 800px, lisensi bebas — lihat CREDITS.txt)
 - data5.js                : v5 — kurs permata baru, kenaikan biaya, 11 kategori + 50 produk baru, fitur khusus 💎, bingkai & logo, SPG premium, tema eksklusif
 - game.js                 : logika game (classic script)
 - backend.js              : ES module — Firebase Auth + Firestore (utama), antrean tulis lokal (WAL) + retry + failover ke Supabase / antrean HP
@@ -130,3 +133,14 @@ v5.1.0 — APOTEKER PENDAMPING, TANPA 💎 GRATIS, 💎 JAUH LEBIH BERNILAI
 - Apoteker Pendamping (👥 Tim): Magang (omset), Senior 150 💎, Ahli 380 💎 (melayani resep/keluhan), Lv1–5, sewa 1 hari 12 💎, seragam 💎.
 - 👑 Prime Pass 7 hari 90 💎 / 30 hari 280 💎 · Koleksi Premium (rak 180 💎) · Diskon Supplier 18 💎.
 - Detail lengkap: design_doc.md bagian 15.
+
+v5.3.0 — CABANG UNIK, ONLINE, IPO, MULTI-KASIR, TEMAN & CHAT
+- Tiap lokasi punya tampilan, lingkungan luar (lalu-lalang, kendaraan), palet, kru & pelanggan lokal sendiri; upacara pembukaan + tur.
+- Nama cabang "<nama apotek> <lokasi>" (bisa diganti). Pindah cabang kapan saja (bug lama diperbaiki), pemilih cabang dengan cari & gulir.
+- Omset per toko di HUD (toko ini hari/bulan, lalu Σ semua). Cabang tanpa batas (harga kas naik), premium tetap 💎.
+- Rak maks 12, 191 produk, kulkas & jamu, rak impuls. Interior khusus 💎 + album. "Perbaiki langsung" inspeksi/event (kas atau 💎).
+- 🏎️ Toko Aset Mewah (kas + 💎 sekaligus), garasi, parkir di depan toko pusat. Foto: assets/luxury/CREDITS.txt.
+- 🛒 Pesanan Online: kemas & kirim pakai armada toko; rating per platform; obat keras/resep tidak dijual online.
+- 📈 IPO & saham fiktif (HQ → IPO & Saham). 🛒 Multi-kasir s/d 4 per toko (butuh petugas).
+- 👫 Teman lewat kode pemain, chat 1:1, 👁️ Intip apotek (profil publik), 🎁 kirim hadiah.
+- PENTING: firestore.rules v5.3 harus dipublikasikan di Firebase Console agar fitur online (hadiah, teman, chat, intip) jalan.
