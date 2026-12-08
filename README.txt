@@ -144,3 +144,15 @@ v5.3.0 — CABANG UNIK, ONLINE, IPO, MULTI-KASIR, TEMAN & CHAT
 - 📈 IPO & saham fiktif (HQ → IPO & Saham). 🛒 Multi-kasir s/d 4 per toko (butuh petugas).
 - 👫 Teman lewat kode pemain, chat 1:1, 👁️ Intip apotek (profil publik), 🎁 kirim hadiah.
 - PENTING: firestore.rules v5.3 harus dipublikasikan di Firebase Console agar fitur online (hadiah, teman, chat, intip) jalan.
+
+v5.4.0 — SERU-SERUAN: MEME COIN LAB (SIMULASI FIKSI), MASKOT, CUACA, RACIK OBAT, SELEBRITI, RIVAL
+- Tombol 🎪 Seru (hub 7 kartu). Semua FIKSI & lokal; imbalan hanya kas/XP, TIDAK pernah 💎 gratis.
+- 🪙 Meme Coin Lab: buat koin fiktif (nama, ticker, logo, deskripsi) lalu luncurkan di "PumpPasar" (20 💎 + opsi booster). Kurva harga AMM, trader NPC,
+  lulus ke "PasarSwap" di market cap Rp600 jt, bisa pumping/bleed/RUGPULL. Posting feed (meme/edukasi/giveaway/influencer), sinergi tema kesehatan & reputasi apotek.
+  Jual saham dev jadi kas, portofolio, grafik, holder, arus transaksi, beli koin NPC. Batas 3 peluncuran/hari (WIB), maks 4 koin aktif.
+  Disclaimer: "Simulasi fiksi, bukan aset kripto nyata." Tidak ada blockchain/dompet/uang sungguhan. Nama aset nyata diblokir.
+- 🐦 Maskot Punai (Lv 1–10, kostum, makan, elus, bonus kecil), 🌦️ Cuaca & Musim (prakiraan 5 hari, efek pengunjung/keluhan/online),
+  🧪 Racik Obat (mini-game waktu), 🌿 Ramuan Langka (6 bab quest), 📸 VIP misterius & album selebriti (12 kartu), 🥊 Rival Mingguan (3 bos).
+- Cabang pasif kini dapat pendapatan online kecil (+4% omset per platform terbuka) — tampil di laporan harian.
+- firestore.rules TIDAK diubah di v5.4 (tidak ada yang perlu dipublikasikan). Koin teman tidak ada (butuh rules baru) → Meme Coin Lab lokal.
+- Detail lengkap: design_doc.md bagian 18. File baru: data55.js.

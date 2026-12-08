@@ -1,8 +1,8 @@
 // Service worker: cache offline, versi baru = cache baru.
-const VERSION = '5.3.0';
+const VERSION = '5.4.0';
 const CACHE = 'asm-' + VERSION;
 const ASSETS = ['./', './index.html', './manifest.json', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  './style.css?v=' + VERSION, './data.js?v=' + VERSION, './data4.js?v=' + VERSION, './data5.js?v=' + VERSION, './data51.js?v=' + VERSION, './data52.js?v=' + VERSION, './data53.js?v=' + VERSION, './data54.js?v=' + VERSION, './supabase-config.js?v=' + VERSION, './payment-config.js?v=' + VERSION, './backend.js?v=' + VERSION, './firebase-config.js?v=' + VERSION, './art.js?v=' + VERSION, './people.js?v=' + VERSION, './payment.js?v=' + VERSION, './game.js?v=' + VERSION];
+  './style.css?v=' + VERSION, './data.js?v=' + VERSION, './data4.js?v=' + VERSION, './data5.js?v=' + VERSION, './data51.js?v=' + VERSION, './data52.js?v=' + VERSION, './data53.js?v=' + VERSION, './data54.js?v=' + VERSION, './data55.js?v=' + VERSION, './supabase-config.js?v=' + VERSION, './payment-config.js?v=' + VERSION, './backend.js?v=' + VERSION, './firebase-config.js?v=' + VERSION, './art.js?v=' + VERSION, './people.js?v=' + VERSION, './payment.js?v=' + VERSION, './game.js?v=' + VERSION];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
