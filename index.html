@@ -4,17 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b7a5a">
-<meta name="game-version" content="3.0.0">
+<meta name="game-version" content="4.0.0">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Apotek Mart">
 <meta name="description" content="Simulator apotek supermarket: layani resep, swamedikasi, upselling, stok & kedaluwarsa. Hiburan/edukasi, bukan acuan medis.">
-<title>Apotek Sehat Mart v3.0.0 — Simulator Apotek</title>
+<title>Apotek Sehat Mart v4.0.0 — Simulator Apotek</title>
 <link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=3.0.0">
+<link rel="stylesheet" href="style.css?v=4.0.0">
 </head>
 <body>
 <div id="rotate"><div>📱↻<br><b>Putar HP ke mode landscape</b><br><small>Game ini dimainkan miring agar lebih luas</small></div></div>
@@ -36,19 +37,24 @@
     <div id="toolbar">
       <button data-act="stok">📦 Stok</button>
       <button data-act="upgrade">🛠️ Upgrade</button>
+      <button data-act="spg">👥 SPG</button>
       <button data-act="antar" id="b-antar">🛵 Antar</button>
       <button data-act="misi" id="b-misi">🎯 Misi</button>
-      <button data-act="diamond" class="gold">💎 Toko Permata</button>
+      <button data-act="ulasan">📍 Ulasan</button>
+      <button data-act="rank">🏆 Peringkat</button>
+      <button data-act="diamond" class="gold">💎 Permata</button>
       <button data-act="menu">☰ Menu</button>
-      <span class="hint" id="hint">Ketuk kasir / meja apoteker saat ada antrean</span>
     </div>
+    <div id="sync"></div>
     <div id="modal" class="hidden"><div class="box" id="mbox"></div></div>
   </div>
 </div>
-<script src="data.js?v=3.0.0"></script>
-<script src="art.js?v=3.0.0"></script>
-<script src="people.js?v=3.0.0"></script>
-<script src="payment.js?v=3.0.0"></script>
-<script src="game.js?v=3.0.0"></script>
+<script src="data.js?v=4.0.0"></script>
+<script src="data4.js?v=4.0.0"></script>
+<script src="art.js?v=4.0.0"></script>
+<script src="people.js?v=4.0.0"></script>
+<script src="payment.js?v=4.0.0"></script>
+<script src="game.js?v=4.0.0"></script>
+<script type="module" src="backend.js?v=4.0.0"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
-// Apotek Sehat Mart v3 — 2.5D canvas, plain JS, tanpa build step.
+// Apotek Sehat Mart v4 — 2.5D canvas + akun Firebase, plain JS, tanpa build step.
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '3.0.0';
+const GAME_VERSION = '4.0.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -10,7 +10,14 @@ const cv = document.getElementById('cv');
 const ctx = cv.getContext('2d');
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const SAVE_KEY = 'apotekSehatMart_v3', OLD_KEYS = ['apotekSehatMart_v2', 'apotekSehatMart_v1'];
+const KEY_GUEST = 'apotekSehatMart_v4_guest', KEY_USER = uid => 'apotekSehatMart_v4_u_' + uid;
+const LEGACY_KEYS = ['apotekSehatMart_v3', 'apotekSehatMart_v2', 'apotekSehatMart_v1'];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const wibDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); // YYYY-MM-DD (WIB)
+const monthKey = () => wibDate().slice(0, 7);
+const prevDate = k => { const d = new Date(k + 'T12:00:00+07:00'); d.setDate(d.getDate() - 1); return wibDate(d); };
+const fmtDate = ts => new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(ts));
+const monthName = m => new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(m + '-15T00:00:00Z'));
 const EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const rnd = (a, b) => a + Math.random() * (b - a);
 const rint = (a, b) => Math.floor(rnd(a, b + 1));
@@ -48,35 +55,41 @@ const SFX = {
 const batches = day => [{ q: rint(4, 6), ed: day + rint(2, 4) }, { q: rint(5, 8), ed: day + rint(6, 12) }];
 function freshStock(day) { const st = {}; D.products.forEach(p => st[p.id] = batches(day)); return st; }
 function defaultState() {
-  return { v: 3, cash: 1500000, diamonds: 20, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
+  return { v: 4, cash: 1500000, diamonds: 20, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
     theme: 'standar', ownedThemes: ['standar'], vehicle: null, ownedVehicles: [],
     stock: freshStock(1), ratings: [], reviews: [], members: 0, muted: false,
-    starterBought: false, tutorialDone: false, totalServed: 0, notice: null };
+    starterBought: false, tutorialDone: false, totalServed: 0, notice: null,
+    apotekName: '', playerName: '', spg: [], merch: [], clean: 100, tempDay: 0,
+    month: monthKey(), monthOmset: 0, lastMonth: null, claimed: {}, login: { last: '', streak: 0, best: 0 }, quizDay: 0, ach: {},
+    stats: { rxOk: 0, referOk: 0, upRel: 0, inspPass: 0, quizOk: 0, totalOmset: 0, podium: 0, diaSpent: 0 }, reviewCount: 0, savedAt: 0 };
 }
 function sanitize(m) {
   D.products.forEach(p => { if (!Array.isArray(m.stock[p.id])) m.stock[p.id] = batches(m.day); });
   m.ownedThemes = (m.ownedThemes || ['standar']).filter(t => D.themes.some(x => x.id === t)); if (!m.ownedThemes.includes('standar')) m.ownedThemes.unshift('standar');
   if (!m.ownedThemes.includes(m.theme)) m.theme = 'standar';
   m.ownedVehicles = (m.ownedVehicles || []).filter(v => D.vehicles.some(x => x.id === v)); if (!m.ownedVehicles.includes(m.vehicle)) m.vehicle = null;
-  m.shelves = Math.min(10, Math.max(4, m.shelves || 4)); m.v = 3; return m;
+  m.shelves = Math.min(10, Math.max(4, m.shelves || 4));
+  const d0 = defaultState(); m.stats = Object.assign(d0.stats, m.stats || {}); m.login = Object.assign(d0.login, m.login || {});
+  m.spg = (m.spg || []).filter(x => D.spgRoles.some(r => r.id === x.role)); m.merch = (m.merch || []).filter(id => D.merch.some(x => x.id === id));
+  m.reviews = (m.reviews || []).map((r, i) => Object.assign({ id: 'r' + i + '_' + (r.day || 0), ts: Date.now(), tag: '', reply: null }, r)); m.claimed = m.claimed || {}; m.reviewCount = Math.max(m.reviewCount || 0, m.reviews.length);
+  m.v = 4; return m;
 }
-function load() {
-  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 3) return sanitize(Object.assign(defaultState(), s)); } catch (e) {}
-  try { // migrasi v2 → v3
-    const o = JSON.parse(localStorage.getItem(OLD_KEYS[0]));
-    if (o && o.v === 2) { const m = sanitize(Object.assign(defaultState(), o, { stock: Object.assign(freshStock(o.day || 1), o.stock || {}) })); m.tutorialDone = false;
-      m.notice = 'Game diperbarui ke v3: tampilan 2.5D, rak lebih lengkap, upselling produk pendamping & mode layar penuh. Progres v2 kamu tetap aman.'; localStorage.removeItem(OLD_KEYS[0]); return m; }
-  } catch (e) {}
-  try { // migrasi v1 (koin) → v3
-    const o = JSON.parse(localStorage.getItem(OLD_KEYS[1]));
+function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && s.v === 4) return sanitize(Object.assign(defaultState(), s)); } catch (e) {} return null; }
+function readLegacy() { // simpanan versi lama di perangkat ini → { state, key } (tidak dihapus di sini)
+  try { const s = JSON.parse(localStorage.getItem(LEGACY_KEYS[0])); if (s && s.v === 3) { const m = sanitize(Object.assign(defaultState(), s, { v: 4 })); m.notice = 'Progres v3 kamu dipindahkan ke v4: akun, SPG, merchandise, ulasan & peringkat bulanan.'; return { state: m, key: LEGACY_KEYS[0] }; } } catch (e) {}
+  try { const o = JSON.parse(localStorage.getItem(LEGACY_KEYS[1]));
+    if (o && o.v === 2) { const m = sanitize(Object.assign(defaultState(), o, { v: 4, stock: Object.assign(freshStock(o.day || 1), o.stock || {}) })); m.tutorialDone = false;
+      m.notice = 'Game diperbarui ke v4. Progres v2 kamu tetap aman.'; return { state: m, key: LEGACY_KEYS[1] }; } } catch (e) {}
+  try { const o = JSON.parse(localStorage.getItem(LEGACY_KEYS[2]));
     if (o && o.stock) { const d = defaultState(); Object.assign(d, { level: o.level || 1, rep: o.rep ?? 50, day: o.day || 1, diamonds: o.diamonds || 20, shelves: o.shelves, ownedThemes: o.ownedThemes, theme: o.theme, ownedVehicles: o.ownedVehicles, vehicle: o.vehicle });
       d.cash = 1500000 + (d.level - 1) * 250000; d.stock = freshStock(d.day); sanitize(d);
-      d.notice = 'Simpanan versi lama dipindahkan: level, hari, permata, rak, tema & kendaraan tetap. Uang kini Rupiah dan stok diisi ulang.'; localStorage.removeItem(OLD_KEYS[1]); return d; }
-  } catch (e) {}
-  return defaultState();
+      d.notice = 'Simpanan versi lama dipindahkan: level, hari, permata, rak, tema & kendaraan tetap. Uang kini Rupiah dan stok diisi ulang.'; return { state: d, key: LEGACY_KEYS[2] }; } } catch (e) {}
+  return null;
 }
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
-let S = load();
+let session = null; // { kind: 'guest'|'user', uid, email, key }
+let cloudDirty = false, lastCloud = 0, lastAuto = 0, syncState = '';
+function save() { if (!session) return; S.savedAt = Date.now(); try { localStorage.setItem(session.key, JSON.stringify(S)); } catch (e) {} cloudDirty = true; }
+let S = defaultState();
 
 // ---------- STOK (FEFO) ----------
 const qty = id => S.stock[id].reduce((s, b) => s + b.q, 0);
@@ -99,6 +112,7 @@ const catExpired = c => D.products.filter(p => p.cat === c).some(p => expiredQty
 let K = 1; // resolusi canvas per unit game
 const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.appendChild(probe);
 function fit() {
+  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; // jangan mengecil saat keyboard HP muncul
   const g = $('#game'), vv = window.visualViewport;
   const vw = vv ? vv.width : innerWidth, vh = vv ? vv.height : innerHeight;
   const cs = getComputedStyle(probe), ins = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
@@ -174,14 +188,15 @@ let day, customers, floats, flies, paused = false, lastT = 0, spawnT = 2, nextId
 const staff = { apoteker: P.make('apoteker'), kasir: P.make('kasir') };
 function newDay() {
   if (delivery && delivery.busy > 0) S.cash += delivery.reward;
-  const w = S.day === 1 ? 'cerah' : pick(['cerah', 'cerah', 'hujan', 'hujan', 'panas']);
+  const ev = curEvent(); let w = S.day === 1 ? 'cerah' : pick(['cerah', 'cerah', 'hujan', 'hujan', 'panas']); if (ev && ev.rain && Math.random() < ev.rain) w = 'hujan';
+  S.clean = Math.min(100, (S.clean ?? 100) + 30);
   const promoCat = pick(unlockedCats());
   const hasExp = D.products.some(p => expiredQty(p.id) > 0);
   let pool = shuffle(MISSIONS.filter(m => m.key !== 'expRemoved' || hasExp));
   if (!pool.slice(0, 3).some(m => m.key === 'upAccepted') && Math.random() < 0.6) pool = [MISSIONS.find(m => m.key === 'upAccepted'), ...pool.filter(m => m.key !== 'upAccepted')];
   day = { t: 0, len: 150, ended: false, reportShown: false, income: 0, spent: 0, served: 0, rxOk: 0, rxBad: 0, swOk: 0, swBad: 0, referOk: 0,
     lost: 0, repStart: S.rep, delivered: 0, promoSold: 0, newMembers: 0, expRemoved: 0, expiredSold: 0, upOffered: 0, upAccepted: 0, upRevenue: 0,
-    weather: w, promoCat, rushShown: false, todayReviews: [],
+    weather: w, promoCat, rushShown: false, todayReviews: [], counted: 0, capex: 0, spgStat: {}, dirt: [], inspAt: S.day >= 4 && Math.random() < 0.2 ? rnd(40, 120) : null, inspDone: false,
     missions: pool.slice(0, 3).map(m => { const n = m.n(); return { key: m.key, n, text: m.text(n), reward: m.reward, done: false }; }) };
   customers = []; floats = []; flies = []; spawnT = 1.5;
   delivery = { orders: makeOrders(), busy: 0, current: null };
@@ -199,9 +214,9 @@ function clockText() { const m = 8 * 60 + Math.min(1, day.t / day.len) * 13 * 60
 // ---------- PELANGGAN ----------
 function spawnCustomer(force) {
   if (customers.length >= 10) return;
-  const r = Math.random(), swRate = day.weather === 'hujan' ? 0.27 : 0.19;
+  const r = Math.random(), ev = curEvent(), swRate = (day.weather === 'hujan' ? 0.27 : 0.19) + (ev && ev.sw || 0);
   const type = force || (r < 1 - 0.2 - swRate ? 'shop' : r < 0.8 ? 'rx' : 'sw');
-  const c = { id: nextId++, type, x: -30, y: DOOR.y, path: [], state: 'enter', patience: 0, maxPatience: 34, items: [], wait: 0, phase: Math.random() * 6, reach: 0, member: Math.random() < Math.min(0.6, 0.2 + S.members * 0.01) };
+  const c = { id: nextId++, type, x: -30, y: DOOR.y, path: [], state: 'enter', patience: 0, maxPatience: 34 * (1 + mod('patience')), items: [], wait: 0, phase: Math.random() * 6, reach: 0, member: Math.random() < Math.min(0.6, 0.2 + S.members * 0.01) };
   if (type === 'shop') {
     c.look = P.random(); c.vip = Math.random() < 0.08; if (c.vip) c.maxPatience = 20;
     let s = Math.floor(Math.random() * S.shelves);
@@ -209,7 +224,12 @@ function spawnCustomer(force) {
     if (idx(day.promoCat).length && Math.random() < 0.3) s = pick(idx(day.promoCat));
     if (day.weather === 'panas' && idx('minuman').length && Math.random() < 0.3) s = pick(idx('minuman'));
     if (day.weather === 'hujan' && Math.random() < 0.25) s = 0;
+    if (ev && ev.prefer && Math.random() < 0.25) { const ix = ev.prefer.flatMap(idx); if (ix.length) s = pick(ix); }
+    for (const sp of S.spg) { const role = spgRole(sp.role); if (role.cat && idx(role.cat).length && Math.random() < 0.2) { s = idx(role.cat)[0]; c.spg = sp.role; } }
     const sr = shelfRect(s); c.shelf = s; c.toPick = c.vip ? rint(3, 5) : rint(1, 3);
+    const boost = S.spg.find(sp => spgRole(sp.role).cat === shelfCat(s));
+    if (boost && Math.random() < 0.5) { c.toPick++; c.spgBoost = boost.role; }
+    if (Math.random() < mod('impulse')) c.toPick++;
     c.path = [{ x: DOOR.x, y: DOOR.y }, { x: DOOR.x, y: AISLE[sr.row] }, { x: sr.x + sr.w / 2 + rnd(-30, 30), y: AISLE[sr.row] + rnd(-4, 4) }];
   } else {
     if (type === 'rx') { c.case = pick(D.prescriptions); c.look = P.random(); c.patient = pick(['Ny. Rahma, 42 th', 'Tn. Bagus, 51 th', 'Ny. Fitri, 30 th', 'Tn. Haris, 63 th', 'Ny. Ratna, 47 th', 'Tn. Yusuf, 39 th']); }
@@ -223,7 +243,9 @@ function pickOne(c) { // pelanggan mengambil 1 barang dari rak (FEFO)
   const cats = [shelfCat(c.shelf), shelfCat(c.shelf), ...shuffle(unlockedCats()).slice(0, 1)];
   const pool = D.products.filter(p => cats.includes(p.cat) && p.cat !== 'keras' && qty(p.id) > 0 && (p.id !== 'tensi' || Math.random() < 0.12));
   if (!pool.length) return false;
-  const p = pick(pool), exp = take(p.id, 1); c.items.push({ id: p.id, exp });
+  const p = pick(pool), exp = take(p.id, 1), it = { id: p.id, exp };
+  if (c.spg && p.cat === spgRole(c.spg).cat) it.spg = c.spg; else if (c.spgBoost && c.items.length >= c.toPick - 1 && p.cat === shelfCat(c.shelf)) it.spg = c.spgBoost;
+  c.items.push(it);
   const sr = shelfRect(c.shelf);
   flies.push({ id: p.id, x0: Math.min(sr.x + sr.w - 10, Math.max(sr.x + 10, c.x + rnd(-10, 10))), y0: sr.y1 - rnd(20, 70), x1: c.x - 14, y1: c.y - 30, t: 0 });
   c.reach = 0.35; return true;
@@ -248,14 +270,14 @@ function updateCustomers(dt) {
       c.wait -= dt;
       if (c.wait <= 0) {
         if (c.items.length < c.toPick && pickOne(c)) { c.wait = rnd(0.6, 0.9); staticDirty(); }
-        else if (!c.items.length) { float(c.x, c.y - 80, 'Stok habis! 😞', '#d84343'); changeRep(-2); rate(2, c); day.lost++; leave(c, 'sad'); }
+        else if (!c.items.length) { float(c.x, c.y - 80, 'Stok habis! 😞', '#d84343'); changeRep(-2); rate(2, c, 'stok'); day.lost++; leave(c, 'sad'); }
         else { c.state = 'kasir'; c.qAt = performance.now() + Math.random(); c.path = [{ x: CORR_X, y: c.y }, { x: CORR_X, y: 606 }]; }
       }
     } else if (c.state === 'toCounter') { c.state = 'counter'; c.qAt = performance.now() + Math.random(); }
     if (c.state === 'kasir' || c.state === 'counter') {
       const q = queueOf(c.state), i = q.indexOf(c), pos = c.state === 'kasir' ? kasirQueuePos(i) : counterQueuePos(i);
       if (Math.abs(pos.x - c.x) > 2 || Math.abs(pos.y - c.y) > 2) c.path = [pos];
-      else { c.patience += dt; if (c.patience > c.maxPatience) { float(c.x, c.y - 90, 'Kelamaan! 😠', '#d84343'); changeRep(-3); rate(1, c, 'Ditinggal nunggu lama, kecewa.'); day.lost++; SFX.err(); if (c.type === 'shop') c.items.forEach(i => addStock(i.id, 1)); leave(c, 'angry'); } }
+      else { c.patience += dt; if (c.patience > c.maxPatience) { float(c.x, c.y - 90, 'Kelamaan! 😠', '#d84343'); changeRep(-3); rate(1, c, 'antre'); day.lost++; SFX.err(); if (c.type === 'shop') c.items.forEach(i => addStock(i.id, 1)); leave(c, 'angry'); } }
     }
   }
   customers = customers.filter(c => !(c.state === 'leave' && !c.path.length));
@@ -265,37 +287,50 @@ function staticDirty() { /* sprite rak dihitung ulang otomatis dari tanda tangan
 
 // ---------- REWARD / STATUS ----------
 function float(x, y, text, color = '#0b7a5a') { floats.push({ x, y, text, color, t: 0 }); }
-function earn(n, x, y) { S.cash += n; day.income += n; if (x != null) float(x, y, '+' + rp(n), '#b07d00'); }
+function earn(n, x, y) {
+  S.cash += n; day.income += n; S.stats.totalOmset += n;
+  const add = Math.max(0, Math.min(n, D.omsetDayCap(S.level) - day.counted)); day.counted += add; S.monthOmset += add; // batas wajar per hari (anti-curang dasar)
+  if (x != null) float(x, y, '+' + rp(n), '#b07d00');
+}
 const xpNeed = l => Math.round(80 + l * 60);
 function addXP(n) { S.xp += n; while (S.xp >= xpNeed(S.level)) { S.xp -= xpNeed(S.level); S.level++; S.diamonds += 5; S.cash += 100000; float(640, 330, `NAIK LEVEL ${S.level}! +5 💎 +Rp100.000`, '#7b1fa2'); SFX.level(); } }
 function changeRep(n) { S.rep = Math.max(0, Math.min(100, S.rep + n)); }
-function rate(stars, c, text) {
+function rate(stars, c, tag) {
   S.ratings.push(stars); if (S.ratings.length > 40) S.ratings.shift();
-  if (Math.random() < 0.5 || stars <= 2 || text) {
-    const rv = { stars, text: text || pick(D.reviews[stars]), name: c && c.case && c.case.who ? c.case.who.split(',')[0] : pick(['Rina', 'Dodi', 'Sinta', 'Agus', 'Maya', 'Fajar', 'Lina', 'Hadi']), day: S.day };
-    S.reviews.unshift(rv); S.reviews = S.reviews.slice(0, 30); day.todayReviews.push(rv);
+  if (!tag) tag = stars >= 5 ? pick(['ramah', 'cepat', 'lengkap', ...(S.clean >= 85 ? ['bersih', 'bersih'] : [])]) : stars === 4 ? pick(['lengkap', 'cepat', 'antre_sedang']) : stars === 3 ? (S.clean < 50 ? 'kotor' : 'biasa') : stars === 2 ? 'antre_sedang' : 'antre';
+  if (stars <= 2 || Math.random() < 0.45) {
+    const who = c && c.case && c.case.who ? c.case.who.split(/[,(]/)[0].trim() : pick(D.reviewNames);
+    const rv = { id: 'r' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), stars, tag, text: pick(D.reviewText[tag] || D.reviewText.biasa), name: who, ts: Date.now(), day: S.day, reply: null };
+    S.reviews.unshift(rv); S.reviews = S.reviews.slice(0, 40); S.reviewCount++; day.todayReviews.push(rv);
   }
 }
 const avgRating = () => S.ratings.length ? S.ratings.reduce((a, b) => a + b, 0) / S.ratings.length : 4;
 function checkMissions() {
   for (const m of day.missions) if (!m.done && day[m.key] >= m.n) {
-    m.done = true; if (m.reward.cash) S.cash += m.reward.cash; if (m.reward.diamonds) S.diamonds += m.reward.diamonds;
-    float(640, 300, `🎯 Misi selesai! ${m.reward.cash ? '+' + rp(m.reward.cash) : '+' + m.reward.diamonds + ' 💎'}`, '#6a1b9a'); SFX.level();
+    m.done = true; const mb = (curEvent() || {}).missionBonus || 1; if (m.reward.cash) S.cash += Math.round(m.reward.cash * mb); if (m.reward.diamonds) S.diamonds += m.reward.diamonds;
+    float(640, 300, `🎯 Misi selesai! ${m.reward.cash ? '+' + rp(Math.round(m.reward.cash * mb)) : '+' + m.reward.diamonds + ' 💎'}`, '#6a1b9a'); SFX.level();
   }
+  checkAch();
 }
 const price = id => Math.round(prodById[id].sell * (prodById[id].cat === day.promoCat ? 0.85 : 1) / 100) * 100;
 
 // ---------- KASIR ----------
 function checkout() {
   const q = queueOf('kasir').filter(c => !c.path.length); if (!q.length) return;
-  const c = q[0], good = c.items.filter(i => !i.exp), bad = c.items.filter(i => i.exp);
+  const c = q[0];
+  if (hasMerch('chiller') && Math.random() < (day.weather === 'panas' ? 0.5 : 0.3)) { const dr = ['air', 'isotonik', 'kedelai'].filter(id => qty(id) > 0); if (dr.length) { const id = pick(dr); c.items.push({ id, exp: take(id, 1), chill: true }); float(c.x, c.y - 130, '🧊 +minuman dingin', '#0277bd'); } }
+  const good = c.items.filter(i => !i.exp), bad = c.items.filter(i => i.exp);
   let total = good.reduce((s, i) => s + price(i.id), 0); if (c.vip) total = Math.round(total * 1.2 / 100) * 100;
+  good.filter(i => i.spg).forEach(i => { const st = spgStat(i.spg); st.sales += price(i.id); st.margin += price(i.id) - prodById[i.id].buy; });
+  dirty(0.7);
   day.promoSold += good.filter(i => prodById[i.id].cat === day.promoCat).length;
-  if (bad.length) { changeRep(-8); day.expiredSold += bad.length; rate(1, c, 'Dapat barang KEDALUWARSA! 😡'); SFX.err(); float(c.x, c.y - 110, `⚠️ ${bad.length} barang KEDALUWARSA! Reputasi -8`, '#d84343'); }
-  else { changeRep(c.vip ? 2 : 1); rate(c.vip || avgRating() > 4 ? 5 : rint(4, 5), c); }
+  if (bad.length) { changeRep(-8); day.expiredSold += bad.length; rate(1, c, 'ed'); SFX.err(); float(c.x, c.y - 110, `⚠️ ${bad.length} barang KEDALUWARSA! Reputasi -8`, '#d84343'); }
+  else { changeRep(c.vip ? 2 : 1); const waited = c.patience / c.maxPatience;
+    if (S.clean < 45) rate(3, c, 'kotor'); else if (waited > 0.6) rate(3, c, 'antre_sedang');
+    else rate(c.vip || avgRating() > 4 ? 5 : rint(4, 5), c, good.some(i => i.spg) && Math.random() < 0.5 ? 'spg' : good.some(i => prodById[i.id].cat === day.promoCat) && Math.random() < 0.4 ? 'promo' : null); }
   if (total) { earn(total, c.x, c.y - 90); SFX.ding(); }
   if (c.member) float(c.x + 40, c.y - 60, `💳 +${Math.floor(total / 10000)} poin`, '#1565c0');
-  else if (!bad.length && Math.random() < 0.18) { S.members++; day.newMembers++; float(c.x + 40, c.y - 60, '💳 Daftar member!', '#1565c0'); }
+  else if (!bad.length && Math.random() < 0.18 + mod('member') + (hasSpg('umum') ? 0.06 : 0)) { S.members++; day.newMembers++; float(c.x + 40, c.y - 60, '💳 Daftar member!', '#1565c0'); }
   addXP(3 + c.items.length + (c.vip ? 5 : 0)); day.served++; S.totalServed++; leave(c, bad.length ? 'angry' : 'happy'); checkMissions();
 }
 
@@ -366,10 +401,10 @@ function pickingModal(c) {
         else { rep = -1; xp = 8; msg = !qOk ? `⚠️ Jumlahnya kurang tepat (resep minta ${cs.qty} ${prodById[cs.ok[0]].unit.split(' ')[0]})` : '⚠️ Obat benar, tapi etiket salah.'; }
       }
       detail = `Benar: <b>${cs.ok.map(id => prodById[id].name).join(' / ')}</b> × ${cs.qty}, etiket “${cs.rule}”. <span class="muted">${prodById[cs.lasa].name} = obat mirip nama (LASA).</span>`;
-      if (ok) day.rxOk++; else day.rxBad++;
+      if (ok) { day.rxOk++; S.stats.rxOk++; } else day.rxBad++;
     } else {
       if (cs.need === null) {
-        if (action === 'refer') { ok = true; rep = 4; xp = 25; msg = '🏥 Tepat! Kasus ini harus dirujuk.'; day.referOk++; }
+        if (action === 'refer') { ok = true; rep = 4; xp = 25; msg = '🏥 Tepat! Kasus ini harus dirujuk.'; day.referOk++; S.stats.referOk++; }
         else { rep = cs.redflag ? -8 : -4; xp = 3; msg = '❌ Seharusnya DIRUJUK ke dokter, bukan diberi produk!'; }
       } else if (action === 'refer') { rep = -1; xp = 5; msg = '🙂 Aman, tapi sebenarnya bisa swamedikasi.'; }
       else {
@@ -383,8 +418,8 @@ function pickingModal(c) {
     }
     if (exp) { rep -= 8; day.expiredSold += exp; msg += ` · ⚠️ ${exp} unit KEDALUWARSA ikut diserahkan! (-8)`; }
     if (paid > 0) earn(paid, c.x, c.y - 90);
-    addXP(xp); changeRep(rep); day.served++; S.totalServed++;
-    rate(exp ? 1 : ok ? 5 : rep < -3 ? 1 : 3, c, exp ? 'Dapat barang KEDALUWARSA! 😡' : !ok && rep <= -5 ? 'Obatnya salah, bahaya!' : null);
+    addXP(xp); changeRep(rep); day.served++; S.totalServed++; dirty(0.4);
+    rate(exp ? 1 : ok ? 5 : rep < -3 ? 1 : 3, c, exp ? 'ed' : !ok && rep <= -3 ? 'salah' : ok ? (isRx ? 'rx_ok' : action === 'refer' ? 'rujuk_ok' : 'ramah') : 'biasa');
     (ok && !exp ? SFX.ok : SFX.err)(); checkMissions();
     const result = { msg, detail, line: `${paid ? '+' + rp(paid) + ' · ' : ''}+${xp} XP · Reputasi ${rep >= 0 ? '+' : ''}${rep}`, ok: ok && !exp };
     if (action === 'cant') { leave(c, 'sad'); showResult(result); } else upsellModal(c, result);
@@ -431,7 +466,7 @@ function upsellModal(c, result) {
     const items = Object.entries(offer), count = items.reduce((s, [, n]) => s + n, 0);
     day.upOffered += count;
     if (unsafe) {
-      changeRep(-4); addXP(2); rate(1, c, 'Lagi darurat malah ditawari produk 😠'); SFX.err(); leave(c, 'angry');
+      changeRep(-4); addXP(2); rate(1, c, 'darurat_upsell'); SFX.err(); leave(c, 'angry');
       modal(`<h2>🚫 Jangan upsell di kasus darurat!</h2><div class="card">Pasien ini perlu <b>segera ke dokter</b>. Menawarkan suplemen/produk bisa menunda penanganan dan terkesan tidak peduli. Fokus: jelaskan alasan rujukan & minta segera periksa.</div>
         <p>Reputasi -4</p><div class="row end"><button class="btn" id="ok">Lanjut</button></div>`);
       $('#ok').onclick = closeModal; return;
@@ -442,19 +477,20 @@ function upsellModal(c, result) {
       const isRel = rel.has(id), isGen = D.generalUpsell.includes(id);
       if (!isRel && !isGen) irrel++;
       let p = isRel ? 0.78 : isGen ? 0.3 : 0.07;
+      if (isRel || isGen) { if (hasSpg('umum')) p += 0.08; if (prodById[id].cat === 'vitamin') p += mod('upsell') + ((curEvent() || {}).upsell || 0); }
       if (count > 2) p -= 0.12 * (count - 2);
       if (spent + price(id) * n > budget) p *= 0.4;
       const acc = Math.random() < Math.max(0.03, p);
-      if (acc) { spent += price(id) * n; exp += take(id, n); gained += price(id) * n; if (isRel) relAcc++; day.upAccepted++; }
+      if (acc) { spent += price(id) * n; exp += take(id, n); gained += price(id) * n; if (isRel) { relAcc++; S.stats.upRel++; } day.upAccepted++; }
       rows.push(`<div class="bitem">${img(id, 'mini')}<span class="bname">${prodById[id].name} ×${n}</span><b class="${acc ? 'okc' : 'noc'}">${acc ? '✅ Dibeli' : '❌ Ditolak'}</b><span class="tagc ${isRel ? 'rel' : isGen ? 'gen' : 'irr'}">${isRel ? 'relevan' : isGen ? 'umum' : 'tidak nyambung'}</span></div>`);
     });
     const pushy = count > 3 || irrel >= 2;
     let rep = 0, xp = relAcc * 6, note;
-    if (pushy) { rep = -2; note = '😒 Pasien merasa dipaksa beli. Tawarkan 1–2 produk yang benar-benar nyambung.'; rate(2, c, 'Ditawari macam-macam, kesannya maksa.'); }
-    else if (relAcc) { rep = 1; xp += 4; note = '👍 Upsell yang relevan & sopan — pasien terbantu!'; rate(5, c, 'Apotekernya kasih saran produk pendamping yang pas 👍'); }
+    if (pushy) { rep = -2; note = '😒 Pasien merasa dipaksa beli. Tawarkan 1–2 produk yang benar-benar nyambung.'; rate(2, c, 'paksa'); }
+    else if (relAcc) { rep = 1; xp += 4; note = '👍 Upsell yang relevan & sopan — pasien terbantu!'; rate(5, c, 'upsell_ok'); }
     else note = irrel ? '🤔 Produk yang ditawarkan kurang nyambung dengan kebutuhan pasien.' : '🙂 Pasien belum tertarik kali ini.';
     if (exp) { rep -= 8; day.expiredSold += exp; note += ` ⚠️ ${exp} unit kedaluwarsa ikut terjual (-8)!`; }
-    if (gained) { earn(gained, c.x, c.y - 120); day.upRevenue += gained; SFX.ding(); } else SFX.click();
+    if (gained) { earn(gained, c.x, c.y - 120); day.upRevenue += gained; if (hasSpg('umum')) { const st = spgStat('umum'); st.sales += Math.round(gained * 0.25); st.margin += Math.round(gained * 0.25 * 0.3); } SFX.ding(); } else SFX.click();
     changeRep(rep); addXP(xp); checkMissions(); leave(c, pushy ? 'sad' : 'happy');
     modal(`<h2>🛍️ Hasil penawaran</h2>${rows.join('')}<div class="card">${note}</div>
       <p>${gained ? '+' + rp(gained) + ' · ' : ''}+${xp} XP · Reputasi ${rep >= 0 ? '+' : ''}${rep}</p><div class="row end"><button class="btn" id="ok">Lanjut</button></div>`);
@@ -488,7 +524,7 @@ function alertAbbr(back) {
 
 // ---------- MODAL ----------
 function modal(html, wide) { paused = true; $('#mbox').className = 'box' + (wide ? ' wide' : ''); $('#mbox').innerHTML = html; $('#mbox').scrollTop = 0; $('#modal').classList.remove('hidden'); }
-function closeModal() { $('#modal').classList.add('hidden'); paused = false; save(); }
+function closeModal() { $('#modal').classList.add('hidden'); paused = false; save(); if (pendingNext) { const f = pendingNext; pendingNext = null; f(); } }
 const closeBtn = () => `<button class="btn sec" id="x">Tutup</button>`;
 function bindClose() { const x = $('#x'); if (x) x.onclick = closeModal; }
 
@@ -496,17 +532,18 @@ function bindClose() { const x = $('#x'); if (x) x.onclick = closeModal; }
 function openStock(cat) {
   const cats = [...unlockedCats(), 'keras']; cat = cats.includes(cat) ? cat : cats[0];
   const prods = D.products.filter(p => p.cat === cat), anyExp = D.products.some(p => expiredQty(p.id) > 0);
+  const need = p => Math.max(0, 15 - (qty(p.id) - expiredQty(p.id))), fillCost = prods.reduce((s, p) => s + p.buy * need(p), 0);
   modal(`<h2>📦 Stok, Kedaluwarsa & Restock</h2>
     <div class="tabs wrap">${cats.map(c => `<button class="btn small ${c === cat ? '' : 'sec'}" data-c="${c}">${catById[c].name}${catExpired(c) ? ' ⚠️' : ''}</button>`).join('')}</div>
     <div class="grid">${prods.map(p => { const e = expiredQty(p.id); return `<div class="card row">${img(p.id, 'mid')}
       <div style="flex:1"><b>${p.name}</b> <span class="muted">${p.unit}</span><br><span class="muted">Stok <b>${qty(p.id)}</b> · Beli ${rp(p.buy)} · Jual <span class="price">${rp(p.sell)}</span></span><br>${edLabel(p.id)} ${e ? `<b style="color:#d84343">${e} unit kedaluwarsa</b>` : ''}</div>
       <div class="col">${e ? `<button class="btn red small" data-e="${p.id}">🗑️ Buang ED</button>` : ''}<button class="btn small" data-b="${p.id}" ${S.cash < p.buy * 10 ? 'disabled' : ''}>+10 (${rpShort(p.buy * 10)})</button></div></div>`; }).join('')}</div>
     <p class="muted">💰 Kas: <b>${rp(S.cash)}</b>. Prinsip <b>FEFO</b>: yang ED-nya paling dekat terjual duluan. Produk kedaluwarsa wajib dibuang.</p>
-    <div class="row between"><div class="row"><button class="btn gold" id="all">Isi kategori ini ke 15</button>${anyExp ? '<button class="btn red" id="expall">🗑️ Buang semua yang kedaluwarsa</button>' : ''}</div>${closeBtn()}</div>`, true);
+    <div class="row between"><div class="row"><span class="muted"><b>⚡ Restock kilat</b> (isi ke 15):</span>${fillCost ? payBtns('fill', fillCost) : '<span class="muted">sudah penuh</span>'}${anyExp ? '<button class="btn red" id="expall">🗑️ Buang semua yang kedaluwarsa</button>' : ''}</div>${closeBtn()}</div>`, true);
   $$('[data-c]').forEach(b => b.onclick = () => openStock(b.dataset.c));
   $$('[data-b]').forEach(b => b.onclick = () => { buyStock(prodById[b.dataset.b], 10); openStock(cat); });
   $$('[data-e]').forEach(b => b.onclick = () => { if (removeExpired(b.dataset.e)) { day.expRemoved++; checkMissions(); SFX.click(); } openStock(cat); });
-  $('#all').onclick = () => { prods.forEach(p => buyStock(p, Math.max(0, 15 - (qty(p.id) - expiredQty(p.id))))); openStock(cat); };
+  bindPay({ fill: { cost: fillCost, stock: true, ok: () => prods.forEach(p => { const n = need(p); if (n) addStock(p.id, n); }), after: () => openStock(cat) } });
   if ($('#expall')) $('#expall').onclick = () => { let n = 0; D.products.forEach(p => n += removeExpired(p.id)); if (n) { day.expRemoved++; checkMissions(); } openStock(cat); };
   bindClose();
 }
@@ -515,35 +552,32 @@ function buyStock(p, n) { const cost = p.buy * n; if (n <= 0 || S.cash < cost) r
 // ---------- UPGRADE ----------
 const shelfCost = () => 750000 + (S.shelves - 4) * 400000;
 function openUpgrade(tab = 'rak') {
-  let body = '';
+  let body = ''; const pays = {};
   if (tab === 'rak') {
     const next = S.shelves < 10 ? catById[D.shelfOrder[S.shelves]] : null;
     body = `<div class="card"><b>Rak terpasang: ${S.shelves}/10</b><br><span class="muted">Rak baru membuka kategori produk & membuat pelanggan lebih ramai.</span>
-      ${next ? `<p>Rak berikutnya: <b>${next.name}</b></p><div class="row"><button class="btn" id="shc" ${S.cash < shelfCost() ? 'disabled' : ''}>Beli ${rp(shelfCost())}</button><button class="btn gold" id="shd" ${S.diamonds < 30 ? 'disabled' : ''}>atau 30 💎</button></div>` : '<p>✅ Rak sudah maksimal.</p>'}</div>`;
+      ${next ? `<p>Rak berikutnya: <b>${next.name}</b></p><div class="row">${payBtns('shelf', shelfCost())}</div>` : '<p>✅ Rak sudah maksimal.</p>'}</div>${diaNote()}`;
+    pays.shelf = { cost: shelfCost(), ok: () => S.shelves++ };
   } else if (tab === 'renov') {
-    body = `<div class="grid">${D.themes.map(t => { const owned = S.ownedThemes.includes(t.id), active = S.theme === t.id;
+    body = `<div class="grid">${D.themes.map(t => { const owned = S.ownedThemes.includes(t.id), active = S.theme === t.id; pays['t_' + t.id] = { cost: t.price, ok: () => { S.ownedThemes.push(t.id); S.theme = t.id; staticKey = ''; } };
       return `<div class="card"><div style="height:46px;border-radius:10px;background:repeating-conic-gradient(${t.floor1} 0 25%,${t.floor2} 0 50%) 0 0/24px 24px;border-top:14px solid ${t.wall}"></div><b>${t.name}</b>
-        <div class="row">${active ? '✅ Dipakai' : owned ? `<button class="btn small" data-use="${t.id}">Pakai</button>` : `<button class="btn small" data-tc="${t.id}" ${S.cash < t.price ? 'disabled' : ''}>${rp(t.price)}</button>${t.diamonds ? `<button class="btn gold small" data-td="${t.id}" ${S.diamonds < t.diamonds ? 'disabled' : ''}>${t.diamonds} 💎</button>` : ''}`}</div></div>`; }).join('')}</div>`;
+        <div class="row">${active ? '✅ Dipakai' : owned ? `<button class="btn small" data-use="${t.id}">Pakai</button>` : payBtns('t_' + t.id, t.price)}</div></div>`; }).join('')}</div>${diaNote()}`;
+  } else if (tab === 'merch') {
+    body = `<p class="muted">Display & merchandise menarik lebih banyak pengunjung dan menaikkan penjualan. Dibayar dari kas (omset) atau 💎.</p><div class="grid">${D.merch.map(m => { const owned = hasMerch(m.id), lock = S.level < m.lvl; pays['m_' + m.id] = { cost: m.price, ok: () => S.merch.push(m.id) };
+      return `<div class="card row"><span class="micon">${MERCH_ICON[m.id]}</span><div style="flex:1"><b>${m.name}</b><br><span class="muted">${m.desc}</span><div class="row" style="margin-top:6px">${owned ? '✅ Terpasang' : lock ? `<span class="muted">🔒 Buka di Level ${m.lvl}</span>` : payBtns('m_' + m.id, m.price)}</div></div></div>`; }).join('')}</div>${diaNote()}`;
   } else {
-    body = `<p class="muted">Kendaraan membuka <b>Pesanan Antar</b>: kirim produk dari stok ke rumah pelanggan + ongkir.</p><div class="grid3">${D.vehicles.map(v => { const owned = S.ownedVehicles.includes(v.id), active = S.vehicle === v.id;
+    body = `<p class="muted">Kendaraan membuka <b>Pesanan Antar</b>: kirim produk dari stok ke rumah pelanggan + ongkir.</p><div class="grid3">${D.vehicles.map(v => { const owned = S.ownedVehicles.includes(v.id), active = S.vehicle === v.id; pays['v_' + v.id] = { cost: v.price, ok: () => { S.ownedVehicles.push(v.id); S.vehicle = v.id; if (!delivery.orders.length) delivery.orders = makeOrders(); } };
       return `<div class="card center"><div style="font-size:50px">${v.emoji}</div><b>${v.name}</b><div class="muted">${v.orders} pesanan/hari · ${v.time} dtk · ongkir ${rp(v.fee)}</div>
-        <div class="row center">${active ? '✅ Dipakai' : owned ? `<button class="btn small" data-vu="${v.id}">Pakai</button>` : `<button class="btn small" data-vc="${v.id}" ${S.cash < v.price ? 'disabled' : ''}>${rpShort(v.price)}</button>${v.diamonds ? `<button class="btn gold small" data-vd="${v.id}" ${S.diamonds < v.diamonds ? 'disabled' : ''}>${v.diamonds} 💎</button>` : ''}`}</div></div>`; }).join('')}</div>`;
+        <div class="row center">${active ? '✅ Dipakai' : owned ? `<button class="btn small" data-vu="${v.id}">Pakai</button>` : payBtns('v_' + v.id, v.price)}</div></div>`; }).join('')}</div>${diaNote()}`;
   }
   modal(`<h2>🛠️ Upgrade Apotek</h2><div class="tabs"><button class="btn small ${tab === 'rak' ? '' : 'sec'}" data-t="rak">🗄️ Tambah Rak</button>
-    <button class="btn small ${tab === 'renov' ? '' : 'sec'}" data-t="renov">🎨 Renovasi</button><button class="btn small ${tab === 'kend' ? '' : 'sec'}" data-t="kend">🛵 Kendaraan</button>
-    <span class="pill dark">💰 ${rp(S.cash)} · 💎 ${S.diamonds}</span></div>${body}<div class="row end">${closeBtn()}</div>`);
+    <button class="btn small ${tab === 'renov' ? '' : 'sec'}" data-t="renov">🎨 Renovasi</button><button class="btn small ${tab === 'merch' ? '' : 'sec'}" data-t="merch">🪧 Merchandise</button><button class="btn small ${tab === 'kend' ? '' : 'sec'}" data-t="kend">🛵 Kendaraan</button>
+    <span class="pill dark">💰 ${rp(S.cash)} · 💎 ${S.diamonds}</span></div>${body}<div class="row end">${closeBtn()}</div>`, tab === 'merch');
   $$('[data-t]').forEach(b => b.onclick = () => openUpgrade(b.dataset.t));
-  const on = (sel, fn) => { const e = $(sel); if (e) e.onclick = fn; };
-  on('#shc', () => { if (S.cash >= shelfCost()) { S.cash -= shelfCost(); S.shelves++; SFX.ok(); save(); } openUpgrade('rak'); });
-  on('#shd', () => { if (S.diamonds >= 30) { S.diamonds -= 30; S.shelves++; SFX.ok(); save(); } openUpgrade('rak'); });
-  const T = id => D.themes.find(t => t.id === id), V = id => D.vehicles.find(v => v.id === id);
-  $$('[data-use]').forEach(b => b.onclick = () => { S.theme = b.dataset.use; save(); openUpgrade('renov'); });
-  $$('[data-tc]').forEach(b => b.onclick = () => { const t = T(b.dataset.tc); if (S.cash >= t.price) { S.cash -= t.price; S.ownedThemes.push(t.id); S.theme = t.id; SFX.ok(); save(); } openUpgrade('renov'); });
-  $$('[data-td]').forEach(b => b.onclick = () => { const t = T(b.dataset.td); if (S.diamonds >= t.diamonds) { S.diamonds -= t.diamonds; S.ownedThemes.push(t.id); S.theme = t.id; SFX.ok(); save(); } openUpgrade('renov'); });
+  Object.values(pays).forEach(h => h.after = () => openUpgrade(tab));
+  bindPay(pays);
+  $$('[data-use]').forEach(b => b.onclick = () => { S.theme = b.dataset.use; staticKey = ''; save(); openUpgrade('renov'); });
   $$('[data-vu]').forEach(b => b.onclick = () => { S.vehicle = b.dataset.vu; save(); openUpgrade('kend'); });
-  const got = v => { S.ownedVehicles.push(v.id); S.vehicle = v.id; if (!delivery.orders.length) delivery.orders = makeOrders(); SFX.ok(); save(); };
-  $$('[data-vc]').forEach(b => b.onclick = () => { const v = V(b.dataset.vc); if (S.cash >= v.price) { S.cash -= v.price; got(v); } openUpgrade('kend'); });
-  $$('[data-vd]').forEach(b => b.onclick = () => { const v = V(b.dataset.vd); if (S.diamonds >= v.diamonds) { S.diamonds -= v.diamonds; got(v); } openUpgrade('kend'); });
   bindClose();
 }
 
@@ -570,78 +604,88 @@ function openDelivery() {
 // ---------- MISI ----------
 function openMissions() {
   modal(`<h2>🎯 Misi Harian</h2>${day.missions.map(m => `<div class="card row"><div style="flex:1"><b>${m.done ? '✅' : '⬜'} ${m.text}</b><br><span class="muted">Progres ${Math.min(day[m.key], m.n)}/${m.n}</span></div><span class="price">${m.reward.cash ? rp(m.reward.cash) : m.reward.diamonds + ' 💎'}</span></div>`).join('')}
-    <h3>Hari ini</h3><div class="card">${WEATHER[day.weather].icon} ${WEATHER[day.weather].name}<br>🏷️ Promo: <b>${catById[day.promoCat].name} diskon 15%</b><br>⏰ Jam sibuk sekitar 14:00–16:00 · 👑 Pelanggan VIP bayar +20%<br>🛍️ Upsell hari ini: ${day.upAccepted}/${day.upOffered} diterima (${rp(day.upRevenue)})</div>
-    <div class="row end">${closeBtn()}</div>`);
+    <h3>Hari ini</h3>${curEvent() ? `<div class="card ev">${curEvent().icon} <b>Event minggu ini: ${curEvent().name}</b><br><span class="muted">${curEvent().desc}</span></div>` : ''}<div class="card">${WEATHER[day.weather].icon} ${WEATHER[day.weather].name}<br>🏷️ Promo: <b>${catById[day.promoCat].name} diskon 15%</b><br>⏰ Jam sibuk sekitar 14:00–16:00 · 👑 Pelanggan VIP bayar +20%<br>🛍️ Upsell hari ini: ${day.upAccepted}/${day.upOffered} diterima (${rp(day.upRevenue)})</div>
+    <div class="row between">${S.quizDay !== S.day ? '<button class="btn gold" id="quiz">🎓 Kuis Farmasi Harian (+Rp50.000)</button>' : '<span class="muted">🎓 Kuis hari ini sudah dijawab.</span>'}${closeBtn()}</div>`);
+  if ($('#quiz')) $('#quiz').onclick = openQuiz;
   bindClose();
 }
 
 // ---------- TOKO PERMATA (SIMULASI) ----------
 function openDiamond() {
+  const ex = D.diamond.exchangeValue;
   modal(`<h2>💎 Toko Permata</h2><div class="demo">⚠️ MODE DEMO — pembayaran belum aktif. Tidak ada uang sungguhan yang ditarik; permata diberikan gratis untuk uji coba.</div>
     <div class="grid">${D.diamondPackages.map(p => { const sold = p.once && S.starterBought;
-      return `<div class="card row"><span style="font-size:38px">💎</span><div style="flex:1"><b>${p.label}</b> ${p.tag ? `<span class="muted">(${p.tag})</span>` : ''}<br><b>${p.diamonds} permata</b></div><button class="btn gold" data-p="${p.id}" ${sold ? 'disabled' : ''}>${sold ? 'Terbeli' : p.price}</button></div>`; }).join('')}</div>
-    <h3>Tukar permata → modal</h3><div class="row"><button class="btn" id="ex" ${S.diamonds < 10 ? 'disabled' : ''}>10 💎 → Rp250.000</button><span class="muted">Permata gratis: naik level (+5), misi harian, hari sempurna (+3).</span></div>
+      return `<div class="card row"><span style="font-size:38px">💎</span><div style="flex:1"><b>${p.label}</b> ${p.tag ? `<span class="muted">(${p.tag})</span>` : ''}<br><b>${p.diamonds} permata</b> <span class="muted">· Rp${Math.round(p.idr / p.diamonds)}/💎</span></div><button class="btn gold" data-pk="${p.id}" ${sold ? 'disabled' : ''}>${sold ? 'Terbeli' : p.price}</button></div>`; }).join('')}</div>
+    <div class="card small"><b>Kenapa bayar pakai 💎 lebih hemat?</b> Tukar 1 💎 = ${rp(ex)} kas. Tapi kalau langsung <b>bayar pakai 💎</b> (rak, renovasi, merchandise, SPG, restock kilat), 1 💎 bernilai ${rp(D.diamond.directValue)} → ±${Math.round((1 - ex / D.diamond.directValue) * 100)}% lebih hemat. Semua item tetap bisa dibeli dengan kas dari omset.</div>
+    <h3>Tukar permata → modal</h3><div class="row"><button class="btn" id="ex" ${S.diamonds < 10 ? 'disabled' : ''}>10 💎 → ${rp(ex * 10)}</button><span class="muted">Permata gratis: naik level (+5), misi, login harian, prestasi, peringkat bulanan.</span></div>
     <div class="row end">${closeBtn()}</div>`);
-  $$('[data-p]').forEach(b => b.onclick = async () => {
-    const pkg = D.diamondPackages.find(p => p.id === b.dataset.p); b.disabled = true;
+  $$('[data-pk]').forEach(b => b.onclick = async () => {
+    const pkg = D.diamondPackages.find(p => p.id === b.dataset.pk); b.disabled = true;
     try { const res = await window.Payment.purchase(pkg); // <-- satu-satunya hook pembayaran
       if (res && res.ok) { S.diamonds += res.diamonds; S.cash += res.cash || 0; if (pkg.once) S.starterBought = true; save(); SFX.level(); float(640, 300, `+${res.diamonds} 💎${res.demo ? ' (demo)' : ''}`, '#7b1fa2'); }
     } catch (e) { alert('Pembayaran gagal: ' + e.message); }
     openDiamond();
   });
-  $('#ex').onclick = () => { if (S.diamonds >= 10) { S.diamonds -= 10; S.cash += 250000; save(); } openDiamond(); };
+  $('#ex').onclick = () => { if (S.diamonds >= 10) { S.diamonds -= 10; S.cash += ex * 10; save(); } openDiamond(); };
   bindClose();
 }
 
 // ---------- MENU / TUTORIAL / LAPORAN ----------
 const starsTxt = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
 function openMenu() {
+  const acct = session && session.kind === 'user' ? `👤 <b>${esc(session.email)}</b> · ☁️ tersimpan online${syncState === 'err' ? ' <span style="color:#d84343">(gagal sinkron, dicoba lagi)</span>' : ''}` : `👤 <b>Mode tamu</b> — progres hanya di perangkat ini.`;
   modal(`<h2>☰ Menu</h2>
+    <div class="card row"><div style="flex:1">${acct}<br><span class="muted">🏪 ${esc(S.apotekName || 'Apotek Sehat Mart')} · pemilik ${esc(S.playerName || 'Apoteker')}</span></div>
+      ${session && session.kind === 'user' ? '<button class="btn sec small" id="logout">Keluar</button>' : (BK && BK.mode !== 'local' ? '<button class="btn small" id="login">🔐 Daftar / Masuk (simpan online)</button>' : '<span class="muted">Server akun belum tersedia</span>')}</div>
     <div class="disc">Game ini hiburan/edukasi, bukan acuan medis. Semua merek obat & produk fiktif; harga hanya perkiraan untuk game. Untuk masalah kesehatan, tanyakan dokter atau apoteker.</div>
     <h3>Cara main</h3><ul>
-    <li>🧺 Pelanggan mengambil barang di rak lalu antre di <b>Kasir</b> → ketuk kasir untuk bayar.</li>
-    <li>📄💬 Resep/keluhan di <b>Meja Apoteker</b> → tarik produk ke keranjang, atur jumlah, pilih etiket, serahkan. Kasus bahaya → <b>Rujuk</b>.</li>
-    <li>🛍️ Setelah melayani, boleh <b>menawarkan produk pendamping</b> yang relevan (mis. probiotik untuk antibiotik, vitamin C/zinc saat flu, vitamin D/kalsium untuk lansia).</li>
-    <li>📦 Cek kedaluwarsa (FEFO). 🎯 Selesaikan misi harian. ⛶ Layar penuh di kanan atas.</li></ul>
-    <h3>Ulasan terbaru · ⭐ ${avgRating().toFixed(1)} · 💳 ${S.members} member</h3>
-    ${S.reviews.slice(0, 4).map(r => `<div class="card review"><span class="stars">${starsTxt(r.stars)}</span> <b>${r.name}</b>: ${r.text}</div>`).join('') || '<p class="muted">Belum ada ulasan.</p>'}
-    <p class="muted">Versi ${GAME_VERSION} · Progres tersimpan otomatis di browser ini. Hari ke-${S.day}, total dilayani ${S.totalServed}.</p>
-    <div class="row between"><div class="row"><button class="btn red" id="reset">Ulang dari awal</button><button class="btn sec" id="home">📲 Layar penuh / Layar Utama</button></div>${closeBtn()}</div>`);
-  $('#reset').onclick = () => { if (confirm('Hapus semua progres?')) { localStorage.removeItem(SAVE_KEY); S = defaultState(); newDay(); closeModal(); } };
+    <li>🧺 Pelanggan mengambil barang di rak lalu antre di <b>Kasir</b> → ketuk kasir untuk bayar. 📄💬 Resep/keluhan di <b>Meja Apoteker</b> → tarik produk ke keranjang.</li>
+    <li>🛍️ Tawarkan <b>produk pendamping</b> yang relevan. 👥 Rekrut <b>SPG</b> & pasang <b>merchandise</b> pakai omset. 🧹 Ketuk noda lantai untuk membersihkan. 🌡️ Catat suhu tiap hari (cek termometer di dinding).</li>
+    <li>📍 Balas ulasan pelanggan. 🏆 Kejar peringkat omset bulanan: juara 1/2/3 dapat bonus 30%/20%/15% omset + 5 💎.</li></ul>
+    <div class="row"><button class="btn sec" id="ach">🏅 Prestasi & Cabang</button><button class="btn sec" id="home">📲 Layar penuh / Layar Utama</button></div>
+    <p class="muted">Versi ${GAME_VERSION} · Hari ke-${S.day}, total dilayani ${S.totalServed}.</p>
+    <div class="row between"><button class="btn red" id="reset">Ulang dari awal</button>${closeBtn()}</div>`);
+  $('#reset').onclick = () => { if (confirm('Hapus semua progres apotek ini? (nama apotek tetap)')) { const keep = { apotekName: S.apotekName, playerName: S.playerName, claimed: S.claimed, month: S.month }; S = Object.assign(defaultState(), keep); newDay(); staticKey = ''; save(); cloudSave(true); closeModal(); } };
   $('#home').onclick = () => homeHint(true);
+  $('#ach').onclick = openAchievements;
+  if ($('#logout')) $('#logout').onclick = logout;
+  if ($('#login')) $('#login').onclick = () => { save(); authScreen(); };
   bindClose();
 }
-function tutorial() {
+function tutorial(next) {
   modal(`<h2>🏪 Selamat datang di Apotek Sehat Mart!</h2>${S.notice ? `<div class="demo">${S.notice}</div>` : ''}
-    <p>Kamu mengelola <b>apotek supermarket</b>: obat bebas, vitamin, minuman di kulkas, makanan sehat, alkes, perawatan tubuh, ibu & bayi, sampai gantungan kunci.</p>
+    <p>Kamu mengelola <b>${esc(S.apotekName || 'apotek')}</b>, sebuah <b>apotek supermarket</b>: obat bebas, vitamin, minuman di kulkas, makanan sehat, alkes, perawatan tubuh, ibu & bayi, sampai gantungan kunci.</p>
     <ul><li>Ketuk <b>Kasir</b> saat pelanggan antre bayar.</li>
     <li>Ketuk <b>Meja Apoteker</b> → <b>tarik produk ke keranjang</b>. Salah ambil = penalti!</li>
     <li>Kasus bahaya (bayi, ibu hamil, tanda bahaya) → <b>Rujuk ke dokter</b>.</li>
-    <li>Tawarkan <b>produk pendamping</b> yang relevan untuk omset tambahan — jangan memaksa.</li></ul>
+    <li>Tawarkan <b>produk pendamping</b> yang relevan untuk omset tambahan — jangan memaksa.</li>
+    <li>Pakai omset untuk <b>SPG, renovasi & merchandise</b>. Kas kurang? <b>Bayar pakai 💎</b>.</li></ul>
     <div class="disc">Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.</div>
     <div class="row end"><button class="btn sec" id="fs1">⛶ Layar penuh</button><button class="btn" id="st">Buka Apotek ▶</button></div>`);
   $('#fs1').onclick = () => toggleFullscreen();
-  $('#st').onclick = () => { S.tutorialDone = true; S.notice = null; audio(); SFX.chime(); closeModal(); homeHint(false); };
+  $('#st').onclick = () => { S.tutorialDone = true; S.notice = null; audio(); SFX.chime(); closeModal(); if (!homeHint(false) && next) next(); else if (next) pendingNext = next; };
 }
 function endDayReport() {
   day.reportShown = true;
-  const ops = 60000 + S.shelves * 12000 + (S.vehicle ? 25000 : 0); S.cash -= ops;
+  const ops = 60000 + S.shelves * 12000 + (S.vehicle ? 25000 : 0) + S.merch.length * 8000, wages = S.spg.reduce((a, sp) => a + spgRole(sp.role).salary, 0); S.cash -= ops + wages;
   const perfect = day.rxBad + day.swBad === 0 && day.lost === 0 && day.expiredSold === 0 && day.served >= 5; if (perfect) S.diamonds += 3;
-  const profit = day.income - day.spent - ops;
+  const profit = day.income - day.spent - ops - wages;
+  const roi = S.spg.map(sp => { const r = spgRole(sp.role), st = spgStat(sp.role); return r.staff ? `<tr><td>🧹 ${esc(sp.name)} (${r.name})</td><td>kebersihan ${Math.round(S.clean)}% · gaji ${rp(r.salary)}</td></tr>` : `<tr><td>👥 ${esc(sp.name)} (${r.name})</td><td>terbantu ${rp(st.sales)} · laba kotor ${rp(st.margin)} · gaji ${rp(r.salary)} → ROI <span style="color:${st.margin >= r.salary ? '#0b7a5a' : '#d84343'}">${Math.round((st.margin - r.salary) / r.salary * 100)}%</span></td></tr>`; }).join('');
   modal(`<h2>🌙 Laporan Hari ${S.day} ${WEATHER[day.weather].icon}</h2>
     <div class="row top" style="gap:20px"><table class="rep" style="flex:1">
       <tr><td>Omset</td><td>${rp(day.income)}</td></tr><tr><td>…dari upsell pendamping</td><td>${rp(day.upRevenue)}</td></tr><tr><td>Belanja stok</td><td>${rp(-day.spent)}</td></tr>
-      <tr><td>Operasional (listrik, gaji, sewa)</td><td>${rp(-ops)}</td></tr>
-      <tr><td><b>Laba hari ini</b></td><td style="color:${profit >= 0 ? '#0b7a5a' : '#d84343'}">${rp(profit)}</td></tr><tr><td>Kas sekarang</td><td>${rp(S.cash)}</td></tr></table>
+      <tr><td>Operasional (listrik, gaji kasir, sewa)</td><td>${rp(-ops)}</td></tr>${wages ? `<tr><td>Gaji SPG & staf</td><td>${rp(-wages)}</td></tr>` : ''}${day.capex ? `<tr><td class="muted">Investasi (rak/renovasi/merch/SPG)</td><td>${rp(-day.capex)}</td></tr>` : ''}
+      <tr><td><b>Laba hari ini</b></td><td style="color:${profit >= 0 ? '#0b7a5a' : '#d84343'}">${rp(profit)}</td></tr><tr><td>Kas sekarang</td><td>${rp(S.cash)}</td></tr><tr><td>🏆 Omset ${monthName(S.month)}</td><td>${rp(S.monthOmset)}</td></tr></table>
     <table class="rep" style="flex:1">
       <tr><td>Pelanggan dilayani / kabur</td><td>${day.served} / ${day.lost}</td></tr><tr><td>Resep tepat / salah</td><td>${day.rxOk} / ${day.rxBad}</td></tr>
       <tr><td>Swamedikasi tepat / salah</td><td>${day.swOk} / ${day.swBad}</td></tr><tr><td>Upsell diterima / ditawarkan</td><td>${day.upAccepted} / ${day.upOffered}</td></tr>
       <tr><td>Barang ED terjual</td><td style="color:${day.expiredSold ? '#d84343' : 'inherit'}">${day.expiredSold}</td></tr>
       <tr><td>Misi selesai · Rating</td><td>${day.missions.filter(m => m.done).length}/3 · ⭐${avgRating().toFixed(1)}</td></tr></table></div>
-    ${day.todayReviews.slice(-2).map(r => `<div class="card review"><span class="stars">${starsTxt(r.stars)}</span> <b>${r.name}</b>: ${r.text}</div>`).join('')}
+    ${roi ? `<table class="rep small">${roi}</table><div class="muted" style="font-size:13px">ROI SPG = (laba kotor penjualan yang dibantu − gaji) ÷ gaji. Angka perkiraan.</div>` : ''}
+    ${day.todayReviews.slice(-2).map(r => `<div class="card review"><span class="stars">${starsTxt(r.stars)}</span> <b>${esc(r.name)}</b>: ${esc(r.text)}</div>`).join('')}
     ${perfect ? '<p class="demo">🌟 Hari sempurna! +3 💎</p>' : ''}
     <div class="row end"><button class="btn sec" id="stk">📦 Cek Stok</button><button class="btn" id="nx">Hari Berikutnya ▶</button></div>`, true);
-  S.day++; save();
+  S.day++; rollMonth(); checkAch(); save(); cloudSave(true); submitLB();
   $('#nx').onclick = () => { newDay(); closeModal(); SFX.chime(); };
   $('#stk').onclick = () => { newDay(); openStock(); };
 }
@@ -651,12 +695,14 @@ function toGame(e) { const r = cv.getBoundingClientRect(); return { x: (e.client
 cv.addEventListener('pointerdown', e => {
   audio(); if (paused) return;
   const p = toGame(e), inR = (x, y, w, h, pad = 0) => p.x >= x - pad && p.x <= x + w + pad && p.y >= y - pad && p.y <= y + h + pad;
+  if (tapFloor(p)) return;
+  if (p.x >= 900 && p.x <= 950 && p.y >= TOP && p.y <= TOP + 92) return openTemp();
   if (inR(KASIR.x, KASIR.y0 - KASIR.h, KASIR.w, KASIR.h + 35, 20) || (p.x > 860 && p.y > 525 && p.y < 654)) return checkout();
   if (inR(COUNTER.x, COUNTER.y0 - COUNTER.h, COUNTER.w, COUNTER.h + 33, 20) || (p.x > 905 && p.y > 240 && p.y < 400)) return openCounter();
   for (let i = 0; i < 10; i++) { const r = shelfRect(i); if (inR(r.x, r.y0 - r.h, r.w + SH.dx, r.h + SH.depth)) { if (i < S.shelves) openStock(shelfCat(i)); else openUpgrade('rak'); return; } }
   if (p.x > 955 && p.y < 150) openStock('keras');
 });
-$$('#toolbar button').forEach(b => b.onclick = () => { SFX.click(); ({ stok: () => openStock(), upgrade: () => openUpgrade(), antar: openDelivery, misi: openMissions, diamond: openDiamond, menu: openMenu })[b.dataset.act](); });
+$$('#toolbar button').forEach(b => b.onclick = () => { SFX.click(); ({ stok: () => openStock(), upgrade: () => openUpgrade(), spg: openSPG, antar: openDelivery, misi: openMissions, ulasan: openReviews, rank: openLeaderboard, diamond: openDiamond, menu: openMenu })[b.dataset.act](); });
 $('#h-mute').onclick = () => { S.muted = !S.muted; save(); if (!S.muted) SFX.click(); };
 $('#h-fs').onclick = () => toggleFullscreen();
 
@@ -689,7 +735,7 @@ function sprite(key, sig, x, y, w, h, drawFn) {
 let staticKey = '';
 const staticCanvas = document.createElement('canvas');
 function drawStatic() {
-  const th = theme(), key = [S.theme, day.weather, day.promoCat, K].join('|');
+  const th = theme(), ev = curEvent(), key = [S.theme, day.weather, day.promoCat, K, S.apotekName, ev ? ev.id : ''].join('|');
   if (key !== staticKey) {
     staticKey = key; staticCanvas.width = cv.width; staticCanvas.height = cv.height;
     const g = staticCanvas.getContext('2d'); g.setTransform(K, 0, 0, K, 0, 0);
@@ -709,10 +755,12 @@ function drawStatic() {
     g.fillStyle = shade(th.wall, 0.7); g.fillRect(0, WALL_B - 8, W, 8);
     for (let i = 0; i < 9; i++) { const lx = 60 + i * 140; const lgr = g.createRadialGradient(lx, TOP + 2, 2, lx, TOP + 2, 70); lgr.addColorStop(0, 'rgba(255,255,240,.55)'); lgr.addColorStop(1, 'rgba(255,255,240,0)'); g.fillStyle = lgr; g.fillRect(lx - 70, TOP, 140, 80); rr(g, lx - 18, TOP, 36, 5, 2, '#fffde7'); }
     [20, 118].forEach(x => { rr(g, x, TOP + 12, 84, 62, 6, '#eceff1'); const sky = day.weather === 'hujan' ? ['#78909c', '#b0bec5'] : day.weather === 'panas' ? ['#ffb74d', '#ffe0b2'] : ['#4fc3f7', '#b3e5fc']; const sg = g.createLinearGradient(0, TOP + 16, 0, TOP + 70); sg.addColorStop(0, sky[0]); sg.addColorStop(1, sky[1]); rr(g, x + 5, TOP + 17, 74, 52, 3, sg); g.fillStyle = '#eceff1'; g.fillRect(x + 40, TOP + 17, 4, 52); g.fillStyle = 'rgba(255,255,255,.35)'; poly(g, [[x + 10, TOP + 66], [x + 24, TOP + 20], [x + 32, TOP + 20], [x + 18, TOP + 66]]); });
-    rr(g, 222, TOP + 8, 336, 46, 12, th.accent); rr(g, 222, TOP + 8, 336, 18, [12, 12, 0, 0], 'rgba(255,255,255,.15)'); txt(g, '✚ APOTEK SEHAT MART', 390, TOP + 31, 24, '#fff');
+    rr(g, 222, TOP + 8, 336, 46, 12, th.accent); rr(g, 222, TOP + 8, 336, 18, [12, 12, 0, 0], 'rgba(255,255,255,.15)'); { const nm = '✚ ' + (S.apotekName || 'Apotek Sehat Mart').toUpperCase(); let fs = 24; g.font = `800 ${fs}px Nunito,sans-serif`; while (g.measureText(nm).width > 318 && fs > 12) { fs--; g.font = `800 ${fs}px Nunito,sans-serif`; } txt(g, nm, 390, TOP + 31, fs, '#fff'); }
     rr(g, 222, TOP + 58, 336, 26, 8, '#e53935'); txt(g, `PROMO: ${catById[day.promoCat].name.toUpperCase()} DISKON 15%`, 390, TOP + 71, 13, '#fff');
     rr(g, 688, TOP + 10, 72, 76, 6, '#ffffff', '#cfd8dc'); txt(g, 'CUCI', 724, TOP + 28, 12, '#1565c0'); txt(g, 'TANGAN', 724, TOP + 43, 12, '#1565c0'); A.product(g, 'box', '#4db6ac', 724, TOP + 80, 22);
-    rr(g, 772, TOP + 10, 124, 76, 6, '#fff8e1', '#ffcc80'); txt(g, 'MEMBER', 834, TOP + 28, 13, '#e65100'); txt(g, 'Kumpulkan poin', 834, TOP + 46, 11, '#6d4c41', 'center', 700); txt(g, 'tiap belanja!', 834, TOP + 62, 11, '#6d4c41', 'center', 700);
+    if (ev) { rr(g, 772, TOP + 10, 124, 76, 6, '#e8f5e9', '#66bb6a'); txt(g, 'EVENT MINGGU INI', 834, TOP + 19, 8.5, '#2e7d32'); emoji(g, ev.icon, 834, TOP + 34, 15); const wds = ev.name.split(' '), half = Math.ceil(wds.length / 2); txt(g, wds.slice(0, half).join(' '), 834, TOP + 50, 9, '#1b5e20'); txt(g, wds.slice(half).join(' '), 834, TOP + 61, 9, '#1b5e20'); }
+    else { rr(g, 772, TOP + 10, 124, 76, 6, '#fff8e1', '#ffcc80'); txt(g, 'MEMBER', 834, TOP + 28, 13, '#e65100'); txt(g, 'Kumpulkan poin', 834, TOP + 46, 11, '#6d4c41', 'center', 700); txt(g, 'tiap belanja!', 834, TOP + 62, 11, '#6d4c41', 'center', 700); }
+    rr(g, 904, TOP + 10, 40, 80, 6, '#ffffff', '#cfd8dc'); rr(g, 920, TOP + 18, 8, 50, 4, '#eceff1', '#b0bec5', 1); g.fillStyle = '#e53935'; g.beginPath(); g.arc(924, TOP + 72, 7, 0, 7); g.fill(); g.fillRect(922, TOP + 40, 4, 30); txt(g, 'SUHU', 924, TOP + 84, 8, '#455a64');
     // pintu otomatis (dinding kiri)
     rr(g, 0, 548, 26, 104, 3, '#78909c'); rr(g, 28, 572, 46, 76, 6, 'rgba(0,0,0,.08)'); txt(g, 'MASUK', 50, 646, 11, th.accent);
   }
@@ -723,6 +771,7 @@ function drawDynamicWall(now) {
   if (day.weather === 'hujan') { ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 1.4; [20, 118].forEach(x => { for (let i = 0; i < 8; i++) { const yy = (now / 6 + i * 23) % 46; ctx.beginPath(); ctx.moveTo(x + 10 + i * 9, TOP + 19 + yy); ctx.lineTo(x + 7 + i * 9, TOP + 25 + yy); ctx.stroke(); } }); }
   else if (day.weather === 'panas') { ctx.fillStyle = '#ffeb3b'; ctx.beginPath(); ctx.arc(80, TOP + 34, 10, 0, 7); ctx.fill(); }
   else { ctx.fillStyle = '#fff'; [[62, 40], [72, 36], [82, 40]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(x, TOP + y, 7, 0, 7); ctx.fill(); }); }
+  if (S.tempDay !== S.day && Math.sin(now / 250) > 0) { rr(ctx, 896, TOP + 2, 56, 16, 8, '#d84343'); txt(ctx, 'CATAT!', 924, TOP + 10, 9, '#fff'); }
   // rak obat keras di belakang meja apoteker
   const keras = D.products.filter(p => p.cat === 'keras'), sig = keras.map(p => Math.min(4, Math.ceil(qty(p.id) / 3))).join('');
   sprite('keras', sig + S.theme, 950, TOP, 310, 100, g => {
@@ -826,6 +875,7 @@ function drawCustomer(c) {
   }
 }
 function drawScene() {
+  drawDirt();
   const list = [];
   for (let i = 0; i < 10; i++) { const r = shelfRect(i); list.push({ y: r.y1, f: () => { const pad = 24; if (i < S.shelves) sprite('s' + i, shelfSig(i) + S.theme, r.x - pad, r.y0 - r.h - pad, r.w + SH.dx + pad * 2 + 10, r.h + SH.depth + pad * 2, g => drawShelf(g, i)); else sprite('l' + i, 'L' + S.shelves + shelfCost(), r.x - 10, r.y0 - r.h - 10, r.w + SH.dx + 30, r.h + SH.depth + 20, g => drawLocked(g, i)); } }); }
   list.push({ y: 175, f: () => P.draw(ctx, staff.apoteker, COUNTER.x + 145, 175, 0, false) });
@@ -836,6 +886,8 @@ function drawScene() {
   if (v) list.push({ y: 640, f: () => {
     if (delivery.busy > 0) { rr(ctx, 1110, 612, 160, 36, 10, 'rgba(255,255,255,.88)'); txt(ctx, `${v.emoji} antar ${Math.ceil(delivery.busy)} dtk`, 1190, 630, 16, '#0b5a43'); }
     else { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(1236, 646, 26, 6, 0, 0, 7); ctx.fill(); emoji(ctx, v.emoji, 1235, 624, 42); const left = delivery.orders.filter(o => !o.done).length; if (left) { rr(ctx, 1250, 596, 24, 22, 11, '#d84343'); txt(ctx, String(left), 1262, 607, 13, '#fff'); } } } });
+  S.merch.forEach(id => { const m = merchById[id]; list.push({ y: m.id === 'chiller' ? 478 : 575, f: () => sprite('m_' + id, id + S.theme, m.id === 'chiller' ? 900 : m.x - 60, m.id === 'chiller' ? 380 : 470, 130, 120, g => drawMerch(g, m)) }); });
+  S.spg.forEach((sp, i) => { const pos = spgPos(sp, i); if (!pos) return; list.push({ y: pos.y, f: () => { P.draw(ctx, sp.look || (sp.look = P.make(sp.role === 'cleaner' ? 'cleaner' : 'spg', { uniform: spgRole(sp.role).uniform })), pos.x, pos.y, pos.phase || 0, !!pos.moving, { reach: !pos.moving && sp.role !== 'cleaner' && Math.sin(performance.now() / 600 + i) > 0.7 }); if (sp.role !== 'cleaner') { rr(ctx, pos.x - 26, pos.y - 92, 52, 13, 6, spgRole(sp.role).uniform); txt(ctx, 'SPG ' + sp.name, pos.x, pos.y - 85, 8.5, '#fff'); } } }); });
   customers.forEach(c => list.push({ y: c.y, f: () => drawCustomer(c) }));
   list.sort((a, b) => a.y - b.y).forEach(o => o.f());
   for (const f of flies) { const t = f.t, x = f.x0 + (f.x1 - f.x0) * t, y = f.y0 + (f.y1 - f.y0) * t - Math.sin(t * Math.PI) * 30; const L = look(f.id); A.product(ctx, L[0], L[1], x, y, 16); }
@@ -862,6 +914,367 @@ function updateHUD() {
   ['#h-day', '#h-cash', '#h-dia', '#h-lvl', '#h-rep', '#h-weather', '#h-mute', '#b-antar', '#b-misi'].forEach((s, i) => $(s).textContent = vals[i]);
 }
 
+// ================= v4: SPG, MERCHANDISE, PERMATA, ULASAN, PERINGKAT, AKUN =================
+const merchById = Object.fromEntries(D.merch.map(m => [m.id, m]));
+const MERCH_ICON = { standee: '🪧', endcap: '🛒', booth: '🍊', kids: '🧸', tensi: '🩺', chiller: '🧊' };
+const spgRole = id => D.spgRoles.find(r => r.id === id);
+const hasSpg = id => S.spg.some(s => s.role === id);
+const hasMerch = id => S.merch.includes(id);
+const spgStat = id => (day.spgStat[id] = day.spgStat[id] || { sales: 0, margin: 0 });
+const mod = k => S.merch.reduce((a, id) => a + (merchById[id][k] || 0), 0);
+function curEvent() { const wk = Math.floor((S.day - 1) / 7); return wk >= 1 ? D.events[(wk - 1) % D.events.length] : null; }
+function trafficMult() {
+  let m = 1 + (avgRating() - 3.5) * 0.15 + mod('traffic') + S.spg.filter(s => s.role !== 'cleaner').length * 0.04 + ((curEvent() || {}).traffic || 0);
+  if (S.clean < 50) m -= 0.08; return Math.max(0.6, m);
+}
+function rollMonth() { const m = monthKey(); if (S.month !== m) { S.lastMonth = { month: S.month, omset: Math.round(S.monthOmset) }; S.month = m; S.monthOmset = 0; } }
+const prevMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; };
+
+// ---- bayar pakai kas atau 💎 ----
+const diaPrice = cost => Math.max(1, Math.ceil(cost / D.diamond.directValue));
+function payBtns(key, cost) {
+  const d = diaPrice(cost), canCash = S.cash >= cost, canDia = S.diamonds >= d;
+  return `<button class="btn small" data-pay="${key}" data-pm="cash" ${canCash ? '' : 'disabled'}>${rp(cost)}</button>`
+    + `<button class="btn gold small ${canCash ? '' : 'pulse'}" data-pay="${key}" data-pm="dia" ${canDia ? '' : 'disabled'}>${canCash ? '' : 'Bayar pakai '}💎 ${d}</button>`
+    + (!canCash && !canDia ? `<button class="btn sec small" data-topup="1">+💎</button>` : '');
+}
+const diaNote = () => `<p class="muted" style="font-size:14px">💡 Bayar pakai 💎: 1 💎 = ${rp(D.diamond.directValue)} nilai barang (±${Math.round((1 - D.diamond.exchangeValue / D.diamond.directValue) * 100)}% lebih hemat daripada tukar 💎 ke kas). Semua item tetap bisa dibeli dengan kas.</p>`;
+function bindPay(map) {
+  $$('[data-pay]').forEach(b => b.onclick = () => {
+    const h = map[b.dataset.pay]; if (!h) return; const d = diaPrice(h.cost);
+    if (b.dataset.pm === 'dia') { if (S.diamonds < d) return SFX.err(); S.diamonds -= d; S.stats.diaSpent += d; float(640, 320, `-${d} 💎`, '#7b1fa2'); }
+    else { if (S.cash < h.cost) return SFX.err(); S.cash -= h.cost; if (h.stock) day.spent += h.cost; else day.capex += h.cost; }
+    SFX.ok(); h.ok(); checkAch(); save(); if (h.after) h.after();
+  });
+  $$('[data-topup]').forEach(b => b.onclick = openDiamond);
+}
+
+// ---- SPG & petugas kebersihan ----
+const cleanerBot = { x: 860, y: 540, target: null, t: 0, moving: false, phase: 0 };
+function spgPos(sp) {
+  const r = spgRole(sp.role);
+  if (sp.role === 'cleaner') return cleanerBot;
+  if (!r.cat) return { x: 120, y: 528 };
+  const ix = [...Array(S.shelves).keys()].find(k => shelfCat(k) === r.cat); if (ix == null) return null;
+  const sr = shelfRect(ix); return { x: sr.x + sr.w - 4, y: AISLE[sr.row] + 18 };
+}
+function updateCleaner(dt) {
+  if (!hasSpg('cleaner')) return; const b = cleanerBot;
+  if (!b.target && day.dirt.length) b.target = day.dirt.reduce((a, d) => Math.hypot(d.x - b.x, d.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? d : a);
+  const tg = b.target || { x: 860, y: 540 }, dx = tg.x - b.x, dy = tg.y - b.y, dd = Math.hypot(dx, dy);
+  if (dd > 3) { b.moving = true; b.phase += dt * 10; const sp = 85 * dt; b.x += dx / dd * Math.min(sp, dd); b.y += dy / dd * Math.min(sp, dd); b.t = 0; }
+  else { b.moving = false; if (b.target) { b.t += dt; if (b.t > 1.2) { day.dirt = day.dirt.filter(d => d !== b.target); b.target = null; S.clean = Math.min(100, S.clean + 10); float(b.x, b.y - 80, '✨', '#0277bd'); } } }
+}
+function openSPG() {
+  const slots = D.spgSlots(S.level), used = S.spg.filter(s => !spgRole(s.role).staff).length, nextLv = [3, 6, 10, 15].find(l => l > S.level);
+  const pays = {};
+  const cards = D.spgRoles.map(r => {
+    const hired = S.spg.find(s => s.role === r.id), catOk = !r.cat || unlockedCats().includes(r.cat), slotOk = r.staff ? S.level >= 2 : used < slots;
+    pays['h_' + r.id] = { cost: r.hire, ok: () => { const used = new Set(S.spg.map(s => s.name)); S.spg.push({ role: r.id, name: pick(D.spgNames.filter(n => !used.has(n))) || 'Rina', since: S.day }); float(640, 330, `👋 ${r.name} siap bekerja!`, '#0b7a5a'); }, after: openSPG };
+    const status = hired ? `<span class="price">✅ ${esc(hired.name)} bekerja sejak hari ${hired.since}</span><button class="btn red small" data-fire="${r.id}">Berhentikan</button>`
+      : !catOk ? `<span class="muted">🔒 Butuh rak ${catById[r.cat].name}</span>` : !slotOk ? `<span class="muted">🔒 ${r.staff ? 'Buka di Level 2' : nextLv ? 'Slot penuh — slot baru di Level ' + nextLv : 'Slot penuh'}</span>` : payBtns('h_' + r.id, r.hire);
+    return `<div class="card row"><span class="swatch" style="background:${r.uniform}">${r.staff ? '🧹' : '👩‍💼'}</span><div style="flex:1"><b>${r.name}</b> <span class="muted">· rekrut ${rp(r.hire)} · gaji ${rp(r.salary)}/hari</span><br><span class="muted">${r.desc}</span><div class="row" style="margin-top:6px">${status}</div></div></div>`;
+  }).join('');
+  modal(`<h2>👥 Tim & SPG</h2><div class="row"><span class="pill dark" style="margin-left:0">Slot SPG ${used}/${slots}${nextLv ? ` · slot berikutnya di Lv ${nextLv}` : ''}</span><span class="pill dark">💰 ${rp(S.cash)} · 💎 ${S.diamonds}</span></div>
+    <p class="muted">SPG berdiri di lorong rak kategorinya, menarik pembeli & menambah item belanja. Gaji dipotong dari kas tiap tutup toko. Lihat <b>ROI</b> tiap SPG di laporan harian.</p>
+    <div class="grid">${cards}</div>${diaNote()}<div class="row end">${closeBtn()}</div>`, true);
+  bindPay(pays);
+  $$('[data-fire]').forEach(b => b.onclick = () => { if (confirm('Berhentikan ' + spgRole(b.dataset.fire).name + '?')) { S.spg = S.spg.filter(s => s.role !== b.dataset.fire); save(); openSPG(); } });
+  bindClose();
+}
+
+// ---- kebersihan lantai ----
+function dirty(n) { S.clean = Math.max(0, S.clean - n * (day.weather === 'hujan' ? 1.6 : 1)); updateDirt(); }
+function updateDirt() {
+  const target = Math.min(8, Math.floor((100 - S.clean) / 10));
+  const bands = [[305, 335, 120, 860], [488, 515, 120, 860], [588, 640, 300, 850]];
+  while (day.dirt.length < target) { const b = pick(bands); day.dirt.push({ x: rnd(b[2], b[3]), y: rnd(b[0], b[1]), r: rnd(9, 15), rot: rnd(0, 3) }); }
+}
+function drawDirt() {
+  for (const d of day.dirt) { ctx.fillStyle = 'rgba(121,85,72,.32)'; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.r * 1.4, d.r * 0.55, d.rot * 0.2, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(d.x + d.r, d.y + 2, d.r * 0.45, d.r * 0.25, 0, 0, 7); ctx.fill(); }
+  if (day.dirt.length >= 3 && !paused) { const d = day.dirt[0]; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(performance.now() / 300); txt(ctx, '🧹 ketuk', d.x, d.y - 16, 11, '#6d4c41'); ctx.globalAlpha = 1; }
+}
+function tapFloor(p) {
+  const d = day.dirt.find(d => Math.hypot(d.x - p.x, (d.y - p.y) * 1.6) < d.r * 1.4 + 16); if (!d) return false;
+  day.dirt = day.dirt.filter(x => x !== d); if (cleanerBot.target === d) cleanerBot.target = null;
+  S.clean = Math.min(100, S.clean + 10); addXP(1); SFX.pop(); float(d.x, d.y - 20, '✨ Bersih!', '#0277bd'); return true;
+}
+
+// ---- catatan suhu & inspeksi ----
+function openTemp() {
+  const done = S.tempDay === S.day;
+  modal(`<h2>🌡️ Catatan Suhu Penyimpanan</h2><div class="card">Ruang penyimpanan obat: <b>25°C</b> ✅ (sejuk, terhindar matahari langsung)<br>Kulkas obat: <b>5°C</b> ✅ (2–8°C, bukan freezer)</div>
+    <p class="muted">Suhu yang salah bisa merusak mutu obat. Catat setiap hari — inspeksi akan memeriksa catatan ini.</p>
+    <div class="row end">${done ? '<span class="price">✅ Sudah dicatat hari ini</span>' : '<button class="btn" id="log">✍️ Catat suhu hari ini (+5 XP)</button>'}${closeBtn()}</div>`);
+  if ($('#log')) $('#log').onclick = () => { S.tempDay = S.day; addXP(5); SFX.ok(); closeModal(); };
+  bindClose();
+}
+function runInspection() {
+  day.inspDone = true;
+  const expN = D.products.reduce((a, p) => a + expiredQty(p.id), 0);
+  const checks = [
+    { ok: expN === 0, name: 'Tidak ada produk kedaluwarsa di rak', tip: `${expN} unit kedaluwarsa ditemukan. Buang via 📦 Stok (prinsip FEFO).` },
+    { ok: S.clean >= 60, name: 'Kebersihan area penjualan', tip: `Kebersihan ${Math.round(S.clean)}%. Ketuk noda lantai atau rekrut Petugas Kebersihan.` },
+    { ok: S.tempDay === S.day, name: 'Catatan suhu penyimpanan hari ini', tip: 'Belum mencatat suhu. Ketuk termometer di dinding setiap hari.' }
+  ];
+  const fails = checks.filter(c => !c.ok).length;
+  let line;
+  if (!fails) { S.cash += 300000; changeRep(5); addXP(30); S.stats.inspPass++; line = '🏅 LULUS tanpa temuan! +Rp300.000 · Reputasi +5 · +30 XP'; SFX.level(); }
+  else { const fine = 100000 * fails; S.cash -= fine; changeRep(-3 * fails); line = `⚠️ ${fails} temuan · denda ${rp(fine)} · Reputasi -${3 * fails}`; SFX.err(); }
+  checkAch();
+  modal(`<h2>📋 Inspeksi Pengawas Sarana (simulasi)</h2><p class="muted">Petugas pengawas datang tanpa pemberitahuan untuk memeriksa apotek.</p>
+    ${checks.map(c => `<div class="card row"><b style="font-size:24px">${c.ok ? '✅' : '❌'}</b><div style="flex:1"><b>${c.name}</b>${c.ok ? '' : `<br><span class="muted">${c.tip}</span>`}</div></div>`).join('')}
+    <p><b>${line}</b></p><div class="disc">Simulasi edukasi; bukan prosedur resmi.</div><div class="row end"><button class="btn" id="x">Lanjut</button></div>`);
+  bindClose();
+}
+
+// ---- ulasan pelanggan ----
+const AV_COL = ['#e57373', '#64b5f6', '#81c784', '#ba68c8', '#ffb74d', '#4db6ac', '#f06292', '#9575cd', '#a1887f', '#4dd0e1'];
+const avCol = n => AV_COL[[...n].reduce((a, ch) => a + ch.charCodeAt(0), 0) % AV_COL.length];
+function reviewHtml(r) {
+  return `<div class="rv"><div class="av" style="background:${avCol(r.name)}">${esc(r.name.replace(/^(Bu|Pak|Mas|Kak|Mbak|Tn\.|Ny\.)\s+/, '')[0] || '?')}</div><div style="flex:1">
+    <div><b>${esc(r.name)}</b> <span class="muted">· Pelanggan</span></div>
+    <div><span class="stars">${starsTxt(r.stars)}</span> <span class="muted">${fmtDate(r.ts)} · hari ke-${r.day}${r.updated ? ' · diperbarui' : ''}</span></div>
+    <div class="rvtext">${esc(r.text)}</div>
+    ${r.reply ? `<div class="rv-reply"><b>Balasan dari pemilik</b><br>${esc(r.reply.text)}</div>` : `<div class="row" style="gap:6px;margin-top:4px">${D.replyTemplates.map(t => `<button class="btn sec tiny" data-rp="${r.id}" data-tp="${t.id}">${{ thanks: '🙏 Terima kasih', sorry: '🙇 Maaf & perbaikan', invite: '🎟️ Undang kembali' }[t.id]}</button>`).join('')}</div>`}
+  </div></div>`;
+}
+function openReviews(filter = 'all') {
+  const avg = avgRating(), n = S.ratings.length, cnt = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }; S.ratings.forEach(x => cnt[x]++);
+  const list = S.reviews.filter(r => filter === 'neg' ? r.stars <= 3 : filter === 'open' ? !r.reply : true);
+  modal(`<div class="rv-head"><span class="pin">📍</span><div><h2 style="margin:0">Ulasan Pelanggan</h2><div class="muted">${esc(S.apotekName || 'Apotek Sehat Mart')} · Apotek & toko kesehatan</div></div></div>
+    <div class="rv-sum"><div class="rv-big">${avg.toFixed(1).replace('.', ',')}</div><div><span class="stars big">${starsTxt(avg)}</span><div class="muted">${S.reviewCount} ulasan · rata-rata ${n} rating terakhir</div><div class="muted">Pengaruh ke jumlah pengunjung: <b>${trafficMult() >= 1 ? '+' : ''}${Math.round((trafficMult() - 1) * 100)}%</b></div></div>
+      <div class="rv-hist">${[5, 4, 3, 2, 1].map(k => `<div class="hrow"><span>${k}</span><div class="hbar"><div style="width:${n ? cnt[k] / n * 100 : 0}%"></div></div></div>`).join('')}</div></div>
+    <div class="tabs">${[['all', 'Semua'], ['neg', 'Kritik (≤3★)'], ['open', 'Belum dibalas']].map(([k, l]) => `<button class="btn small ${filter === k ? '' : 'sec'}" data-f="${k}">${l}</button>`).join('')}</div>
+    <div class="rv-list">${list.map(reviewHtml).join('') || '<p class="muted">Belum ada ulasan di sini.</p>'}</div>
+    <div class="row end">${closeBtn()}</div>`, true);
+  $$('[data-f]').forEach(b => b.onclick = () => openReviews(b.dataset.f));
+  $$('[data-rp]').forEach(b => b.onclick = () => {
+    const r = S.reviews.find(x => x.id === b.dataset.rp), t = D.replyTemplates.find(x => x.id === b.dataset.tp); if (!r || r.reply) return;
+    r.reply = { text: t.text, ts: Date.now() };
+    if (t.fit(r.stars)) {
+      changeRep(1); addXP(2); SFX.ok();
+      if (r.stars <= 3 && Math.random() < 0.45) { r.stars++; r.updated = true; S.ratings.push(r.stars); if (S.ratings.length > 40) S.ratings.shift(); float(640, 300, `💬 Pelanggan memperbarui ulasan jadi ${r.stars}★`, '#0b7a5a'); }
+      else if (Math.random() < 0.4) { S.ratings.push(Math.min(5, r.stars + 1)); if (S.ratings.length > 40) S.ratings.shift(); }
+    } else { changeRep(-1); SFX.err(); float(640, 300, 'Balasan kurang pas dengan ulasannya 😕', '#d84343'); }
+    save(); openReviews(filter);
+  });
+  bindClose();
+}
+
+// ---- prestasi, cabang 2, kuis, login harian ----
+function checkAch() {
+  for (const a of D.achievements) if (!S.ach[a.id] && a.test(S, avgRating())) { S.ach[a.id] = S.day; S.diamonds += a.dia; if (floats) float(640, 270, `🏅 Prestasi: ${a.name}! +${a.dia} 💎`, '#6a1b9a'); SFX.level(); }
+}
+function openAchievements() {
+  const b = D.branch2, pl = Math.min(1, S.level / b.level), po = Math.min(1, S.stats.totalOmset / b.omset);
+  modal(`<h2>🏅 Prestasi</h2><div class="grid3">${D.achievements.map(a => `<div class="card ach ${S.ach[a.id] ? 'got' : ''}"><span class="aicon">${a.icon}</span><div><b>${a.name}</b><br><span class="muted">${a.desc} · +${a.dia} 💎</span></div></div>`).join('')}</div>
+    <h3>🏬 Cabang ke-2 — segera hadir</h3><div class="card"><b>Buka cabang baru di kota lain</b> <span class="muted">(fitur berikutnya)</span><br>
+      Syarat: Level ${b.level} <div class="hbar wide"><div style="width:${pl * 100}%"></div></div> Total omset ${rpShort(b.omset)} <div class="hbar wide"><div style="width:${po * 100}%"></div></div>
+      <span class="muted">Progresmu: Lv ${S.level} · omset ${rpShort(S.stats.totalOmset)}</span></div>
+    <div class="row end"><button class="btn sec" id="bk">Kembali</button>${closeBtn()}</div>`, true);
+  $('#bk').onclick = openMenu; bindClose();
+}
+function openQuiz() {
+  if (S.quizDay === S.day) return openMissions();
+  const q = D.quiz[(S.day * 7 + (S.stats.quizOk || 0)) % D.quiz.length], order = shuffle([0, 1, 2]);
+  modal(`<h2>🎓 Kuis Farmasi Harian</h2><p><b>${q.q}</b></p>${order.map(i => `<button class="opt" data-qa="${i}">${q.a[i]}</button>`).join('')}<div class="disc">Edukasi umum, bukan acuan medis.</div>`);
+  $$('[data-qa]').forEach(b => b.onclick = () => {
+    const ok = +b.dataset.qa === q.c; S.quizDay = S.day;
+    if (ok) { S.cash += 50000; addXP(10); S.stats.quizOk++; SFX.ok(); } else SFX.err();
+    checkAch(); save();
+    modal(`<h2>${ok ? '✅ Benar! +Rp50.000 · +10 XP' : '❌ Kurang tepat'}</h2><div class="card">Jawaban: <b>${q.a[q.c]}</b><br>${q.e}</div><div class="row end"><button class="btn" id="x">Lanjut</button></div>`); bindClose();
+  });
+}
+function loginReward(next) {
+  const today = wibDate(); if (S.login.last === today) return next();
+  const streak = S.login.last === prevDate(today) ? S.login.streak % 7 + 1 : 1, r = D.loginRewards[streak - 1];
+  modal(`<h2>📅 Hadiah Login Harian</h2><p>Buka apotek tiap hari berturut-turut — hadiah pasti, tanpa undian.</p><div class="streak">${D.loginRewards.map((x, i) => `<div class="sday ${i + 1 < streak ? 'past' : i + 1 === streak ? 'now' : ''}"><b>Hari ${i + 1}</b><span>${x.cash ? rpShort(x.cash) : ''}${x.cash && x.diamonds ? '<br>' : ''}${x.diamonds ? x.diamonds + ' 💎' : ''}</span></div>`).join('')}</div>
+    <div class="row end"><button class="btn gold" id="claim">Ambil hadiah hari ke-${streak}</button></div>`);
+  $('#claim').onclick = () => { S.login = { last: today, streak, best: Math.max(S.login.best, streak) }; S.cash += r.cash || 0; S.diamonds += r.diamonds || 0; SFX.level(); checkAch(); save(); closeModal(); next(); };
+}
+
+// ---- merchandise (gambar) ----
+function drawMerch(g, m) {
+  const x = m.x, b = 575;
+  if (m.id === 'standee') { g.fillStyle = 'rgba(0,0,0,.15)'; g.beginPath(); g.ellipse(x, b, 26, 6, 0, 0, 7); g.fill(); rr(g, x - 3, b - 30, 6, 30, 2, '#90a4ae'); rr(g, x - 26, b - 96, 52, 70, 6, '#e53935'); rr(g, x - 22, b - 92, 44, 18, 4, '#fff'); txt(g, 'PROMO', x, b - 83, 10, '#e53935'); A.product(g, 'bottle', '#ffb300', x - 8, b - 34, 26); A.product(g, 'box', '#43a047', x + 10, b - 34, 22); txt(g, 'HEMAT!', x, b - 66, 8, '#fff'); }
+  else if (m.id === 'endcap') { box3d(g, x - 45, b - 26, b, 90, 62, '#eceff1', '#fafafa', '#b0bec5'); rr(g, x - 45, b - 62, 90, 12, [3, 3, 0, 0], '#ef6c00'); txt(g, 'PILIHAN SEHAT', x, b - 56, 7.5, '#fff'); for (let t = 0; t < 2; t++) for (let k = 0; k < 6; k++) A.product(g, ['box', 'bottle', 'jar'][k % 3], ['#ef6c00', '#43a047', '#1e88e5', '#8d6e63', '#d81b60', '#00897b'][k], x - 37 + k * 15, b - 26 - t * 20 + 22 - 22, 15); }
+  else if (m.id === 'booth') { box3d(g, x - 50, b - 22, b, 100, 34, '#ef6c00', '#ffcc80', '#e65100'); rr(g, x - 54, b - 110, 6, 80, 2, '#bf360c'); rr(g, x + 48, b - 110, 6, 80, 2, '#bf360c'); rr(g, x - 58, b - 116, 116, 24, 8, '#ffb300'); txt(g, '🍊 BOOTH VITAMIN', x, b - 104, 10, '#3e2723'); for (let k = 0; k < 5; k++) A.product(g, 'bottle', ['#ff9800', '#fdd835', '#ef6c00', '#ffa726', '#f57c00'][k], x - 36 + k * 18, b - 56, 20); txt(g, 'GRATIS KONSULTASI', x, b - 16, 8, '#fff'); }
+  else if (m.id === 'kids') { poly(g, [[x - 56, b], [x + 50, b], [x + 62, b - 30], [x - 44, b - 30]], '#81d4fa'); for (let k = 0; k < 4; k++) poly(g, [[x - 56 + k * 26.5, b], [x - 30 + k * 26.5, b], [x - 18 + k * 26.5 + 0, b - 30], [x - 44 + k * 26.5, b - 30]], k % 2 ? '#ffcc80' : '#a5d6a7'); rr(g, x - 30, b - 34, 14, 14, 2, '#e53935'); rr(g, x - 14, b - 34, 14, 14, 2, '#1e88e5'); rr(g, x - 22, b - 48, 14, 14, 2, '#fdd835'); g.fillStyle = '#8d6e63'; g.beginPath(); g.arc(x + 24, b - 30, 10, 0, 7); g.fill(); g.beginPath(); g.arc(x + 17, b - 39, 4, 0, 7); g.arc(x + 31, b - 39, 4, 0, 7); g.fill(); rr(g, x - 40, b - 82, 80, 18, 8, '#ab47bc'); txt(g, 'POJOK ANAK', x, b - 73, 9, '#fff'); }
+  else if (m.id === 'tensi') { box3d(g, x - 34, b - 20, b, 68, 30, '#ffffff', '#eceff1', '#b0bec5'); A.product(g, 'device', '#1e88e5', x - 10, b - 30, 22); rr(g, x + 36, b - 30, 20, 30, 4, '#90a4ae'); rr(g, x + 34, b - 48, 24, 20, 4, '#78909c'); rr(g, x - 46, b - 92, 92, 20, 8, '#1565c0'); txt(g, '🩺 CEK TENSI GRATIS', x, b - 82, 8.5, '#fff'); }
+  else if (m.id === 'chiller') { const cx = 935, cb = 478; box3d(g, cx, cb - 22, cb, 48, 78, '#cfd8dc', '#eceff1', '#90a4ae'); rr(g, cx + 4, cb - 72, 40, 66, 3, '#0d2b3e'); for (let t = 0; t < 3; t++) { g.fillStyle = '#b0bec5'; g.fillRect(cx + 5, cb - 50 + t * 20, 38, 2); for (let k = 0; k < 4; k++) A.product(g, 'pet', ['#29b6f6', '#66bb6a', '#ffca28', '#ef5350'][k], cx + 10 + k * 9.5, cb - 51 + t * 20, 15); } g.fillStyle = 'rgba(129,212,250,.3)'; g.fillRect(cx + 4, cb - 72, 40, 66); txt(g, '❄ DINGIN', cx + 24, cb - 75, 7, '#0277bd'); }
+}
+
+// ---- AKUN, SIMPAN AWAN & PERINGKAT ----
+let BK = null, pendingNext = null, authEmail = '';
+const AUTH_ERR = { 'auth/invalid-email': 'Format email tidak valid.', 'auth/email-already-in-use': 'Email sudah terdaftar — silakan Masuk.', 'auth/weak-password': 'Password minimal 6 karakter.', 'auth/invalid-credential': 'Email atau password salah.', 'auth/wrong-password': 'Email atau password salah.', 'auth/user-not-found': 'Akun tidak ditemukan.', 'auth/too-many-requests': 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.', 'auth/network-request-failed': 'Tidak ada koneksi internet.', 'auth/missing-password': 'Isi password.', 'auth/operation-not-allowed': 'Login email belum diaktifkan di server.', 'local/unavailable': 'Server akun belum tersedia. Main sebagai tamu dulu.' };
+const authErr = e => AUTH_ERR[e && e.code] || ('Gagal: ' + ((e && (e.code || e.message)) || 'coba lagi'));
+function loading(msg) { modal(`<div class="center" style="padding:40px"><div class="spinner"></div><h2>${msg}</h2></div>`); }
+function validateName(raw, min = 3) {
+  const n = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (n.length < min) return { err: `Minimal ${min} karakter.` };
+  if (n.length > 24) return { err: 'Maksimal 24 karakter.' };
+  if (!/^[\p{L}\p{N} .,'&-]+$/u.test(n)) return { err: "Hanya huruf, angka, spasi dan . , ' & -" };
+  if (!/\p{L}/u.test(n)) return { err: 'Harus mengandung huruf.' };
+  const norm = n.toLowerCase().replace(/[4@]/g, 'a').replace(/3/g, 'e').replace(/[1!|]/g, 'i').replace(/0/g, 'o').replace(/[5$]/g, 's').replace(/7/g, 't');
+  const tokens = norm.split(/[^a-z]+/).filter(Boolean), joined = tokens.join('');
+  if (D.badWords.some(w => w.length <= 4 ? tokens.includes(w) : joined.includes(w))) return { err: 'Nama mengandung kata yang tidak pantas.' };
+  return { ok: n };
+}
+function authScreen(tab = 'masuk', msg = '') {
+  const local = !BK || BK.mode === 'local';
+  modal(`<div class="auth"><div class="aleft"><div class="logo">✚</div><h1>Apotek Sehat Mart</h1><p>Simulator apotek supermarket: layani resep & swamedikasi, tawarkan produk pendamping, rekrut SPG, renovasi, dan kejar <b>peringkat omset bulanan</b> melawan semua pemain!</p>
+      <ul><li>☁️ Progres tersimpan di akun — main di HP mana pun</li><li>🏆 Juara 1/2/3 tiap bulan dapat bonus omset + 💎</li><li>🚫 Tanpa iklan</li></ul><div class="disc">Game ini hiburan/edukasi, bukan acuan medis.</div><p class="muted">Versi ${GAME_VERSION}${BK && BK.mode === 'mock' ? ' · MOCK (uji lokal)' : ''}</p></div>
+    <div class="aright">${local ? `<div class="demo">📴 ${BK && BK.reason === 'offline' ? 'Sedang offline' : 'Server akun belum tersedia'} — kamu tetap bisa <b>main sebagai tamu</b>; progres disimpan di perangkat ini.</div>` : ''}
+      <div class="tabs"><button class="btn small ${tab === 'masuk' ? '' : 'sec'}" data-at="masuk">🔐 Masuk</button><button class="btn small ${tab === 'daftar' ? '' : 'sec'}" data-at="daftar">📝 Daftar akun baru</button></div>
+      <label class="lbl">Email<input class="inp" id="em" type="email" autocomplete="email" inputmode="email" placeholder="nama@email.com" value="${esc(authEmail)}"></label>
+      <label class="lbl">Password<input class="inp" id="pw" type="password" autocomplete="${tab === 'daftar' ? 'new-password' : 'current-password'}" placeholder="minimal 6 karakter"></label>
+      ${tab === 'daftar' ? '<label class="lbl">Ulangi password<input class="inp" id="pw2" type="password" autocomplete="new-password"></label>' : ''}
+      <div id="amsg" class="amsg">${esc(msg)}</div>
+      <button class="btn" id="go" ${local ? 'disabled' : ''}>${tab === 'daftar' ? '📝 Daftar & buat apotek' : '🔐 Masuk'}</button>
+      ${tab === 'masuk' ? `<button class="link" id="forgot" ${local ? 'disabled' : ''}>Lupa password?</button>` : ''}
+      <div class="or"><span>atau</span></div>
+      <button class="btn sec" id="guest">👤 Main sebagai tamu</button>
+      <div class="muted" style="font-size:13px">Progres tamu hanya di browser ini & bisa hilang bila data browser dihapus. Nanti bisa daftar email dari Menu — progres tamu ikut dipindahkan.</div></div></div>`, true);
+  const say = (t, bad = true) => { const m = $('#amsg'); m.textContent = t; m.className = 'amsg ' + (bad ? 'bad' : 'good'); };
+  $$('[data-at]').forEach(b => b.onclick = () => { authEmail = $('#em').value; authScreen(b.dataset.at); });
+  const go = async () => {
+    const email = $('#em').value.trim(), pw = $('#pw').value; authEmail = email;
+    if (!/^\S+@\S+\.\S+$/.test(email)) return say('Isi email yang valid.');
+    if (pw.length < 6) return say('Password minimal 6 karakter.');
+    if (tab === 'daftar' && pw !== $('#pw2').value) return say('Ulangi password tidak sama.');
+    $('#go').disabled = true; say('⏳ Memproses…', false);
+    try { const u = tab === 'daftar' ? await BK.signUp(email, pw) : await BK.signIn(email, pw); startUser(u); }
+    catch (e) { say(authErr(e)); $('#go').disabled = false; }
+  };
+  $('#go').onclick = go;
+  $$('.inp').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') go(); });
+  if ($('#forgot')) $('#forgot').onclick = async () => {
+    const email = $('#em').value.trim(); if (!/^\S+@\S+\.\S+$/.test(email)) return say('Isi email dulu, lalu ketuk Lupa password.');
+    try { await BK.resetPassword(email); say('📧 Jika email terdaftar, link reset password sudah dikirim. Cek juga folder spam.', false); } catch (e) { say(authErr(e)); }
+  };
+  $('#guest').onclick = () => {
+    modal(`<h2>👤 Main sebagai tamu?</h2><div class="demo">Progres tamu hanya disimpan di browser perangkat ini dan bisa <b>hilang</b> bila data browser dihapus, ganti HP, atau mode penyamaran. Tamu tidak ikut peringkat bulanan.</div>
+      <p>Kamu bisa daftar email kapan saja dari <b>☰ Menu</b>; progres tamu akan dipindahkan ke akunmu.</p>
+      <div class="row end"><button class="btn sec" id="back">Kembali</button><button class="btn" id="ok">Lanjut sebagai tamu</button></div>`);
+    $('#back').onclick = () => authScreen(tab); $('#ok').onclick = startGuest;
+  };
+}
+function nameScreen(st, cb) {
+  modal(`<h2>🏪 Beri nama apotekmu</h2><p>Bebas sesuai keinginanmu! Nama tampil di papan toko & papan peringkat semua pemain.</p>
+    <label class="lbl">Nama apotek (3–24 karakter)<input class="inp" id="an" maxlength="24" value="${esc(st.apotekName)}" placeholder="mis. Apotek Sumber Sehat"></label>
+    <label class="lbl">Nama pemilik / apoteker (opsional)<input class="inp" id="pn" maxlength="24" value="${esc(st.playerName)}" placeholder="Apoteker"></label>
+    <div class="signprev" id="prev"></div><div id="amsg" class="amsg"></div>
+    <div class="row end"><button class="btn" id="ok">Buka Apotek ▶</button></div>`);
+  const upd = () => { const v = $('#an').value.replace(/\s+/g, ' ').trim(); $('#prev').textContent = '✚ ' + (v || 'Nama Apotekmu').toUpperCase(); };
+  $('#an').oninput = upd; upd();
+  $('#ok').onclick = () => {
+    const a = validateName($('#an').value), pnRaw = $('#pn').value.trim(), b = pnRaw ? validateName(pnRaw, 2) : { ok: 'Apoteker' };
+    if (a.err) { $('#amsg').textContent = 'Nama apotek: ' + a.err; $('#amsg').className = 'amsg bad'; return; }
+    if (b.err) { $('#amsg').textContent = 'Nama pemilik: ' + b.err; $('#amsg').className = 'amsg bad'; return; }
+    st.apotekName = a.ok; st.playerName = b.ok; SFX.ok(); cb(st);
+  };
+}
+function importable() {
+  const g = readKey(KEY_GUEST); if (g) return { state: g, keys: [KEY_GUEST], label: 'progres tamu' };
+  const l = readLegacy(); return l ? { state: l.state, keys: [l.key], label: 'progres versi lama' } : null;
+}
+function startGuest() {
+  session = { kind: 'guest', key: KEY_GUEST }; localStorage.setItem('asm_guest', '1');
+  let st = readKey(KEY_GUEST);
+  if (!st) { const l = readLegacy(); if (l) { st = l.state; localStorage.removeItem(l.key); } }
+  if (!st || !st.apotekName) return nameScreen(st || defaultState(), begin);
+  begin(st);
+}
+async function startUser(u) {
+  loading('☁️ Memuat progres akun…');
+  let cloud = null, failed = false;
+  try { cloud = await Promise.race([BK.loadPlayer(u.uid), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))]); } catch (e) { failed = true; console.warn('loadPlayer gagal', e && (e.code || e.message)); }
+  const cache = readKey(KEY_USER(u.uid)); let st = null;
+  if (cloud && cloud.stateJson) { try { st = sanitize(Object.assign(defaultState(), JSON.parse(cloud.stateJson))); } catch (e) {} }
+  if (cache && (!st || (cache.savedAt || 0) > (st.savedAt || 0))) st = cache;
+  if (!st && failed) {
+    modal(`<h2>⚠️ Gagal memuat progres</h2><p>Tidak bisa menghubungi server (offline?). Agar progres akunmu tidak tertimpa, coba lagi saat online.</p><div class="row end"><button class="btn sec" id="out">Keluar</button><button class="btn" id="again">Coba lagi</button></div>`);
+    $('#again').onclick = () => startUser(u); $('#out').onclick = logout; return;
+  }
+  session = { kind: 'user', uid: u.uid, email: u.email, key: KEY_USER(u.uid) }; localStorage.removeItem('asm_guest');
+  if (st) return st.apotekName ? begin(st) : nameScreen(st, begin);
+  const imp = importable();
+  if (!imp) return nameScreen(defaultState(), begin);
+  modal(`<h2>📦 Pindahkan progres ke akun?</h2><p>Ditemukan <b>${imp.label}</b> di perangkat ini:</p>
+    <div class="card">🏪 ${esc(imp.state.apotekName || '(belum bernama)')} · Lv ${imp.state.level} · Hari ${imp.state.day} · Kas ${rp(imp.state.cash)} · 💎 ${imp.state.diamonds}</div>
+    <p class="muted">Jika dipindahkan, progres ini menjadi milik akun <b>${esc(u.email)}</b> dan dihapus dari mode tamu.</p>
+    <div class="row end"><button class="btn sec" id="fresh">Mulai baru</button><button class="btn" id="imp">📦 Pindahkan</button></div>`);
+  $('#imp').onclick = () => { imp.keys.forEach(k => localStorage.removeItem(k)); imp.state.notice = imp.state.notice || null; nameScreen(imp.state, begin); };
+  $('#fresh').onclick = () => nameScreen(defaultState(), begin);
+}
+function begin(st) {
+  S = sanitize(st); rollMonth(); staticKey = ''; spriteCache.clear(); newDay(); save();
+  if (session.kind === 'user') { cloudSave(true); submitLB(); }
+  closeModal();
+  const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward];
+  const go = () => { const f = steps.shift(); if (f) f(go); }; go();
+}
+async function logout() {
+  if (session && session.kind === 'user') { save(); loading('☁️ Menyimpan…'); await Promise.race([cloudSave(true), new Promise(r => setTimeout(r, 5000))]); }
+  try { if (BK) await BK.signOut(); } catch (e) {}
+  session = null; localStorage.removeItem('asm_guest'); location.reload();
+}
+async function cloudSave(force) {
+  if (!session || session.kind !== 'user' || !BK) return false;
+  if (!cloudDirty && !force) return true;
+  cloudDirty = false; lastCloud = performance.now();
+  try {
+    await BK.savePlayer(session.uid, { stateJson: JSON.stringify(S), apotekName: S.apotekName, name: S.playerName || 'Apoteker', level: S.level, clientSavedAt: S.savedAt, version: GAME_VERSION, claimed: S.claimed });
+    syncState = 'ok'; return true;
+  } catch (e) { cloudDirty = true; syncState = 'err'; console.warn('Sinkron gagal', e && (e.code || e.message)); return false; }
+}
+async function submitLB() {
+  if (!session || session.kind !== 'user' || !BK) return false;
+  try { await BK.submitLeaderboard(S.month, session.uid, { name: S.playerName || 'Apoteker', apotekName: S.apotekName, omset: Math.round(S.monthOmset), level: S.level }); return true; }
+  catch (e) { console.warn('Peringkat gagal', e && (e.code || e.message)); return false; }
+}
+async function rewardCheck(next) {
+  const lm = S.lastMonth;
+  if (!lm || S.claimed[lm.month] || !session || session.kind !== 'user') return next();
+  let top; try { top = await BK.getTop(lm.month, 3); } catch (e) { return next(); }
+  const i = (top || []).findIndex(e => e.uid === session.uid);
+  if (i < 0 || i > 2) { S.claimed[lm.month] = 'checked'; save(); cloudSave(true); return next(); }
+  const r = D.leaderboardRewards[i], base = Math.min(top[i].omset, lm.omset || top[i].omset), bonus = Math.round(base * r.pct / 1000) * 1000;
+  S.cash += bonus; S.diamonds += r.diamonds; S.claimed[lm.month] = 'rank' + (i + 1); S.stats.podium++; checkAch(); save(); cloudSave(true); SFX.level();
+  modal(`<h2>🏆 Selamat! Juara ${i + 1} ${monthName(lm.month)}</h2><div class="card center"><div style="font-size:60px">${['🥇', '🥈', '🥉'][i]}</div>Omset bulananmu ${rp(base)}<br>Bonus <b>${Math.round(r.pct * 100)}%</b> = <b class="price">${rp(bonus)}</b> + <b>${r.diamonds} 💎</b></div><div class="row end"><button class="btn gold" id="ok">Ambil hadiah</button></div>`);
+  $('#ok').onclick = () => { closeModal(); next(); };
+}
+async function openLeaderboard(tab = 'now') {
+  const m = tab === 'now' ? monthKey() : (S.lastMonth ? S.lastMonth.month : prevMonth(monthKey()));
+  const today = wibDate(), [yy, mm] = today.split('-').map(Number), daysLeft = new Date(Date.UTC(yy, mm, 0)).getUTCDate() - Number(today.slice(8));
+  const head = `<h2>🏆 Peringkat Omset Bulanan</h2><div class="tabs"><button class="btn small ${tab === 'now' ? '' : 'sec'}" data-lt="now">${monthName(monthKey())}</button><button class="btn small ${tab === 'prev' ? '' : 'sec'}" data-lt="prev">Bulan lalu</button>
+    <span class="pill dark">🥇 30% · 🥈 20% · 🥉 15% omset + 5 💎</span></div>`;
+  const bind = () => { $$('[data-lt]').forEach(b => b.onclick = () => openLeaderboard(b.dataset.lt)); if ($('#login')) $('#login').onclick = () => { save(); authScreen('daftar'); }; bindClose(); };
+  if (!session || session.kind !== 'user' || !BK || BK.mode === 'local') {
+    modal(`${head}<div class="card">Peringkat online hanya untuk pemain dengan <b>akun email</b>. Omset bulan ini (tamu): <b>${rp(S.monthOmset)}</b>.</div>
+      ${BK && BK.mode !== 'local' ? '<div class="row"><button class="btn" id="login">📝 Daftar / Masuk untuk ikut peringkat</button></div>' : '<p class="muted">Server akun belum tersedia / offline.</p>'}<div class="row end">${closeBtn()}</div>`); return bind();
+  }
+  loading('🏆 Memuat peringkat…');
+  try {
+    if (tab === 'now') await submitLB();
+    const top = await BK.getTop(m, 50); const meIdx = top.findIndex(e => e.uid === session.uid);
+    let myRank = meIdx >= 0 ? meIdx + 1 : null, myEntry = meIdx >= 0 ? top[meIdx] : await BK.getEntry(m, session.uid);
+    if (!myRank && myEntry) myRank = await BK.getMyRank(m, session.uid, myEntry.omset);
+    const row = (e, k) => `<div class="lrow ${e.uid === session.uid ? 'me' : ''}"><span class="lrank">${k <= 3 ? ['🥇', '🥈', '🥉'][k - 1] : k}</span><div style="flex:1"><b>${esc(e.apotekName)}</b><br><span class="muted">${esc(e.name)} · Lv ${e.level | 0}</span></div><b class="price">${rp(e.omset)}</b></div>`;
+    modal(`${head}<p class="muted">${tab === 'now' ? `Bulan berjalan (WIB) · sisa ${daysLeft} hari. Hadiah dibagikan saat kamu login di bulan berikutnya.` : `Hasil akhir ${monthName(m)}.`} Omset dihitung maksimal ${rpShort(D.omsetDayCap(S.level))}/hari game.</p>
+      <div class="lb">${top.map((e, i) => row(e, i + 1)).join('') || '<p class="muted">Belum ada pemain di bulan ini.</p>'}</div>
+      ${meIdx < 0 && myEntry ? `<div class="lsep">⋯</div>${row({ ...myEntry, uid: session.uid }, myRank || '?')}` : ''}
+      <div class="row between"><span class="muted">Peringkatmu: <b>${myRank ? '#' + myRank : '—'}</b></span>${closeBtn()}</div>`, true);
+  } catch (e) { modal(`${head}<div class="demo">Gagal memuat peringkat (${esc(e.code || e.message)}). Coba lagi saat online.</div><div class="row end">${closeBtn()}</div>`); }
+  bind();
+}
+function syncChip() {
+  const el = $('#sync'); if (!el) return;
+  const t = !session ? '' : session.kind === 'guest' ? '👤 Tamu (lokal)' : syncState === 'err' ? '⚠️ Belum tersinkron' : '☁️ Tersimpan online';
+  if (el.textContent !== t) { el.textContent = t; el.className = session && session.kind === 'user' && syncState !== 'err' ? 'ok' : 'warn'; }
+}
+
 // ---------- LOOP ----------
 function tick(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000 || 0); lastT = now;
@@ -872,21 +1285,29 @@ function tick(now) {
       if (spawnT <= 0) {
         const wasEmpty = !customers.some(c => c.x < 110); spawnCustomer(); if (wasEmpty) SFX.chime();
         const base = Math.max(2.4, 7.2 - S.rep / 25 - S.shelves * 0.18 - S.level * 0.1 - Math.min(1.2, S.members * 0.03));
-        spawnT = base * (isRush() ? 0.45 : 1) * rnd(0.7, 1.3);
+        spawnT = base / trafficMult() * (isRush() ? 0.45 : 1) * rnd(0.7, 1.3);
       }
       if (isRush() && !day.rushShown) { day.rushShown = true; SFX.chime(); }
       if (day.t >= day.len) day.ended = true;
     } else if (!day.reportShown && (!customers.length || day.t > day.len + 40)) { customers = []; endDayReport(); }
     if (delivery.busy > 0) { delivery.busy -= dt; if (delivery.busy <= 0) { delivery.busy = 0; if (delivery.reward) { earn(delivery.reward, 1190, 590); addXP(12); changeRep(1); day.delivered++; SFX.ding(); } } }
-    updateCustomers(dt);
+    updateCustomers(dt); updateCleaner(dt); updateDirt();
+    if (day.inspAt && !day.inspDone && day.t >= day.inspAt && !day.ended) { float(640, 330, '📋 Inspeksi datang!', '#1565c0'); runInspection(); }
   }
+  if (session && now - lastAuto > 20000) { lastAuto = now; save(); if (session.kind === 'user') cloudSave(); }
+  syncChip();
   ctx.setTransform(K, 0, 0, K, 0, 0);
   drawStatic(); drawDynamicWall(now); drawScene(); drawOverlay(); drawFloats(paused ? 0 : dt); updateHUD();
   requestAnimationFrame(tick);
 }
 
 newDay(); fit();
-if (!S.tutorialDone || S.notice) tutorial();
 requestAnimationFrame(t => { lastT = t; tick(t); });
-window.__game = { version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
+(async function boot() { // tunggu backend.js (ES module), lalu login / tamu
+  loading('Menyiapkan apotek…');
+  BK = await new Promise(r => { if (window.Backend) return r(window.Backend); const t = setTimeout(() => r(window.Backend || null), location.protocol === 'file:' ? 1500 : 12000); addEventListener('backend-ready', () => { clearTimeout(t); r(window.Backend); }, { once: true }); });
+  let u = null; try { u = BK ? await BK.waitAuth() : null; } catch (e) {}
+  if (u) startUser(u); else if (localStorage.getItem('asm_guest') === '1') startGuest(); else authScreen();
+})();
+window.__game = { get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
 })();

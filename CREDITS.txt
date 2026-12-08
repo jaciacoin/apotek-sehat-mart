@@ -7,6 +7,7 @@ Tidak ada aset gambar pihak ketiga, tidak ada aset berbayar.
 
 Suara: dibuat langsung dengan Web Audio API (oscillator) di game.js, tanpa file audio pihak ketiga.
 Emoji hanya dipakai untuk ikon tombol/HUD (font emoji perangkat).
+Backend akun: Firebase JS SDK 10.14.1 (Google), dimuat dari CDN resmi gstatic.com.
 Font: memakai font sistem (Nunito bila terpasang, selain itu Segoe UI/Roboto/sans-serif).
 
 Semua merek obat & produk di dalam game adalah FIKTIF.

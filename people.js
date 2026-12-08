@@ -7,7 +7,7 @@ window.People = (() => {
   const PANTS = ['#37474f', '#263238', '#3e2723', '#1a237e', '#455a64', '#4e342e'];
   const pick = a => a[Math.floor(Math.random() * a.length)];
 
-  function make(type) {
+  function make(type, opt = {}) {
     const L = { type, skin: pick(SKINS), hair: pick(HAIR), shirt: pick(SHIRT), pants: pick(PANTS), shoes: '#222', scale: 1 };
     switch (type) {
       case 'ibu_hijab': Object.assign(L, { hijab: pick(HIJAB), dress: true, shirt: pick(SHIRT) }); break;
@@ -21,6 +21,8 @@ window.People = (() => {
       case 'anak': Object.assign(L, { scale: 0.74, hairStyle: pick(['short', 'long']), shirt: '#ffffff', pants: '#c62828', school: true, bag: '#1565c0' }); break;
       case 'apoteker': Object.assign(L, { hijab: '#ffffff', coat: true, glasses: true, shirt: '#4db6ac', skin: '#ecbf9c' }); break;
       case 'kasir': Object.assign(L, { hairStyle: 'short', shirt: '#0b7a5a', skin: '#c98a62', cap: '#0b7a5a' }); break;
+      case 'spg': Object.assign(L, Math.random() < 0.5 ? { hijab: shade(opt.uniform || '#e91e63', 0.75) } : { hairStyle: 'long', hair: pick(HAIR) }, { shirt: opt.uniform || '#e91e63', pants: '#263238', sash: '#ffffff', tag: true, skin: pick(SKINS.slice(0, 4)) }); break;
+      case 'cleaner': Object.assign(L, { hairStyle: 'short', shirt: '#607d8b', pants: '#37474f', cap: '#455a64', mop: true, tag: true }); break;
       default: L.hairStyle = 'short';
     }
     if (!L.hijab && !L.hairStyle) L.hairStyle = 'short';
@@ -61,6 +63,9 @@ window.People = (() => {
     if (L.hoodie) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-3, top + 4); ctx.lineTo(-3, top + 12); ctx.moveTo(3, top + 4); ctx.lineTo(3, top + 12); ctx.stroke(); rr(ctx, -7, top + 15, 14, 6, 2, shade(L.shirt, 0.78)); }
     if (L.pregnant) { ctx.fillStyle = shade(L.shirt, 1.08); ctx.beginPath(); ctx.ellipse(0, top + 22, 12, 10, 0, 0, Math.PI * 2); ctx.fill(); }
     if (L.bag) { rr(ctx, 9, top + 6, 7, 16, 2, L.bag); }
+    if (L.sash) { ctx.save(); ctx.beginPath(); ctx.roundRect(-12, top + 2, 24, 25, 7); ctx.clip(); ctx.strokeStyle = L.sash; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-12, top + 2); ctx.lineTo(12, top + 26); ctx.stroke(); ctx.restore(); }
+    if (L.tag) { rr(ctx, 3, top + 7, 7, 4, 1, '#ffffff'); }
+    if (L.mop) { ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-16, top + 10); ctx.lineTo(-24 + sw * 3, -2); ctx.stroke(); rr(ctx, -32 + sw * 3, -5, 16, 5, 2, '#90caf9'); }
     // lengan
     const armCol = L.coat ? '#ffffff' : L.shirt;
     if (L.baby) {
