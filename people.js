@@ -20,6 +20,7 @@ window.People = (() => {
       case 'hamil': Object.assign(L, Math.random() < 0.7 ? { hijab: pick(HIJAB) } : { hairStyle: 'long' }, { dress: true, pregnant: true }); break;
       case 'anak': Object.assign(L, { scale: 0.74, hairStyle: pick(['short', 'long']), shirt: '#ffffff', pants: '#c62828', school: true, bag: '#1565c0' }); break;
       case 'apoteker': Object.assign(L, { hijab: '#ffffff', coat: true, glasses: true, shirt: '#4db6ac', skin: '#ecbf9c' }); break;
+      case 'pendamping': Object.assign(L, Object.assign({ coat: true, tag: true, glasses: true, steth: true, shirt: opt.uniform || '#1565c0', trim: opt.trim || '#90caf9', skin: opt.skin || '#ecbf9c' }, opt.hair ? { hairStyle: opt.hair } : { hijab: opt.hijab || '#ffffff' })); break;
       case 'kasir': Object.assign(L, { hairStyle: 'short', shirt: '#0b7a5a', skin: '#c98a62', cap: '#0b7a5a' }); break;
       case 'spg': Object.assign(L, Math.random() < 0.5 ? { hijab: shade(opt.uniform || '#e91e63', 0.75) } : { hairStyle: 'long', hair: pick(HAIR) }, { shirt: opt.uniform || '#e91e63', pants: '#263238', sash: '#ffffff', tag: true, skin: pick(SKINS.slice(0, 4)) }); break;
       case 'cleaner': Object.assign(L, { hairStyle: 'short', shirt: '#607d8b', pants: '#37474f', cap: '#455a64', mop: true, tag: true }); break;
@@ -57,6 +58,8 @@ window.People = (() => {
     if (L.coat) { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-13, top + 3); ctx.lineTo(13, top + 3); ctx.lineTo(14, -10); ctx.lineTo(-14, -10); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#cfd8dc'; ctx.lineWidth = 1; ctx.stroke(); }
     rr(ctx, -12, top + 2, 24, 25, 7, L.coat ? '#ffffff' : L.hoodie ? shade(L.shirt, 0.9) : L.shirt);
     if (L.coat) { rr(ctx, -4, top + 3, 8, 14, 2, L.shirt); ctx.strokeStyle = '#b0bec5'; ctx.beginPath(); ctx.moveTo(0, top + 17); ctx.lineTo(0, -12); ctx.stroke(); rr(ctx, 4, top + 10, 6, 4, 1, '#1e88e5'); }
+    if (L.trim) { ctx.strokeStyle = L.trim; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-13, top + 3); ctx.lineTo(-14, -10); ctx.moveTo(13, top + 3); ctx.lineTo(14, -10); ctx.stroke(); rr(ctx, -12, -13, 24, 3, 1.5, L.trim); }
+    if (L.steth) { ctx.strokeStyle = '#37474f'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-6, top + 3); ctx.quadraticCurveTo(-8, top + 22, 0, top + 24); ctx.quadraticCurveTo(8, top + 22, 6, top + 3); ctx.stroke(); ctx.fillStyle = '#90a4ae'; ctx.beginPath(); ctx.arc(0, top + 24.5, 2.4, 0, 7); ctx.fill(); }
     if (L.batik) { ctx.fillStyle = 'rgba(255,255,255,.28)'; for (let i = -9; i < 10; i += 6) for (let j = top + 6; j < top + 24; j += 6) { ctx.beginPath(); ctx.arc(i, j, 1.6, 0, 7); ctx.fill(); } }
     if (L.tie) { ctx.fillStyle = L.tie; ctx.beginPath(); ctx.moveTo(-2.5, top + 4); ctx.lineTo(2.5, top + 4); ctx.lineTo(3, top + 18); ctx.lineTo(0, top + 21); ctx.lineTo(-3, top + 18); ctx.closePath(); ctx.fill(); }
     if (L.school) { ctx.fillStyle = '#c62828'; ctx.fillRect(-12, top + 22, 24, 4); }

@@ -12,7 +12,7 @@
 //   menyinkron ulang ke server utama saat pulih. Data tidak dihapus dari antrean sebelum server utama menerima.
 const SDK = '10.14.1';
 const CDN = `https://www.gstatic.com/firebasejs/${SDK}/`;
-const V = '5.0.0';
+const V = '5.1.0';
 const params = new URLSearchParams(location.search);
 const isLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
 const WAL_KEY = 'asm_wal_v5';

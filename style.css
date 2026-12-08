@@ -171,3 +171,8 @@ img.badge{width:56px;height:56px;flex:none}img.badge.big{width:96px;height:96px}
 .shelfset select{font:inherit;font-size:13px;padding:5px;border-radius:8px;border:2px solid #cfe3dc;max-width:100%}
 #netbanner{position:absolute;left:50%;transform:translateX(-50%);top:48px;z-index:30;background:#fff3e0;border:2px solid #fb8c00;color:#6d3b00;font-weight:900;font-size:14px;border-radius:12px;padding:6px 14px;pointer-events:none;box-shadow:0 3px 10px rgba(0,0,0,.15)}
 #netbanner.hidden{display:none}
+/* v5.1 */
+.save{display:inline-block;background:#e8f5e9;color:#1b5e20;border:1.5px solid #81c784;font-size:11px;font-weight:900;border-radius:8px;padding:2px 6px;vertical-align:middle;white-space:nowrap}
+.save.excl{background:linear-gradient(90deg,#7b1fa2,#c2185b);color:#fff;border-color:transparent}
+.card.cmp{background:linear-gradient(135deg,#fff8e1,#fbf3ff);border-color:#ce93d8}
+img.cport{width:84px;height:112px;flex:none;align-self:flex-start;background:radial-gradient(circle at 50% 80%,#e3f2fd,transparent 70%);border-radius:12px}

@@ -6,10 +6,15 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function isDev() { return signedIn() && request.auth.token.email != null && request.auth.token.email.lower() == 'dekasaputra1197@gmail.com' && request.auth.token.email_verified == true; }
+    // v5.1: field `wallet` hanya boleh ditulis server pembayaran (klien tidak boleh membuat/ubah).
+    function walletUntouched() {
+      return resource == null ? !('wallet' in request.resource.data) : !request.resource.data.diff(resource.data).affectedKeys().hasAny(['wallet']);
+    }
     // Simpanan pemain: hanya pemilik akun.
     match /players/{uid} {
       allow read, delete: if signedIn() && request.auth.uid == uid;
       allow create, update: if signedIn() && request.auth.uid == uid
+        && walletUntouched()
         && request.resource.data.stateJson is string && request.resource.data.stateJson.size() < 400000
         && (!('devGrant1M' in request.resource.data) || request.resource.data.devGrant1M == false || isDev());
     }

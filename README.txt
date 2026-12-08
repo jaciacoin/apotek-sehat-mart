@@ -1,4 +1,4 @@
-APOTEK SEHAT MART v5.0.0 — Simulator Apotek (web, tanpa iklan)
+APOTEK SEHAT MART v5.1.0 — Simulator Apotek (web, tanpa iklan)
 Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 
 Main: https://jaciacoin.github.io/apotek-sehat-mart/  (HP: putar landscape, tombol ⛶ / Tambahkan ke Layar Utama)
@@ -7,6 +7,7 @@ FILE
 - index.html, style.css   : tampilan & skala layar (1280x720 landscape)
 - data.js                 : produk, kategori, resep, kasus swamedikasi, tema, kendaraan
 - data4.js                : v4 — SPG, merchandise, paket permata, teks ulasan, event mingguan, kuis, prestasi, hadiah login, filter kata kasar
+- data51.js               : v5.1 — kurs 💎 baru (tukar Rp12.500), Apoteker Pendamping, Prime Pass, Koleksi Premium, batas 💎 gratis
 - data5.js                : v5 — kurs permata baru, kenaikan biaya, 11 kategori + 50 produk baru, fitur khusus 💎, bingkai & logo, SPG premium, tema eksklusif
 - game.js                 : logika game (classic script)
 - backend.js              : ES module — Firebase Auth + Firestore (utama), antrean tulis lokal (WAL) + retry + failover ke Supabase / antrean HP
@@ -112,3 +113,13 @@ TOP-UP QRIS / VIRTUAL ACCOUNT (disiapkan, BELUM aktif)
 
 PENGUJIAN LOKAL (hanya di localhost): ?local=1 = paksa mode tamu, ?mock=1 = backend tiruan di localStorage
   (localStorage asm_mock_fail = 'quota' untuk simulasi kuota habis).
+
+
+========================================================================
+v5.1.0 — APOTEKER PENDAMPING, TANPA 💎 GRATIS, 💎 JAUH LEBIH BERNILAI
+- Top-up: sebelum payment-config.js diisi → "Segera hadir" (tombol nonaktif, TIDAK memberi permata; mode demo dihapus).
+- 💎 gratis berulang (naik level +2, misi +1, hari sempurna +1, login) maks 6/hari. Awal akun baru 5 💎.
+- Bayar langsung 1 💎 = Rp37.500 · tukar ke kas 1 💎 = Rp12.500 (3×). Harga kas item progres ×1,15. Bonus +8 XP per 💎, restock 💎 +20% stok.
+- Apoteker Pendamping (👥 Tim): Magang (omset), Senior 150 💎, Ahli 380 💎 (melayani resep/keluhan), Lv1–5, sewa 1 hari 12 💎, seragam 💎.
+- 👑 Prime Pass 7 hari 90 💎 / 30 hari 280 💎 · Koleksi Premium (rak 180 💎) · Diskon Supplier 18 💎.
+- Detail lengkap: design_doc.md bagian 15.

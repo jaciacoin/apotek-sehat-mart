@@ -1,8 +1,8 @@
 // ============================================================
 // HOOK PEMBAYARAN (satu-satunya titik integrasi pembayaran) — v5
 // ------------------------------------------------------------
-// MODE DEMO selama payment-config.js belum diisi (endpoint kosong): tidak ada uang sungguhan, tidak ada SDK.
-// MODE NYATA (setelah Deka mendaftar merchant & deploy Worker, lihat server/SETUP.md):
+// v5.1: selama payment-config.js belum diisi (endpoint kosong) top-up = "Segera hadir": tombol nonaktif, purchase() tidak memberi apa pun (tidak ada permata gratis).
+// MODE NYATA (setelah merchant terdaftar & Worker di-deploy, lihat server/SETUP.md):
 //   1. purchase(pkg) → POST {endpoint}/create-transaction dengan Firebase ID token (server memverifikasi akun).
 //      Server yang menentukan harga dari ID paket (klien TIDAK mengirim nominal).
 //   2. Server membuat transaksi Midtrans Snap → klien membuka pop-up Snap: pilih QRIS / Virtual Account.
@@ -25,9 +25,9 @@ function loadSnap() {
 }
 window.Payment = {
   get configured() { return configured; },
-  get DEMO_MODE() { return !configured; },
+  get UNAVAILABLE() { return !configured; },
   async purchase(pkg, ctx = {}) {
-    if (!configured) return { ok: true, demo: true, diamonds: pkg.diamonds, cash: pkg.cash || 0 };
+    if (!configured) return { ok: false, unavailable: true }; // v5.1: TIDAK ADA mode demo yang memberi permata. Belum dikonfigurasi = tidak memberi apa pun.
     const { session, BK } = ctx;
     if (!session || session.kind !== 'user' || !BK) throw new Error('Masuk dengan akun email dulu untuk top-up (agar permata tersimpan di akunmu).');
     const token = await BK.getIdToken();
