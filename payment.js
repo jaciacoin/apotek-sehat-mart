@@ -12,7 +12,7 @@ window.Payment = {
   DEMO_MODE: true,
   async purchase(pkg) {
     if (this.DEMO_MODE) {
-      return { ok: true, demo: true, diamonds: pkg.diamonds, coins: pkg.coins || 0 };
+      return { ok: true, demo: true, diamonds: pkg.diamonds, cash: pkg.cash || 0 };
     }
     // TODO: integrasi Midtrans/Xendit di sini.
     throw new Error('Pembayaran belum aktif');

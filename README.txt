@@ -8,5 +8,7 @@ File:
 - index.html, style.css  : tampilan & skala layar (1280x720, landscape)
 - data.js                : produk, kategori, resep, kasus swamedikasi, tema, kendaraan, paket permata
 - game.js                : logika game
+- people.js              : karakter manusia (digambar Canvas)
+- version.json           : versi build
 - payment.js             : SATU-SATUNYA hook pembayaran (sekarang MODE DEMO, tanpa SDK). Nanti diisi Midtrans/Xendit lewat backend.
 Progres disimpan di localStorage browser.
