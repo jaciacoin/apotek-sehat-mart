@@ -1,20 +1,52 @@
 // ============================================================
-// HOOK PEMBAYARAN (satu-satunya titik integrasi pembayaran)
+// HOOK PEMBAYARAN (satu-satunya titik integrasi pembayaran) — v5
 // ------------------------------------------------------------
-// Saat ini MODE DEMO: tidak ada pembayaran sungguhan, tidak ada SDK.
-// Nanti untuk Midtrans / Xendit:
-//   1. Buat backend (server) yang membuat transaksi (Midtrans Snap token / Xendit Invoice).
-//   2. Di purchase(): panggil backend -> buka halaman bayar -> tunggu status SUKSES
-//      yang diverifikasi SERVER (webhook), baru kembalikan { ok: true, diamonds }.
-//   3. Jangan pernah menambah diamond hanya berdasarkan klien (mudah dicurangi).
+// MODE DEMO selama payment-config.js belum diisi (endpoint kosong): tidak ada uang sungguhan, tidak ada SDK.
+// MODE NYATA (setelah Deka mendaftar merchant & deploy Worker, lihat server/SETUP.md):
+//   1. purchase(pkg) → POST {endpoint}/create-transaction dengan Firebase ID token (server memverifikasi akun).
+//      Server yang menentukan harga dari ID paket (klien TIDAK mengirim nominal).
+//   2. Server membuat transaksi Midtrans Snap → klien membuka pop-up Snap: pilih QRIS / Virtual Account.
+//   3. Midtrans memanggil webhook Worker → Worker memverifikasi signature + cek status ke Midtrans
+//      → menambah players/{uid}.wallet di Firestore. Klien HANYA membaca wallet (game.js applyWallet).
+//   Tidak ada server key / signature key / nomor rekening di kode klien.
 // ============================================================
+(() => {
+const cfg = window.PAYMENT_CONFIG || {};
+const configured = !!(cfg.endpoint && cfg.clientKey);
+function loadSnap() {
+  if (window.snap) return Promise.resolve(window.snap);
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = cfg.production ? 'https://app.midtrans.com/snap/snap.js' : 'https://app.sandbox.midtrans.com/snap/snap.js';
+    s.setAttribute('data-client-key', cfg.clientKey);
+    s.onload = () => res(window.snap); s.onerror = () => rej(new Error('Gagal memuat halaman pembayaran'));
+    document.head.appendChild(s);
+  });
+}
 window.Payment = {
-  DEMO_MODE: true,
-  async purchase(pkg) {
-    if (this.DEMO_MODE) {
-      return { ok: true, demo: true, diamonds: pkg.diamonds, cash: pkg.cash || 0 };
-    }
-    // TODO: integrasi Midtrans/Xendit di sini.
-    throw new Error('Pembayaran belum aktif');
+  get configured() { return configured; },
+  get DEMO_MODE() { return !configured; },
+  async purchase(pkg, ctx = {}) {
+    if (!configured) return { ok: true, demo: true, diamonds: pkg.diamonds, cash: pkg.cash || 0 };
+    const { session, BK } = ctx;
+    if (!session || session.kind !== 'user' || !BK) throw new Error('Masuk dengan akun email dulu untuk top-up (agar permata tersimpan di akunmu).');
+    const token = await BK.getIdToken();
+    if (!token) throw new Error('Sesi login habis, silakan masuk lagi.');
+    const r = await fetch(cfg.endpoint.replace(/\/$/, '') + '/create-transaction', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ packageId: pkg.id })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.snapToken) throw new Error(j.error || ('server ' + r.status));
+    const snap = await loadSnap();
+    return new Promise(resolve => {
+      snap.pay(j.snapToken, {
+        onSuccess: () => resolve({ ok: false, pending: true, orderId: j.orderId }), // tetap tunggu webhook (server) — jangan percaya klien
+        onPending: () => resolve({ ok: false, pending: true, orderId: j.orderId }),
+        onError: () => resolve({ ok: false, error: true }),
+        onClose: () => resolve({ ok: false, pending: true, orderId: j.orderId })
+      });
+    });
   }
 };
+})();
