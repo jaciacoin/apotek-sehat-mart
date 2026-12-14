@@ -1,79 +1,84 @@
-Kredit foto — Toko Aset Mewah (web/assets/luxury/)
-Semua foto dari Wikimedia Commons, lisensi bebas yang mengizinkan penggunaan komersial. Diubah: diperkecil ke lebar 800 px, dikonversi WebP; beberapa logo/pelat diburamkan atau dipotong. Nama item di game generik (bukan merek). Foto CC BY-SA: versi hasil ubahan ini juga dirilis dengan CC BY-SA yang sama.
+Kredit foto — Toko Aset Mewah (assets/luxury/)
 
-sportbike.webp
-  Judul : File:BMW S1000 RR Studio.JPG
-  Sumber: https://commons.wikimedia.org/wiki/File:BMW_S1000_RR_Studio.JPG
-  Penulis: Stefan Krause, Germany
-  Lisensi: CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0
-  Perubahan: diperkecil 800px, WebP, logo & tulisan merek diburamkan
+Semua foto dari Wikimedia Commons dengan lisensi bebas (CC0 / CC BY / CC BY-SA) yang mengizinkan penggunaan komersial.
+BUKAN foto katalog resmi pabrikan. Nama item di game generik (bukan merek/model asli).
+Perubahan (v5.5): latar belakang & semua orang/objek lain dihapus otomatis (rembg, model isnet-general-use),
+objek ditempatkan di studio gelap buatan (gradasi, garis emas, bayangan & pantulan), diperkecil ke 1000x625, WebP.
+Logo, tulisan merek & pelat nomor diburamkan bila terlihat. Hasil ubahan dari foto CC BY-SA dirilis dengan lisensi CC BY-SA yang sama.
 
-cruiser.webp
-  Judul : File:DSC 9351 A sleek matte-black cruiser motorcycle parked outdoors its chrome handlebars and round mirror catching the light while another sportbike sits nearby.jpg
-  Sumber: https://commons.wikimedia.org/wiki/File:DSC_9351_A_sleek_matte-black_cruiser_motorcycle_parked_outdoors_its_chrome_handlebars_and_round_mirror_catching_the_light_while_another_sportbike_sits_nearby.jpg
-  Penulis: PattayaPatrol
+sportbike.webp  (Hypersport H-Series)
+  Judul  : File:Kawasaki Ninja H2 2023-12-9.jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3AKawasaki_Ninja_H2_2023-12-9.jpg
+  Penulis: Baoothersks
+  Lisensi: CC BY 4.0 https://creativecommons.org/licenses/by/4.0
+  Perubahan: latar diganti studio, diperkecil, WebP
+
+cruiser.webp  (Cruiser V-Twin Heritage)
+  Judul  : File:Harley Davidson Fat Boy 2018 FLFBS.jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3AHarley_Davidson_Fat_Boy_2018_FLFBS.jpg
+  Penulis: Nitot
   Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
-  Perubahan: diperkecil 800px, WebP, logo tangki/mesin & tulisan motor lain diburamkan
+  Perubahan: latar diganti studio, diperkecil, WebP, logo/tulisan/pelat diburamkan
 
-supercar.webp
-  Judul : File:2022 Lamborghini side profile Huracan STO.jpg
-  Sumber: https://commons.wikimedia.org/wiki/File:2022_Lamborghini_side_profile_Huracan_STO.jpg
-  Penulis: MrWalkr
+supercar.webp  (Supercar V12 Coupe)
+  Judul  : File:Lamborghini Aventador Coupe (32706036185).jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3ALamborghini_Aventador_Coupe_%2832706036185%29.jpg
+  Penulis: Zytonits
+  Lisensi: CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0
+  Perubahan: latar diganti studio, diperkecil, WebP
+
+classic.webp  (Klasik Konvertibel 1959)
+  Judul  : File:Cadillac Eldorado Biarritz (1959) (54802275279).jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3ACadillac_Eldorado_Biarritz_%281959%29_%2854802275279%29.jpg
+  Penulis: Charles from Port Chester, New York
+  Lisensi: CC0 http://creativecommons.org/publicdomain/zero/1.0/deed.en
+  Perubahan: latar diganti studio, diperkecil, WebP
+
+sedan.webp  (Sedan Eksekutif Flagship)
+  Judul  : File:MERCEDES-BENZ S-CLASS (W223) China (30).jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3AMERCEDES-BENZ_S-CLASS_%28W223%29_China_%2830%29.jpg
+  Penulis: Dinkun Chen
   Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
-  Perubahan: diperkecil 800px, WebP, emblem kap & tulisan model diburamkan
+  Perubahan: latar diganti studio, diperkecil, WebP, logo/tulisan/pelat diburamkan
 
-sedan.webp
-  Judul : File:Genesis G70 FL Sport Grey 1.jpg
-  Sumber: https://commons.wikimedia.org/wiki/File:Genesis_G70_FL_Sport_Grey_1.jpg
+suv.webp  (SUV Mewah Long Wheelbase)
+  Judul  : File:Land Rover Range Rover LWB Autobiography L460 Santorini Black (1).jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3ALand_Rover_Range_Rover_LWB_Autobiography_L460_Santorini_Black_%281%29.jpg
   Penulis: Damian B Oh
   Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
-  Perubahan: diperkecil 800px, WebP, emblem & pelat diburamkan
+  Perubahan: latar diganti studio, diperkecil, WebP, logo/tulisan/pelat diburamkan
 
-suv.webp
-  Judul : File:Genesis GV60 1X7A5758.jpg
-  Sumber: https://commons.wikimedia.org/wiki/File:Genesis_GV60_1X7A5758.jpg
-  Penulis: Alexander Migl
+yacht.webp  (Kapal Pesiar 70 m)
+  Judul  : File:Motor yacht Sunrays in Istanbul, March 2024 04.jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3AMotor_yacht_Sunrays_in_Istanbul%2C_March_2024_04.jpg
+  Penulis: Calistemon
   Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
-  Perubahan: diperkecil 800px, WebP, emblem, pelat & papan iklan diburamkan
+  Perubahan: latar diganti studio, diperkecil, WebP
 
-classic.webp
-  Judul : File:Cadillac Series 62 Convertible - 2.jpg
-  Sumber: https://commons.wikimedia.org/wiki/File:Cadillac_Series_62_Convertible_-_2.jpg
-  Penulis: Alf van Beem
+watch2.webp  (Jam Selam Otomatis)
+  Judul  : File:Invicta Mens Automatic Pro Diver Watch 8926 (edited, without background).jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3AInvicta_Mens_Automatic_Pro_Diver_Watch_8926_%28edited%2C_without_background%29.jpg
+  Penulis: Stefan Bellini
   Lisensi: CC0 http://creativecommons.org/publicdomain/zero/1.0/deed.en
-  Perubahan: diperkecil 800px, WebP, dipotong (crop) bagian atas
+  Perubahan: latar diganti studio, diperkecil, WebP, logo/tulisan/pelat diburamkan
 
-yacht.webp
-  Judul : File:Motor yacht 'Davina' in Sozopol port.jpg
-  Sumber: https://commons.wikimedia.org/wiki/File:Motor_yacht_%27Davina%27_in_Sozopol_port.jpg
-  Penulis: Biser Todorov
-  Lisensi: CC BY 4.0 https://creativecommons.org/licenses/by/4.0
-  Perubahan: diperkecil 800px, WebP
+villa.webp  (Villa Tebing Tropis)
+  Judul  : File:Villa Angelina Luxury Suites Infinity Pool.jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3AVilla_Angelina_Luxury_Suites_Infinity_Pool.jpg
+  Penulis: Rio Ubatay
+  Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Perubahan: dipotong & vinyet gelap, diperkecil, WebP
 
-villa.webp
-  Judul : File:Swimming Pool of Lembongan Cliff Villas - 2015.03 - panoramio.jpg
-  Sumber: https://commons.wikimedia.org/wiki/File:Swimming_Pool_of_Lembongan_Cliff_Villas_-_2015.03_-_panoramio.jpg
-  Penulis: rheins
-  Lisensi: CC BY 3.0 https://creativecommons.org/licenses/by/3.0
-  Perubahan: diperkecil 800px, WebP
-
-jet.webp
-  Judul : File:Embraer Phenom 300 VH-NJC (1).jpg
-  Sumber: https://commons.wikimedia.org/wiki/File:Embraer_Phenom_300_VH-NJC_(1).jpg
+jet.webp  (Jet Pribadi)
+  Judul  : File:Embraer Phenom 300 VH-NJC (1).jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3AEmbraer_Phenom_300_VH-NJC_%281%29.jpg
   Penulis: DaHuzyBru
   Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
-  Perubahan: diperkecil 800px, WebP
+  Perubahan: latar diganti studio, diperkecil, WebP, logo/tulisan/pelat diburamkan
 
-tourbillon.webp
-  Judul : File:Spirograph tourbillon.jpg
-  Sumber: https://commons.wikimedia.org/wiki/File:Spirograph_tourbillon.jpg
+tourbillon.webp  (Jam Tourbillon)
+  Judul  : File:Spirograph tourbillon.jpg
+  Sumber : https://commons.wikimedia.org/wiki/File%3ASpirograph_tourbillon.jpg
   Penulis: Mentalitanissarda
   Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
-  Perubahan: diperkecil 800px, WebP
-
-watch2.webp
-  Judul : File:Seiko Prospex SPB143J1.png
-  Sumber: https://commons.wikimedia.org/wiki/File:Seiko_Prospex_SPB143J1.png
-  Penulis: Deerpeter
-  Lisensi: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
-  Perubahan: diperkecil 800px, WebP
+  Perubahan: latar diganti studio, diperkecil, WebP

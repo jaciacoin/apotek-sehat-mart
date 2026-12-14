@@ -2424,7 +2424,7 @@ cv.addEventListener('pointerdown', e => {
   for (let i = 0; i < D.maxShelves; i++) { const r = shelfRect(i); if (inR(r.x, r.y0 - r.h, r.w + SH.dx, r.h + SH.depth)) { if (i < S.shelves) openStock(shelfCat(i)); else openUpgrade('rak'); return; } }
   if (p.x > 955 && p.y < 150) openStock('keras');
 });
-$$('#toolbar button').forEach(b => b.onclick = () => { SFX.click(); ({ toko: openToko, stok: () => openStock(), upgrade: () => openUpgrade(), spg: openSPG, antar: openDelivery, misi: openMissions, ulasan: openReviews, rank: openLeaderboard, diamond: () => openDiamond(), hq: () => openHQ(hqTab === 'cabang' ? 'cabang' : 'ringkas'), profil: openProfilHub, lux: () => openLux(), online: () => openOnline(), kasir: openKasirs, teman: () => openFriends(), help: openHelp, menu: openMenu })[b.dataset.act](); });
+$$('#toolbar button').forEach(b => b.onclick = () => { SFX.click(); ({ toko: openToko, stok: () => openStock(), upgrade: () => openUpgrade(), spg: openSPG, antar: openDelivery, misi: openMissions, ulasan: openReviews, rank: openLeaderboard, diamond: () => openDiamond(), hq: () => openHQ(hqTab === 'cabang' ? 'cabang' : 'ringkas'), profil: openProfilHub, lux: () => openLux(), online: () => openOnline(), kasir: openKasirs, teman: () => openFriends(), help: openHelp, menu: openMenu, seru: openSeru, rank: () => openLeaderboard() })[b.dataset.act](); });
 $('#h-mute').onclick = () => { S.muted = !S.muted; save(); if (!S.muted) SFX.click(); };
 $('#h-fs').onclick = () => toggleFullscreen();
 
