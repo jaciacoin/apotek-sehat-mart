@@ -2,7 +2,7 @@
   "name": "Apotek Sehat Mart",
   "short_name": "Apotek Mart",
   "description": "Simulator apotek supermarket (hiburan/edukasi, bukan acuan medis).",
-  "id": "./",
+  "id": "/apotek-sehat-mart/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

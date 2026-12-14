@@ -1588,7 +1588,7 @@ function sanitize(m) {
   m.vipUntil = Math.max(0, +m.vipUntil || 0); m.vipClaim = m.vipClaim || ''; m.freeDia = Object.assign({ d: '', n: 0 }, m.freeDia || {}); const osv55 = m.sv; m.sv = '5.6'; sanitize53(m); if (osv55 !== '5.5' && osv55 !== '5.6') m.seen55 = false; sanitize55(m); sanitize56(m, osv55); m.coin = coinSan(m.coin); m.pet = petSan(m.pet); m.racik = racikSan(m.racik); m.langka = langkaSan(m.langka); m.celeb = celebSan(m.celeb); m.rival = rivalSan(m.rival); m.wseed = (m.wseed | 0) || Math.floor(Math.random() * 1e9) + 1; m.seen54 = !!m.seen54; m.mp = mpSan(m.mp); m.kas = kasSan(m.kas); m.social = Object.assign({ readAt: {}, lastPub: 0 }, m.social || {}); Object.values(m.hq.stores).forEach(st => { st.mp = mpSan(st.mp); st.kas = kasSan(st.kas); }); m.hq.ipo = ipoSan(m.hq.ipo); ensureAllStocks(m);
   m.v = 5; return m;
 }
-function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && (s.v === 5 || s.v === 4)) { const old = s.sv !== '5.4', m = sanitize(Object.assign(defaultState(), s)); if (old) m.notice = noticeFor(s.sv); return m; } } catch (e) {} return null; }
+function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && (s.v === 5 || s.v === 4)) { const old = !['5.4', '5.5', '5.6'].includes(s.sv), m = sanitize(Object.assign(defaultState(), s)); if (old) m.notice = noticeFor(s.sv); return m; } } catch (e) {} return null; }
 const V52_NOTICE = 'Update v5.2! 🏛️ Kantor Pusat baru (tombol HQ): buka cabang di Bandung, Surabaya, Bali & lainnya, kelola omset lewat investasi, bisnis sampingan, marketing, CSR, R&D, pinjaman & aset, plus event acak dan tender. Progresmu tetap aman.';
 const V51_NOTICE = 'Game diperbarui ke v5.1! Baru: 🧑‍⚕️ Apoteker Pendamping yang menangani kasir sendiri (menu 👥 Tim), 👑 Prime Pass, Koleksi Premium eksklusif, dan 💎 kini 3× lebih bernilai (tukar ke kas hanya 1 💎 = Rp12.500). Top-up sementara "Segera hadir" dan tidak ada permata gratis lagi. Progresmu tetap aman.';
 function readLegacy() { // simpanan versi lama di perangkat ini → { state, key } (tidak dihapus di sini)
@@ -3080,7 +3080,7 @@ async function startUser(u) {
   let cloud = null, failed = false;
   try { cloud = await Promise.race([BK.loadPlayer(u.uid), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))]); } catch (e) { failed = true; console.warn('loadPlayer gagal', e && (e.code || e.message)); }
   const cache = readKey(KEY_USER(u.uid)); let st = null;
-  if (cloud && cloud.stateJson) { try { const raw = JSON.parse(cloud.stateJson), old = raw.sv !== '5.4'; st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = noticeFor(raw.sv); } catch (e) {} }
+  if (cloud && cloud.stateJson) { try { const raw = JSON.parse(cloud.stateJson), old = !['5.4', '5.5', '5.6'].includes(raw.sv); st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = noticeFor(raw.sv); } catch (e) {} }
   if (cache && (!st || (cache.savedAt || 0) > (st.savedAt || 0))) st = cache;
   if (st && cloud && cloud.devGrant1M) st.devGrant1M = true; // jangan pernah beri hadiah DEV dua kali
   walletDoc = cloud;
@@ -3893,7 +3893,11 @@ loginReward = function (next) {
   const today = wibDate(); if (S.login.last !== today) { const r = D.loginRewards[0] || {}; S.login = { last: today, streak: 1, best: Math.max(S.login.best || 0, 1) }; S.cash += r.cash || 0; save(); if (r.cash) setTimeout(() => float(640, 240, `📅 Hadiah login hari ke-1: +${rp(r.cash)}`, '#0b7a5a'), 4000); }
   next();
 };
-installReminder = function (n) { if (first56()) { setTimeout(installToast56, 20000); return n(); } if (!installPrompt(false, n)) n(); };
+installReminder = function (n) { // popup instal maks. 1x per 3 hari; selain itu cukup toast kecil
+  const last = +localStorage.getItem('asm_install_last') || 0;
+  if (first56() || S.wn56now || Date.now() - last < 3 * 864e5) { setTimeout(installToast56, first56() ? 20000 : 6000); return n(); }
+  if (installPrompt(false, n)) localStorage.setItem('asm_install_last', String(Date.now())); else n();
+};
 function installToast56() { if (!canInstallUi() || localStorage.getItem('asm_install_never') || sessionStorage.getItem('asm_install_seen')) return; sessionStorage.setItem('asm_install_seen', '1'); toast56('📲 Bisa diinstal jadi aplikasi — ketuk <b>📲 Instal</b> di kanan atas.', 9000); }
 function toast56(html, ms = 5000) {
   let t = $('#toast56'); if (!t) { t = document.createElement('div'); t.id = 'toast56'; $('#game').appendChild(t); }
@@ -3908,7 +3912,7 @@ function whatsNew56(n) {
     <li>📲 Aplikasi terinstal kini lebih andal dibuka — juga saat offline.</li>
     <li>🔓 Semua fitur lamamu tetap terbuka. Pemain baru membukanya bertahap per level.</li></ul>
     <div class="row end"><button class="btn" id="wnok">Mantap!</button></div>`);
-  S.notice55 = null; $('#wnok').onclick = () => { closeModal(); n(); };
+  S.notice55 = null; S.wn56now = true; $('#wnok').onclick = () => { closeModal(); n(); };
 }
 function sanitize56(m, osv) {
   if (osv && osv !== '5.6') { m.seen56 = false; m.ul56all = true; m.tut56 = 99; m.seen55 = true; }
