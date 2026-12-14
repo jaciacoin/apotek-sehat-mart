@@ -4,21 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b7a5a">
-<meta name="game-version" content="5.5.0">
+<meta name="game-version" content="5.6.0">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Apotek Mart">
 <meta name="description" content="Simulator apotek supermarket: layani resep, swamedikasi, upselling, stok & kedaluwarsa. Hiburan/edukasi, bukan acuan medis.">
-<title>Apotek Sehat Mart v5.5.0 — Simulator Apotek</title>
+<title>Apotek Sehat Mart v5.6.0 — Simulator Apotek</title>
+<script>
+/* v5.6: penjaga boot — bila game tidak termuat (cache rusak/koneksi macet), tampilkan tombol perbaikan. Save di HP tidak dihapus. */
+setTimeout(function () {
+  if (window.__booted || document.getElementById('bootfail')) return;
+  var d = document.createElement('div'); d.id = 'bootfail';
+  d.style.cssText = 'position:fixed;inset:0;z-index:99;background:#0b7a5a;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font-family:sans-serif;padding:20px';
+  d.innerHTML = '<div><h2>Game belum termuat</h2><p>Koneksi lambat atau file cache lama rusak. Progres kamu tetap aman.</p><p><button id="bf1" style="font-size:18px;padding:10px 16px;border-radius:10px;border:0">🔄 Muat ulang</button> <button id="bf2" style="font-size:18px;padding:10px 16px;border-radius:10px;border:0">🧹 Perbaiki &amp; muat ulang</button></p></div>';
+  document.body.appendChild(d);
+  document.getElementById('bf1').onclick = function () { location.reload(); };
+  document.getElementById('bf2').onclick = function () {
+    var p = [];
+    if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+    if (window.caches) p.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+    Promise.all(p).then(function () { location.reload(); }, function () { location.reload(); });
+  };
+}, 12000);
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=5.5.0">
+<link rel="stylesheet" href="style.css?v=5.6.0">
 </head>
 <body>
-<div id="rotate"><div>📱↻<br><b>Putar HP ke mode landscape</b><br><small>Game ini dimainkan miring agar lebih luas</small></div></div>
+<div id="rotate"><div>📱↻<br><b>Putar HP ke mode landscape</b><br><small>Game ini dimainkan miring agar lebih luas</small><br><button id="rotok" style="margin-top:14px;font-size:17px;padding:10px 16px;border-radius:12px;border:0;background:#ffd54f;color:#333;font-weight:700">▶ Tetap main</button></div></div>
 <div id="wrap">
   <div id="game">
     <canvas id="cv" width="1280" height="720"></canvas>
@@ -38,16 +56,15 @@
     </div>
     <div id="toolbar">
       <button data-act="toko">🏪 Toko</button>
-      <button data-act="kasir">🧾 Kasir</button>
+      <button data-act="stok">📦 Stok</button>
       <button data-act="spg">👥 Tim</button>
-      <button data-act="hq">🏛️ Cabang</button>
-      <button data-act="online">🛒 Online</button>
-      <button data-act="lux">🏎️ Mewah</button>
-      <button data-act="seru">🎪 Seru</button>
-      <button data-act="rank">🏆 Peringkat</button>
-      <button data-act="diamond" class="gold">💎 Toko 💎</button>
-      <button data-act="profil">👤 Profil</button>
-      <button data-act="menu">☰</button>
+      <button data-act="kasir" data-lv="kasir">🧾 Kasir</button>
+      <button data-act="online" data-lv="online">🛒 Online</button>
+      <button data-act="hq" data-lv="hq">🏛️ Cabang</button>
+      <button data-act="seru" data-lv="seru">🎪 Seru</button>
+      <button data-act="rank" data-lv="rank">🏆 Peringkat</button>
+      <button data-act="diamond" data-lv="diamond" class="gold">💎 Toko 💎</button>
+      <button data-act="menu">☰ Lainnya</button>
     </div>
     <div id="brbar" class="hidden"></div>
     <div id="brpop" class="hidden"></div>
@@ -58,20 +75,21 @@
     <div id="modal" class="hidden"><div class="box" id="mbox"></div></div>
   </div>
 </div>
-<script src="data.js?v=5.5.0"></script>
-<script src="data4.js?v=5.5.0"></script>
-<script src="data5.js?v=5.5.0"></script>
-<script src="data51.js?v=5.5.0"></script>
-<script src="data52.js?v=5.5.0"></script>
-<script src="data53.js?v=5.5.0"></script>
-<script src="data54.js?v=5.5.0"></script>
-<script src="data55.js?v=5.5.0"></script>
-<script src="data56.js?v=5.5.0"></script>
-<script src="art.js?v=5.5.0"></script>
-<script src="people.js?v=5.5.0"></script>
-<script src="payment-config.js?v=5.5.0"></script>
-<script src="payment.js?v=5.5.0"></script>
-<script src="game.js?v=5.5.0"></script>
-<script type="module" src="backend.js?v=5.5.0"></script>
+<script src="data.js?v=5.6.0"></script>
+<script src="data4.js?v=5.6.0"></script>
+<script src="data5.js?v=5.6.0"></script>
+<script src="data51.js?v=5.6.0"></script>
+<script src="data52.js?v=5.6.0"></script>
+<script src="data53.js?v=5.6.0"></script>
+<script src="data54.js?v=5.6.0"></script>
+<script src="data55.js?v=5.6.0"></script>
+<script src="data56.js?v=5.6.0"></script>
+<script src="data57.js?v=5.6.0"></script>
+<script src="art.js?v=5.6.0"></script>
+<script src="people.js?v=5.6.0"></script>
+<script src="payment-config.js?v=5.6.0"></script>
+<script src="payment.js?v=5.6.0"></script>
+<script src="game.js?v=5.6.0"></script>
+<script type="module" src="backend.js?v=5.6.0"></script>
 </body>
 </html>

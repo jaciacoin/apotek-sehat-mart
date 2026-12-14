@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.5.0';
+const GAME_VERSION = '5.6.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -372,10 +372,11 @@ function hqBranchDetail(pays) {
     ${id !== 'pusat' ? `<div class="row"><input id="rnm" maxlength="28" placeholder="${esc(storeName(id))}" style="flex:1"><button class="btn sec small" data-a="rename" data-v="${id}">✏️ Ganti nama</button></div>` : ''}${crewCards(id)}<h4 style="margin:8px 0 2px">Upgrade cabang</h4>${ups}<h4 style="margin:8px 0 2px">Manajer</h4>${opts}${bld}</div>`;
 }
 function openHQ(tab = 'ringkas', sel = null) {
+  { const tk = ({ invest: 'keuangan', uang: 'keuangan', bisnis: 'usaha', program: 'usaha' })[tab] || tab; if (LV56['hq_' + tk] && !unlocked56('hq_' + tk)) tab = 'ringkas'; }
   const H = HQ(); hqTab = tab; if (sel !== undefined && sel !== null) hqSel = sel; else if (tab !== 'cabang') hqSel = null;
   const pays = {}; let body = '';
   if (H.cer) { const cid = H.cer; H.cer = null; save(); return ceremony(cid); }
-  const tabs = [['ringkas', '📊 Ringkasan'], ['cabang', '🗺️ Cabang'], ['keuangan', '💰 Keuangan'], ['usaha', '🏭 Usaha & Program'], ['event', '🎪 Event & Tender'], ['ipo', '📈 IPO & Saham']];
+  const tabs = [['ringkas', '📊 Ringkasan'], ['cabang', '🗺️ Cabang'], ['keuangan', '💰 Keuangan'], ['usaha', '🏭 Usaha & Program'], ['event', '🎪 Event & Tender'], ['ipo', '📈 IPO & Saham']].filter(([k]) => unlocked56('hq_' + k));
   const TABMAP = { invest: 'keuangan', uang: 'keuangan', bisnis: 'usaha', program: 'usaha' }, tabHi = TABMAP[tab] || tab;
   const subs = tab === 'keuangan' ? ['invest', 'uang'] : tab === 'usaha' ? ['bisnis', 'program'] : [tab];
   const TABINFO = { ipo: 'Bawa perusahaan apotekmu IPO di bursa fiktif setelah mencapai target. Harga saham harian mengikuti kinerja.', ringkas: 'Kekayaan bersih (aset) & omset per toko — dua angka terpisah.', cabang: 'Buka cabang tanpa batas (biaya kas makin naik), pasang manajer, upgrade. Pindah toko kapan saja.', keuangan: 'Investasi uang menganggur, pinjaman & aset.', usaha: 'Bisnis sampingan, marketing, CSR, pelatihan & R&D.', event: 'Event acak, tender & tujuan mingguan.' };
@@ -1544,7 +1545,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('focus', () => devRecheck());
 
 function defaultState() {
-  return { v: 5, sv: '5.5', seen55: true, wseed: Math.floor(Math.random() * 1e9) + 1, cash: 1500000, diamonds: D.startDiamonds ?? 5, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
+  return { v: 5, sv: '5.6', seen55: true, seen56: true, tut56: 0, ul56all: false, recent56: [], newf56: [], wseed: Math.floor(Math.random() * 1e9) + 1, cash: 1500000, diamonds: D.startDiamonds ?? 5, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
     theme: 'standar', ownedThemes: ['standar'], vehicle: null, ownedVehicles: [],
     stock: freshStock(1), ratings: [], reviews: [], members: 0, muted: false,
     starterBought: false, tutorialDone: false, totalServed: 0, notice: null,
@@ -1559,7 +1560,7 @@ function defaultState() {
     // v5.2
     hq: defaultHQ(),
     // v5.3
-    interior: [], impulse: false, mp: newMp(), kas: newKas(), social: { readAt: {}, lastPub: 0 }, album: { got: [] }, gift: { d: '', n: 0, dia: 0, cash: 0, rd: '', rdia: 0, log: [] }, tour53: false };
+    interior: [], impulse: false, mp: newMp(), kas: newKas(), social: { readAt: {}, lastPub: 0 }, album: { got: [] }, gift: { d: '', n: 0, dia: 0, cash: 0, rd: '', rdia: 0, log: [] }, tour53: true };
 }
 function sanitize(m) {
   m.hq = sanitizeHQ(m.hq); syncRnd(m);
@@ -1584,7 +1585,7 @@ function sanitize(m) {
   D.companions.forEach(d => { m.comp.own[d.id] = Math.max(0, Math.min(d.maxLv, Math.floor(+m.comp.own[d.id] || 0))); });
   if (!(m.comp.own[m.comp.active] > 0)) { const best = [...D.companions].reverse().find(d => m.comp.own[d.id] > 0); m.comp.active = best ? best.id : ''; }
   m.comp.skins = (m.comp.skins || []).filter(id => D.compSkins.some(x => x.id === id)); if (!m.comp.skins.includes(m.comp.skin)) m.comp.skin = '';
-  m.vipUntil = Math.max(0, +m.vipUntil || 0); m.vipClaim = m.vipClaim || ''; m.freeDia = Object.assign({ d: '', n: 0 }, m.freeDia || {}); const osv55 = m.sv; m.sv = '5.5'; sanitize53(m); if (osv55 !== '5.5') m.seen55 = false; sanitize55(m); m.coin = coinSan(m.coin); m.pet = petSan(m.pet); m.racik = racikSan(m.racik); m.langka = langkaSan(m.langka); m.celeb = celebSan(m.celeb); m.rival = rivalSan(m.rival); m.wseed = (m.wseed | 0) || Math.floor(Math.random() * 1e9) + 1; m.seen54 = !!m.seen54; m.mp = mpSan(m.mp); m.kas = kasSan(m.kas); m.social = Object.assign({ readAt: {}, lastPub: 0 }, m.social || {}); Object.values(m.hq.stores).forEach(st => { st.mp = mpSan(st.mp); st.kas = kasSan(st.kas); }); m.hq.ipo = ipoSan(m.hq.ipo); ensureAllStocks(m);
+  m.vipUntil = Math.max(0, +m.vipUntil || 0); m.vipClaim = m.vipClaim || ''; m.freeDia = Object.assign({ d: '', n: 0 }, m.freeDia || {}); const osv55 = m.sv; m.sv = '5.6'; sanitize53(m); if (osv55 !== '5.5' && osv55 !== '5.6') m.seen55 = false; sanitize55(m); sanitize56(m, osv55); m.coin = coinSan(m.coin); m.pet = petSan(m.pet); m.racik = racikSan(m.racik); m.langka = langkaSan(m.langka); m.celeb = celebSan(m.celeb); m.rival = rivalSan(m.rival); m.wseed = (m.wseed | 0) || Math.floor(Math.random() * 1e9) + 1; m.seen54 = !!m.seen54; m.mp = mpSan(m.mp); m.kas = kasSan(m.kas); m.social = Object.assign({ readAt: {}, lastPub: 0 }, m.social || {}); Object.values(m.hq.stores).forEach(st => { st.mp = mpSan(st.mp); st.kas = kasSan(st.kas); }); m.hq.ipo = ipoSan(m.hq.ipo); ensureAllStocks(m);
   m.v = 5; return m;
 }
 function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && (s.v === 5 || s.v === 4)) { const old = s.sv !== '5.4', m = sanitize(Object.assign(defaultState(), s)); if (old) m.notice = noticeFor(s.sv); return m; } } catch (e) {} return null; }
@@ -1672,7 +1673,7 @@ function homeHint(force) {
 }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
-  navigator.serviceWorker.register('./sw.js?v=' + GAME_VERSION).catch(() => {});
+  navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then(r => { try { r.update(); } catch (e) {} }).catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
 }
 
@@ -1758,8 +1759,8 @@ function spawnCustomer(force) {
     if (Math.random() < mod('impulse')) c.toPick++;
     c.path = [{ x: DOOR.x, y: DOOR.y }, { x: DOOR.x, y: AISLE[sr.row] }, { x: sr.x + sr.w / 2 + rnd(-30, 30), y: AISLE[sr.row] + rnd(-4, 4) }];
   } else {
-    if (type === 'rx') { c.case = pick(D.prescriptions); c.look = P.random(); c.patient = pick(['Ny. Rahma, 42 th', 'Tn. Bagus, 51 th', 'Ny. Fitri, 30 th', 'Tn. Haris, 63 th', 'Ny. Ratna, 47 th', 'Tn. Yusuf, 39 th']); }
-    else { const pool = D.complaints.flatMap(cs => Array(wetDay() && cs.tag === 'flu' ? (day.weather === 'badai' ? 5 : 3) : day.weather === 'panas' && cs.tag === 'panas' ? 3 : 1).fill(cs)); c.case = pick(pool); c.look = P.make(c.case.look); }
+    if (type === 'rx') { c.case = pickCase56(D.prescriptions); c.look = P.random(); c.patient = c.case.pt || pick(['Ny. Rahma, 42 th', 'Tn. Bagus, 51 th', 'Ny. Fitri, 30 th', 'Tn. Haris, 63 th', 'Ny. Ratna, 47 th', 'Tn. Yusuf, 39 th']); }
+    else { const pool = D.complaints.flatMap(cs => Array(wetDay() && cs.tag === 'flu' ? (day.weather === 'badai' ? 5 : 3) : day.weather === 'panas' && cs.tag === 'panas' ? 3 : 1).fill(cs)); c.case = pickCase56(pool); c.look = P.make(c.case.look); }
     c.path = [{ x: DOOR.x, y: DOOR.y }, { x: DOOR.x, y: AISLE[0] }, { x: CORR_X, y: AISLE[0] }];
     c.state = 'toCounter';
   }
@@ -1968,7 +1969,7 @@ function pickingModal(c) {
   }
   const basket = {}; let rule = -1;
   const ruleOpts = isRx ? shuffle([{ label: cs.rule, ok: true }, ...cs.wrong.map(w => ({ label: w, ok: false }))]) : [];
-  const head = isRx ? `<div class="resep">dr. Sinta Lestari (fiktif)<br><b>R/ ${cs.r}</b><br><b>${cs.s}</b><br><span style="font-size:15px">Pro: ${c.patient}</span></div><button class="btn sec small" id="abbr">📖 Kamus singkatan</button>`
+  const head = isRx ? `<div class="resep">dr. Sinta Lestari (fiktif)<br><b>R/ ${cs.r}</b><br><b>${cs.s}</b><br><span style="font-size:15px">Pro: ${c.patient}</span></div>${cs.note ? `<div class="rxnote">${cs.note}</div>` : ''}<button class="btn sec small" id="abbr">📖 Kamus singkatan</button>`
     : `<div class="complaint"><b>${cs.who}</b><br>“${cs.text}”</div><div class="muted">Cek umur, kehamilan & tanda bahaya sebelum memberi obat bebas.</div>`;
   function render() {
     modal(`<div class="pick">
@@ -2350,22 +2351,22 @@ const starsTxt = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(
 function openMenu() {
   const ss = BK && BK.syncStatus ? BK.syncStatus() : { state: 'primary', pending: 0 };
   const acct = session && session.kind === 'user' ? `👤 <b>${esc(session.email)}</b>${S.devGrant1M ? ' <span class="devtag">DEV</span>' : ''} · ${ss.state === 'primary' ? (ss.pending ? '⏳ menyinkron…' : '☁️ tersimpan online') : ss.state === 'secondary' ? '🛟 server cadangan aktif' : '📴 server sibuk — progres disimpan di HP & akan disinkron'}` : `👤 <b>Mode tamu</b> — progres hanya di perangkat ini.`;
-  modal(`<h2>☰ Menu</h2>
+  modal(`<h2>☰ Lainnya</h2>
     <div class="card row"><div style="flex:1">${acct}<br><span class="muted">🏪 ${esc(S.apotekName || 'Apotek Sehat Mart')} · pemilik ${esc(S.playerName || 'Apoteker')}</span></div>
       ${session && session.kind === 'user' ? '<button class="btn sec small" id="logout">Keluar</button>' : (BK && BK.mode !== 'local' ? '<button class="btn small" id="login">🔐 Daftar / Masuk (simpan online)</button>' : '<span class="muted">Server akun belum tersedia</span>')}</div>
     <div class="disc">Game ini hiburan/edukasi, bukan acuan medis. Semua merek obat & produk fiktif; harga hanya perkiraan untuk game. Untuk masalah kesehatan, tanyakan dokter atau apoteker.</div>
-    <h3>Cara main</h3><ul>
+    ${menuGrid56()}<details class="howto"><summary>📖 Cara main (lengkap)</summary><ul>
     <li>🧺 Tiap pelanggan membawa <b>keranjang</b>. Di <b>Kasir</b>: scan semua barang, terapkan promo, scan kartu member, tawarkan produk, lalu tagih. 📄💬 Resep/keluhan di <b>Meja Apoteker</b> → tarik produk ke keranjang.</li>
     <li>🛍️ Tawarkan <b>produk pendamping</b> yang relevan. 👥 Rekrut <b>SPG</b> & pasang <b>merchandise</b> pakai omset. 🧹 Ketuk noda lantai untuk membersihkan. 🌡️ Catat suhu tiap hari (cek termometer di dinding).</li>
     <li>🧑‍⚕️ <b>Apoteker Pendamping</b> (menu 👥 Tim) menangani kasir sendiri; Magang dari omset, Senior & Ahli eksklusif 💎. 👑 <b>Prime Pass</b> di 💎 Permata.</li>
     <li>🏛️ <b>Kantor Pusat (HQ)</b>: buka cabang di kota lain, investasi, bisnis sampingan, marketing, CSR, R&D, pinjaman, aset & gaya hidup — plus event acak & tender. Cabang berjalan otomatis saat kamu tidak di sana.</li>
-    <li>📍 Balas ulasan pelanggan. 🏆 Kejar peringkat omset bulanan: juara 1/2/3 dapat bonus 30%/20%/15% omset + 50/30/20 💎.</li></ul>
+    <li>📍 Balas ulasan pelanggan. 🏆 Kejar peringkat omset bulanan: juara 1/2/3 dapat bonus 30%/20%/15% omset + 50/30/20 💎.</li></ul></details>
     <div class="row"><button class="btn gold" id="lbm">🏆 Peringkat Bulanan</button><button class="btn sec" id="autom">👔 Manajer & Auto</button>${canInstallUi() ? '<button class="btn" id="instm">📲 Instal Aplikasi</button>' : ''}<button class="btn sec" id="helpm">❓ Bantuan</button></div><div class="row"><button class="btn" id="prof">👤 Profil, Bingkai & Logo</button><button class="btn sec" id="ach">🏅 Prestasi & Cabang</button><button class="btn sec" id="home">📲 Layar penuh / Layar Utama</button></div>
     <p class="muted">Versi ${GAME_VERSION} · Hari ke-${S.day}, total dilayani ${S.totalServed}.</p>
     <div class="row between"><button class="btn red" id="reset">Ulang dari awal</button>${closeBtn()}</div>`);
   $('#reset').onclick = () => { if (confirm('Hapus semua progres apotek ini? (nama apotek, 💎, bingkai/logo, Prime, seragam, slot cabang 💎 & koleksi 💎 tetap)')) { const keep = { apotekName: S.apotekName, playerName: S.playerName, claimed: S.claimed, month: S.month, diamonds: S.diamonds, ownedFrames: S.ownedFrames, ownedLogos: S.ownedLogos, frameId: S.frameId, logoId: S.logoId, vipUntil: S.vipUntil, vipClaim: S.vipClaim, devGrant1M: S.devGrant1M, freeDia: S.freeDia, login: S.login, perks: S.perks, comp: { own: {}, active: '', skins: S.comp.skins, skin: S.comp.skin }, branchPass: S.branchPass, walletApplied: S.walletApplied, walletCashApplied: S.walletCashApplied, starterBought: S.starterBought }; const hq0 = defaultHQ(); hq0.slotsBought = S.hq.slotsBought; hq0.life = S.hq.life.filter(id => (D.lifestyle.find(x => x.id === id) || {}).dia); keep.hq = hq0; S = Object.assign(defaultState(), keep); syncRnd(S); ensureAllStocks(S); newDay(); staticKey = ''; save(); cloudSave(true); closeModal(); } };
   $('#home').onclick = () => homeHint(true); $('#lbm').onclick = () => openLeaderboard(); $('#autom').onclick = openAuto; $('#helpm').onclick = openHelp; if ($('#instm')) $('#instm').onclick = () => installPrompt(true);
-  $('#ach').onclick = openAchievements; $('#prof').onclick = openProfile;
+  $('#ach').onclick = openAchievements; $('#prof').onclick = openProfile; bindMenuGrid56();
   if ($('#logout')) $('#logout').onclick = logout;
   if ($('#login')) $('#login').onclick = () => { save(); authScreen(); };
   bindClose();
@@ -3103,7 +3104,7 @@ function begin(st) {
   if (session.kind === 'user') { cloudSave(true); submitLB(); }
   closeModal();
   if (session.kind === 'user' && walletDoc) { applyWallet(walletDoc); walletDoc = null; }
-  const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward, n => offR ? offlineModal(offR, n) : n(), vipDaily, whatsNew55, installReminder, n => { if (!S.tour53) { S.tour53 = true; save(); setTimeout(() => startTour(0), 600); } n(); }, n => { if (session.kind === 'user') registerCode().then(refreshInbox).then(() => pollSocial(true)).then(() => { hudCache = ''; }); n(); }, n => { if (!devCheck()) n(); else pendingNext = n; }];
+  const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward, n => offR ? offlineModal(offR, n) : n(), vipDaily, whatsNew55, whatsNew56, installReminder, n => { if (!S.tour53) { S.tour53 = true; save(); setTimeout(() => startTour(0), 600); } n(); }, n => { if (session.kind === 'user') registerCode().then(refreshInbox).then(() => pollSocial(true)).then(() => { hudCache = ''; }); n(); }, n => { if (!devCheck()) n(); else pendingNext = n; }];
   const go = () => { const f = steps.shift(); if (f) f(go); }; go();
 }
 async function logout() {
@@ -3828,5 +3829,193 @@ function sanitize55(m) {
 function v55Tick(dt) { bgTick(dt); mpAdminTick(dt); }
 setTimeout(installUi, 800);
 
-window.__game = { openAuto, brAuto, bgTick, buyMgr, buyStaff55, hireMpAdmin, openMpAdmin, apAssign, apWorkers, get AP() { return AP; }, installPrompt, canInstallUi, whatsNew55, sanitize55, storeObj, brWages55, get loopErrs() { return LOOPERR; }, get switching() { return switching; }, spriteCount: () => spriteCache.size, kasSan, checkout, finalizeCheckout, openSeru, openCoinLab, coinLaunch, coinBuy, coinSell, coinPost, coinTickAll, coinTickOne, coinById, coinMake, coinUi, coinPrice, coinMcap, coinNpcSpawn, openPet, petXp, openWeather, weatherFor, wetDay, openRacik, racikPlay, openLangka, addRare, openCelebAlbum, celebSpawn, celebReveal, openRival, rivalNewDay, showRivalResult, rivalGot, passOnline, passiveDay, coinSan, get day() { return day; }, closeModal, isPaused: () => paused, spawnCustomer, openOnline, mpGen, mpPack, mpDispatch, mpUnits, openFleet, openKasirs, buyKasir, kasAssign, openFriends, openChat, openPeek, pollSocial, pushPublic, publicSummary, ipoGo, ipoDaily, ipoTrade, ipoFund, ipoReady, IPO, SOC, devPrompt, unreadN, storeName, crewName, crewLook, storeOmset, allOmset, buyInterior, openInterior, openToko, openProfilHub, startTour, openHelp, openGiftSend, openGiftInbox, registerCode, refreshInbox, playerCode, giftBlock, nextActions, ceremony, firstVisit, rollBranchGoals, goalProg, seasons, usedNames, dedupeCrew, sanitize, runInspection, fixIssues, openLux, buyLux, openGarage, toggleBrpop, impulseGrab, get day() { return day; }, openHQ, HQACT, hqEndDay, hqStartDay, netWorth, storeSim, switchStore, openBranchNow, locCost, branchSlots, hqCatchUp, EVENTS, showEvent, tenderOffer, rollWeekly, passiveDay, investTick, curLoc, locMinLevel, sanitizeHQ, hqRent, bizDaily, get HQ() { return S.hq; }, vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
+
+// ================= v5.6: kasus acak tanpa ulang, fitur bertahap, tutorial interaktif singkat, juice =================
+const LV56 = { kasir: 3, diamond: 3, rank: 4, online: 5, seru: 6, hq: 8, auto: 8, coin: 10, lux: 12, hq_ringkas: 8, hq_cabang: 8, hq_event: 8, hq_keuangan: 10, hq_usaha: 12, hq_ipo: 18 };
+const NAME56 = { kasir: '🧾 Slot Kasir', diamond: '💎 Toko 💎', rank: '🏆 Peringkat Bulanan', online: '🛒 Pesanan Online', seru: '🎪 Seru', hq: '🏛️ Cabang & HQ', auto: '👔 Manajer & Auto', coin: '🪙 Meme Coin Lab', lux: '🏎️ Aset Mewah', hq_keuangan: '💰 Investasi HQ', hq_usaha: '🏭 Usaha & Program', hq_ipo: '📈 IPO & Saham', hq_event: '🎪 Event & Tender' };
+function unlocked56(k) { return !S || S.ul56all || (S.level | 0) >= (LV56[k] || 0); }
+function lockMsg56(k) { SFX.err(); modal(`<h2>🔒 ${NAME56[k] || 'Fitur'} terkunci</h2><p>Terbuka di <b>Level ${LV56[k]}</b> (sekarang Lv ${S.level}). Layani pelanggan dengan baik untuk naik level — fokus dulu ke kasir, resep & stok ya! 🙂</p><p class="muted">Pemain berpengalaman? Centang <b>🔓 Tampilkan semua fitur</b> di ☰ Lainnya.</p><div class="row end"><button class="btn" id="x">Oke</button></div>`); bindClose(); }
+function gate56(k, f) { return function (...a) { if (!unlocked56(k)) return lockMsg56(k); return f.apply(this, a); }; }
+openKasirs = gate56('kasir', openKasirs); openOnline = gate56('online', openOnline); openHQ = gate56('hq', openHQ); openSeru = gate56('seru', openSeru);
+openLeaderboard = gate56('rank', openLeaderboard); openDiamond = gate56('diamond', openDiamond); openLux = gate56('lux', openLux); openCoinLab = gate56('coin', openCoinLab); openAuto = gate56('auto', openAuto);
+function applyToolbar56() {
+  const nf = S.newf56 || [];
+  $$('#toolbar [data-lv]').forEach(b => { const k = b.dataset.lv, on = unlocked56(k); b.classList.toggle('hidden56', !on); b.classList.toggle('newf', on && nf.includes(k)); });
+}
+$$('#toolbar button').forEach(b => b.addEventListener('click', () => { const k = b.dataset.lv; if (k && S && S.newf56 && S.newf56.includes(k)) { S.newf56 = S.newf56.filter(x => x !== k); applyToolbar56(); } }, true));
+function onLevel56(l0, l1) {
+  if (S.ul56all) return; const got = Object.keys(LV56).filter(k => LV56[k] > l0 && LV56[k] <= l1 && NAME56[k] && k !== 'hq_ringkas' && k !== 'hq_cabang');
+  if (!got.length) return; S.newf56 = [...new Set([...(S.newf56 || []), ...got])];
+  setTimeout(() => { float(640, 250, '🔓 Fitur baru terbuka!', '#6a1b9a'); toast56(`🔓 Fitur baru: <b>${got.map(k => NAME56[k]).join(', ')}</b> — cek tombol yang berkedip ✨`, 7000); }, 900);
+  SFX.chime(); applyToolbar56(); save();
+}
+const addXPOld56 = addXP;
+addXP = function (n) { const l0 = S.level; addXPOld56(n); if (S.level > l0) { confetti56(); onLevel56(l0, S.level); } };
+// ---- menu ☰ Lainnya ----
+function menuGrid56() {
+  const T = [['seru', '🎪', 'Seru'], ['coin', '🪙', 'Meme Coin Lab'], ['lux', '🏎️', 'Aset Mewah'], ['profil', '👤', 'Profil & Prestasi'], ['rank', '🏆', 'Peringkat Bulanan'], ['auto', '👔', 'Manajer & Auto'], ['hq', '🏛️', 'Cabang & HQ'], ['online', '🛒', 'Pesanan Online'], ['kasir', '🧾', 'Slot Kasir'], ['diamond', '💎', 'Toko 💎'], ['tut', '🎓', 'Ulangi tutorial'], ['help', '❓', 'Bantuan']];
+  if (canInstallUi()) T.push(['inst', '📲', 'Instal Aplikasi']);
+  return `<div class="m56grid">${T.map(([k, i, n]) => { const lk = LV56[k] && !unlocked56(k); return `<button class="m56 ${lk ? 'lk' : ''}" data-m56="${k}"><span>${i}</span><b>${n}</b>${lk ? `<small>🔒 Lv ${LV56[k]}</small>` : ''}</button>`; }).join('')}</div>
+    <label class="row" style="gap:6px;margin:2px 0 8px;justify-content:flex-start"><input type="checkbox" id="ul56" ${S.ul56all ? 'checked' : ''}> 🔓 Tampilkan semua fitur sekarang (untuk pemain berpengalaman)</label>`;
+}
+function bindMenuGrid56() {
+  $$('[data-m56]').forEach(b => b.onclick = () => { SFX.click(); const k = b.dataset.m56, tb = $(`#toolbar [data-act="${k}"]`);
+    if (tb) return tb.onclick();
+    ({ lux: () => openLux(), profil: () => openProfilHub(), auto: () => openAuto(), coin: () => openCoinLab('pasar', null), tut: () => { closeModal(); tutStart56(true); }, help: () => openHelp(), inst: () => installPrompt(true) })[k]();
+  });
+  const u = $('#ul56'); if (u) u.onchange = () => { S.ul56all = u.checked; S.newf56 = []; save(); applyToolbar56(); openMenu(); };
+}
+// ---- kasus: mudah dulu, acak, tidak cepat berulang ----
+function caseLv56() { return S.level < 3 ? 1 : S.level < 7 ? 2 : 3; }
+function pickCase56(pool) {
+  const maxLv = caseLv56(), cats = unlockedCats();
+  const avail = c => !c.need || c.need.every(slot => slot.some(id => { const p = prodById[id]; return p && (p.cat === 'obat' || cats.includes(p.cat)); }));
+  let ok = pool.filter(c => (c.lv || 1) <= maxLv && avail(c)); if (ok.length < 4) ok = pool.filter(avail); if (!ok.length) ok = pool;
+  if (!Array.isArray(S.recent56)) S.recent56 = [];
+  const key = c => c.k || c.r || c.who, uniq = new Set(ok.map(key)), mem = Math.min(45, Math.floor(uniq.size * 0.75)), recent = new Set(S.recent56.slice(-mem));
+  let fresh = ok.filter(c => !recent.has(key(c))); if (!fresh.length) fresh = ok;
+  const c = pick(fresh); S.recent56.push(key(c)); if (S.recent56.length > 80) S.recent56 = S.recent56.slice(-80); return c;
+}
+// ---- popup lebih sedikit di awal ----
+const first56 = () => !S.ul56all && S.day <= 1 && (S.totalServed | 0) < 8;
+const tutorialOld56 = tutorial;
+tutorial = function (next) {
+  if (S.tutorialDone && S.notice) return tutorialOld56(next);
+  modal(`<h2>🏪 Selamat datang di ${esc(S.apotekName || 'apotekmu')}!</h2><div class="card center wel56"><div class="big56">🧾 → 📄 → 📦 → 👥</div>Layani pembeli di <b>Kasir</b>, bantu pasien di <b>Meja Apoteker</b>, isi <b>Stok</b>, lalu rekrut <b>Tim</b>.<br>Fitur lain terbuka pelan-pelan seiring naik level 🔓</div>
+    <div class="disc">Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.</div>
+    <div class="row end"><button class="btn sec" id="tskip56">Lewati tutorial</button><button class="btn" id="st">Mulai main ▶</button></div>`);
+  const go = skip => { S.tutorialDone = true; S.notice = null; S.tut56 = skip ? 99 : 0; audio(); SFX.chime(); closeModal(); if (!skip) setTimeout(() => tutStart56(), 900); if (next) next(); };
+  $('#st').onclick = () => go(false); $('#tskip56').onclick = () => go(true);
+};
+const loginRewardOld56 = loginReward;
+loginReward = function (next) {
+  if (!first56()) return loginRewardOld56(next);
+  const today = wibDate(); if (S.login.last !== today) { const r = D.loginRewards[0] || {}; S.login = { last: today, streak: 1, best: Math.max(S.login.best || 0, 1) }; S.cash += r.cash || 0; save(); if (r.cash) setTimeout(() => float(640, 240, `📅 Hadiah login hari ke-1: +${rp(r.cash)}`, '#0b7a5a'), 4000); }
+  next();
+};
+installReminder = function (n) { if (first56()) { setTimeout(installToast56, 20000); return n(); } if (!installPrompt(false, n)) n(); };
+function installToast56() { if (!canInstallUi() || localStorage.getItem('asm_install_never') || sessionStorage.getItem('asm_install_seen')) return; sessionStorage.setItem('asm_install_seen', '1'); toast56('📲 Bisa diinstal jadi aplikasi — ketuk <b>📲 Instal</b> di kanan atas.', 9000); }
+function toast56(html, ms = 5000) {
+  let t = $('#toast56'); if (!t) { t = document.createElement('div'); t.id = 'toast56'; $('#game').appendChild(t); }
+  const d = document.createElement('div'); d.className = 't56'; d.innerHTML = html; t.appendChild(d); setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400); }, ms);
+}
+function whatsNew56(n) {
+  if (S.seen56 !== false) return n(); S.seen56 = true; save();
+  modal(`<h2>🆕 v5.6 — Lebih simpel & lebih seru!</h2>${S.notice55 ? `<div class="demo">${S.notice55}</div>` : ''}<ul class="wn">
+    <li>📄💬 <b>${D.caseNew56} kasus baru</b> resep & keluhan yang lucu (total ${D.caseCount56}), acak & jarang berulang.</li>
+    <li>🔥 <b>Combo pelayanan</b>: layani dengan baik berturut-turut → bonus kas, efek & XP.</li>
+    <li>🧭 Toolbar ringkas: <b>📦 Stok</b> langsung di bawah; Aset Mewah & Profil pindah ke <b>☰ Lainnya</b>.</li>
+    <li>📲 Aplikasi terinstal kini lebih andal dibuka — juga saat offline.</li>
+    <li>🔓 Semua fitur lamamu tetap terbuka. Pemain baru membukanya bertahap per level.</li></ul>
+    <div class="row end"><button class="btn" id="wnok">Mantap!</button></div>`);
+  S.notice55 = null; $('#wnok').onclick = () => { closeModal(); n(); };
+}
+function sanitize56(m, osv) {
+  if (osv && osv !== '5.6') { m.seen56 = false; m.ul56all = true; m.tut56 = 99; m.seen55 = true; }
+  m.tut56 = typeof m.tut56 === 'number' ? m.tut56 : 99; m.ul56all = !!m.ul56all; m.recent56 = Array.isArray(m.recent56) ? m.recent56.slice(-80) : []; m.newf56 = Array.isArray(m.newf56) ? m.newf56 : [];
+  return m;
+}
+// ---- tutorial interaktif singkat (bisa dilewati) ----
+const TB56 = { served: 0, cases: 0, stok: false, tim: false, t0: 0 };
+const TUT56 = [
+  { text: '👋 Pelanggan sedang belanja. Saat mereka antre, <b>ketuk KASIR</b> 🧾 lalu scan barangnya.', at: { x: KASIR.x + 120, y: KASIR.y0 }, done: () => S.totalServed > TB56.served },
+  { text: '📄 Ada pasien di <b>MEJA APOTEKER</b>? Ketuk mejanya, lalu tarik obat yang tepat ke keranjang. Kasus berbahaya → <b>🏥 Rujuk</b>.', at: { x: COUNTER.x + 140, y: COUNTER.y0 + 10 }, done: () => TB56.cases > 0, auto: 75 },
+  { text: '📦 Barang mulai habis? Ketuk <b>📦 Stok</b> untuk belanja. Rak penuh = pembeli senang!', el: '#toolbar [data-act="stok"]', done: () => TB56.stok },
+  { text: '👥 Kewalahan? Di <b>👥 Tim</b> kamu bisa rekrut <b>Apoteker Pendamping</b> yang melayani kasir otomatis.', el: '#toolbar [data-act="spg"]', done: () => TB56.tim }
+];
+function tutStart56(restart) { if (restart) S.tut56 = 0; if (S.tut56 >= TUT56.length) return; TB56.served = S.totalServed; TB56.cases = 0; TB56.stok = false; TB56.tim = false; TB56.t0 = performance.now(); save(); tutRender56(); }
+function tutEnd56(skip) {
+  S.tut56 = 99; const c = $('#coach56'); if (c) c.remove();
+  if (!skip) { S.cash += 250000; confetti56(); SFX.level(); float(640, 260, '🎓 Tutorial selesai! +Rp250.000', '#7b1fa2'); toast56('🎓 Mantap! Sekarang kamu siap. Fitur baru akan terbuka saat naik level 🔓', 6000); }
+  save();
+}
+function tutNext56() { S.tut56++; SFX.pop(); TB56.t0 = performance.now(); TB56.served = S.totalServed; TB56.cases = 0; if (S.tut56 >= TUT56.length) return tutEnd56(false); save(); tutRender56(); }
+function tutRender56() {
+  const st = TUT56[S.tut56]; if (!st) return; let c = $('#coach56');
+  if (!c) { c = document.createElement('div'); c.id = 'coach56'; $('#game').appendChild(c); }
+  c.innerHTML = `<div class="ring56"></div><div class="tip56"><div class="st56">Langkah ${S.tut56 + 1}/${TUT56.length}</div><div>${st.text}</div><div class="row end"><button class="btn sec small" id="tq56">Lewati tutorial</button><button class="btn small" id="tn56">Lanjut ▶</button></div></div>`;
+  $('#tq56').onclick = () => tutEnd56(true); $('#tn56').onclick = tutNext56; tutPos56();
+}
+function tutPos56() {
+  const c = $('#coach56'), st = TUT56[S.tut56]; if (!c || !st) return; const g = $('#game').getBoundingClientRect(), sc = g.width / W; let x, y;
+  if (st.el) { const el = $(st.el); if (!el || el.offsetParent === null) { x = 640; y = 650; } else { const r = el.getBoundingClientRect(); x = (r.left - g.left + r.width / 2) / sc; y = (r.top - g.top) / sc; } }
+  else { x = st.at.x; y = st.at.y; }
+  const ring = c.querySelector('.ring56'), tip = c.querySelector('.tip56');
+  ring.style.left = (x / W * 100) + '%'; ring.style.top = (y / H * 100) + '%';
+  const tx = Math.max(10, Math.min(W - 400, x - 380)), ty = st.el ? y - 175 : Math.min(H - 190, y + 40);
+  tip.style.left = (tx / W * 100) + '%'; tip.style.top = (ty / H * 100) + '%';
+  c.classList.toggle('hid', !$('#modal').classList.contains('hidden'));
+}
+function tutTick56() {
+  if (!(S.tut56 < TUT56.length) || !$('#coach56')) return; const st = TUT56[S.tut56];
+  if (st.done()) return tutNext56(); if (st.auto && performance.now() - TB56.t0 > st.auto * 1000 && $('#modal').classList.contains('hidden')) return tutNext56();
+  tutPos56();
+}
+const openStockOld56 = openStock; openStock = function (...a) { TB56.stok = true; return openStockOld56.apply(this, a); };
+const openSPGOld56 = openSPG; openSPG = function (...a) { TB56.tim = true; return openSPGOld56.apply(this, a); };
+// ---- petunjuk jelas untuk pemain baru ----
+let hint56T = 0;
+function hintTick56() {
+  let h = $('#hint56'); if (!h) { h = document.createElement('div'); h.id = 'hint56'; $('#game').appendChild(h); }
+  let msg = '';
+  if (S.level < 8 && !S.ul56all && S.tut56 >= TUT56.length && $('#modal').classList.contains('hidden') && !paused) {
+    const noAuto = !(apWorkers().length);
+    if ((customers || []).some(c => c.state === 'counter')) msg = '📄 Pasien menunggu di <b>Meja Apoteker</b> — ketuk mejanya';
+    else if (noAuto && (customers || []).some(c => c.state === 'kasir')) msg = '🧾 Ada antrean — ketuk <b>Kasir</b> untuk melayani';
+    else if (D.products.filter(p => unlockedCats().includes(p.cat) && p.cat !== 'keras' && S.stock[p.id] && qty(p.id) <= 0).length >= 3) msg = '📦 Beberapa barang habis — ketuk <b>📦 Stok</b>';
+  }
+  if (h.dataset.m !== msg) { h.dataset.m = msg; h.innerHTML = msg ? '💡 ' + msg : ''; h.classList.toggle('on', !!msg); }
+}
+// ---- JUICE: combo, efek, suara ----
+const J56 = { combo: 0, t: 0, auto: 0, coinT: 0 };
+const rateOld56 = rate; rate = function (stars, c, tag) { rateOld56(stars, c, tag); try { juice56(stars, c); } catch (e) {} };
+const ccOld56 = compCheckout; compCheckout = function (...a) { J56.auto++; try { return ccOld56.apply(this, a); } finally { J56.auto--; } };
+const csOld56 = compServeCounter; compServeCounter = function (...a) { J56.auto++; try { return csOld56.apply(this, a); } finally { J56.auto--; } };
+const fcOld56 = finalizeCheckout; finalizeCheckout = function (c, o = {}) { const au = !!(o.auto || o.comp); if (au) J56.auto++; try { return fcOld56.call(this, c, o); } finally { if (au) J56.auto--; } };
+function juice56(stars, c) {
+  if (J56.auto > 0) return; const now = performance.now(), x = c && c.x != null ? c.x : 640, y = c && c.y != null ? c.y - 150 : 300;
+  if (stars >= 4) {
+    J56.combo = now - J56.t < 45000 ? J56.combo + 1 : 1; J56.t = now; S.best56 = Math.max(S.best56 || 0, J56.combo);
+    if (stars >= 5) float(x, y, pick(['✨ Mantap!', '⭐ Bintang 5!', '😍 Puas banget!', '🚀 Gercep!', '💚 Ramah banget!', '👏 Pelayanan juara!']), '#e65100');
+    if (J56.combo >= 2) { const bonus = Math.min(25000, 2000 * J56.combo); S.cash += bonus; float(x, y - 32, `🔥 COMBO x${J56.combo}! +${rp(bonus)}`, '#d84315'); comboSfx56(J56.combo); }
+    if (J56.combo % 5 === 0) { confetti56(); addXP(10); float(640, 220, `🎉 ${J56.combo} pelayanan bagus beruntun! +10 XP `, '#7b1fa2'); }
+  } else if (stars <= 2) { if (J56.combo >= 3) float(640, 260, `💔 Combo x${J56.combo} putus — semangat lagi!`, '#d84343'); J56.combo = 0; }
+  comboHud56();
+}
+function comboSfx56(n) { const f = 523 * Math.pow(1.0595, Math.min(n, 14) * 2); tone(f, 0.1, 'triangle', 0.13); tone(f * 1.5, 0.18, 'triangle', 0.11, 0.08); if (n % 5 === 0) SFX.level(); }
+function comboHud56() {
+  let b = $('#combo56'); if (!b) { b = document.createElement('div'); b.id = 'combo56'; $('#game').appendChild(b); }
+  const on = J56.combo >= 2; b.classList.toggle('on', on); if (on) { b.textContent = `🔥 COMBO x${J56.combo}`; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+}
+function confetti56() {
+  const g = $('#game'); if (!g) return; const box = document.createElement('div'); box.className = 'cf56';
+  const cols = ['#ffd54f', '#ef5350', '#42a5f5', '#66bb6a', '#ab47bc', '#ff7043'];
+  for (let i = 0; i < 36; i++) { const s = document.createElement('i'); s.style.left = (Math.random() * 100) + '%'; s.style.background = cols[i % cols.length]; s.style.animationDelay = (Math.random() * 0.4) + 's'; s.style.animationDuration = (1.2 + Math.random() * 0.9) + 's'; box.appendChild(s); }
+  g.appendChild(box); setTimeout(() => box.remove(), 2600);
+}
+const earnOld56 = earn;
+earn = function (n, x, y) {
+  earnOld56(n, x, y); const el = $('#h-cash'); if (el) { el.classList.remove('bump56'); void el.offsetWidth; el.classList.add('bump56'); }
+  if (x != null && J56.auto === 0 && performance.now() - J56.coinT > 160) { J56.coinT = performance.now(); coinFly56(x, y); }
+};
+function coinFly56(x, y) {
+  const g = $('#game'), t = $('#h-cash'); if (!g || !t) return; const gr = g.getBoundingClientRect(), tr = t.getBoundingClientRect(), sc = gr.width / W;
+  const c = document.createElement('div'); c.className = 'coin56'; c.textContent = '🪙'; c.style.left = (x * sc) + 'px'; c.style.top = (y * sc) + 'px'; g.appendChild(c);
+  requestAnimationFrame(() => { c.style.left = (tr.left - gr.left + tr.width / 2) + 'px'; c.style.top = (tr.top - gr.top) + 'px'; c.style.opacity = '0.2'; c.style.transform = 'scale(.6)'; });
+  setTimeout(() => c.remove(), 750);
+}
+const upsellOld56 = upsellModal; upsellModal = function (c, result) { TB56.cases++; return upsellOld56(c, result); };
+const showResultOld56 = showResult; showResult = function (r) { TB56.cases++; return showResultOld56(r); };
+// ---- orientasi: jangan pernah mengunci pemain di layar "putar HP" ----
+function rotFix56() {
+  const b = $('#rotok'); if (b) b.onclick = async () => { try { if (screen.orientation && screen.orientation.lock) { if (!document.fullscreenElement && !isStandalone() && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } } catch (e) {} document.body.classList.add('portrait-ok'); };
+  if (isStandalone() && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+}
+rotFix56();
+let t56 = 0;
+function ui56() { if (!S) return; try { applyToolbar56(); tutTick56(); hintTick56(); const t = $('#toast56'); if (t) t.classList.toggle('dim', !$('#modal').classList.contains('hidden')); if (J56.combo && performance.now() - J56.t > 45000) { J56.combo = 0; comboHud56(); } } catch (e) { loopErr(e); } }
+setInterval(ui56, 500);
+
+window.__booted = true;
+window.__game = { applyToolbar56, unlocked56, pickCase56, tutStart56, get J56() { return J56; }, get TB56() { return TB56; }, LV56, juice56, onLevel56, sanitize56, whatsNew56, menuGrid56, confetti56, firstS56: () => first56(), get customers() { return customers; }, rate: (...a) => rate(...a), addXP: (...a) => addXP(...a), openAuto, brAuto, bgTick, buyMgr, buyStaff55, hireMpAdmin, openMpAdmin, apAssign, apWorkers, get AP() { return AP; }, installPrompt, canInstallUi, whatsNew55, sanitize55, storeObj, brWages55, get loopErrs() { return LOOPERR; }, get switching() { return switching; }, spriteCount: () => spriteCache.size, kasSan, checkout, finalizeCheckout, openSeru, openCoinLab, coinLaunch, coinBuy, coinSell, coinPost, coinTickAll, coinTickOne, coinById, coinMake, coinUi, coinPrice, coinMcap, coinNpcSpawn, openPet, petXp, openWeather, weatherFor, wetDay, openRacik, racikPlay, openLangka, addRare, openCelebAlbum, celebSpawn, celebReveal, openRival, rivalNewDay, showRivalResult, rivalGot, passOnline, passiveDay, coinSan, get day() { return day; }, closeModal, isPaused: () => paused, spawnCustomer, openOnline, mpGen, mpPack, mpDispatch, mpUnits, openFleet, openKasirs, buyKasir, kasAssign, openFriends, openChat, openPeek, pollSocial, pushPublic, publicSummary, ipoGo, ipoDaily, ipoTrade, ipoFund, ipoReady, IPO, SOC, devPrompt, unreadN, storeName, crewName, crewLook, storeOmset, allOmset, buyInterior, openInterior, openToko, openProfilHub, startTour, openHelp, openGiftSend, openGiftInbox, registerCode, refreshInbox, playerCode, giftBlock, nextActions, ceremony, firstVisit, rollBranchGoals, goalProg, seasons, usedNames, dedupeCrew, sanitize, runInspection, fixIssues, openLux, buyLux, openGarage, toggleBrpop, impulseGrab, get day() { return day; }, openHQ, HQACT, hqEndDay, hqStartDay, netWorth, storeSim, switchStore, openBranchNow, locCost, branchSlots, hqCatchUp, EVENTS, showEvent, tenderOffer, rollWeekly, passiveDay, investTick, curLoc, locMinLevel, sanitizeHQ, hqRent, bizDaily, get HQ() { return S.hq; }, vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
 })();

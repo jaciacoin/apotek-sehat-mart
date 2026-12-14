@@ -320,3 +320,40 @@ img.cport{width:84px;height:112px;flex:none;align-self:flex-start;background:rad
 .luxshop .gslot{border-color:#5a4724}.luxshop .gslot.fresh{border-color:#f3d27a}
 .luxshop .gslot img{object-fit:cover;background:#050506}
 
+
+/* ===== v5.6 ===== */
+body.portrait-ok #rotate{display:none!important}
+#toolbar .hidden56{display:none!important}
+#toolbar button.newf{animation:nf56 1s ease-in-out infinite;box-shadow:0 0 0 3px #ffd54f}
+@keyframes nf56{50%{transform:translateY(-4px)}}
+.m56grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+.m56{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:14px;border:2px solid #d6ece4;background:#f4fbf8;cursor:pointer;font:inherit}
+.m56 span{font-size:26px}.m56 b{font-size:13px;text-align:center}.m56 small{font-size:11px;color:#8d6e63}
+.m56.lk{opacity:.55;filter:grayscale(.6)}
+.m56:active{transform:scale(.96)}
+details.howto{background:#f7faf9;border-radius:12px;padding:6px 10px;margin:6px 0}details.howto summary{cursor:pointer;font-weight:700}
+.rxnote{background:#fff8e1;border-left:4px solid #ffb300;padding:6px 10px;margin:6px 0;border-radius:8px;font-size:14px}
+.wel56 .big56{font-size:30px;margin:6px 0 10px;letter-spacing:2px}
+#coach56{position:absolute;inset:0;z-index:8;pointer-events:none}
+#coach56.hid{display:none}
+#coach56 .ring56{position:absolute;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;border:4px solid #ffd54f;box-shadow:0 0 0 4px #ffd54f55;animation:ring56 1.1s ease-out infinite}
+@keyframes ring56{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.5);opacity:0}}
+#coach56 .tip56{position:absolute;width:380px;background:#fff;border-radius:14px;padding:10px 12px;font-size:15px;box-shadow:0 8px 24px #0005;border:3px solid #ffd54f;pointer-events:auto}
+#coach56 .st56{font-size:11px;font-weight:800;color:#0b7a5a;text-transform:uppercase;letter-spacing:.5px}
+#hint56{position:absolute;left:50%;top:58px;transform:translateX(-50%) translateY(-8px);z-index:7;background:#fffde7;border:2px solid #ffd54f;border-radius:20px;padding:5px 14px;font-size:14px;opacity:0;transition:.3s;pointer-events:none;white-space:nowrap}
+#hint56.on{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast56{position:absolute;left:50%;top:96px;transform:translateX(-50%);z-index:12;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+#toast56 .t56{background:#263238ee;color:#fff;padding:8px 16px;border-radius:14px;font-size:15px;animation:t56in .35s;transition:.4s}
+#toast56 .t56.out{opacity:0;transform:translateY(-10px)}
+@keyframes t56in{from{opacity:0;transform:translateY(-12px)}}
+#combo56{position:absolute;right:16px;top:64px;z-index:7;background:linear-gradient(135deg,#ff7043,#ffca28);color:#fff;font-weight:900;font-size:20px;padding:6px 14px;border-radius:16px;text-shadow:0 2px 0 #0003;box-shadow:0 4px 12px #0003;display:none;pointer-events:none}
+#combo56.on{display:block}#combo56.pop{animation:pop56 .4s}
+@keyframes pop56{40%{transform:scale(1.35) rotate(-4deg)}}
+#h-cash.bump56{animation:bump56 .35s}
+@keyframes bump56{40%{transform:scale(1.18);background:#fff59d}}
+.coin56{position:absolute;z-index:11;font-size:24px;pointer-events:none;transition:left .65s cubic-bezier(.5,-0.3,.7,1),top .65s cubic-bezier(.5,-0.3,.7,1),opacity .65s,transform .65s}
+.cf56{position:absolute;inset:0;z-index:13;pointer-events:none;overflow:hidden}
+.cf56 i{position:absolute;top:-20px;width:10px;height:14px;border-radius:2px;animation:cf56 1.6s ease-in forwards}
+@keyframes cf56{to{transform:translateY(760px) rotate(540deg);opacity:.8}}
+
+#toast56.dim{display:none}
