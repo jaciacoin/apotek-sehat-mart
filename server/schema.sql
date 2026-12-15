@@ -52,3 +52,28 @@ CREATE TABLE IF NOT EXISTS gifts (
 );
 CREATE INDEX IF NOT EXISTS gifts_to ON gifts (to_uid, claimed_at);
 CREATE INDEX IF NOT EXISTS gifts_from ON gifts (from_uid, created);
+
+-- v5.12: monetisasi (aditif saja)
+CREATE TABLE IF NOT EXISTS promo_once (
+  uid TEXT NOT NULL,
+  kind TEXT NOT NULL,              -- first (bonus top-up pertama) | starter (Paket Pemula)
+  invoice TEXT,
+  ts INTEGER NOT NULL,
+  PRIMARY KEY (uid, kind)
+);
+CREATE TABLE IF NOT EXISTS daily_streak (
+  uid TEXT PRIMARY KEY,
+  last_day TEXT NOT NULL,          -- YYYY-MM-DD (WIB)
+  streak INTEGER NOT NULL,
+  best INTEGER NOT NULL,
+  updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS item_grants (
+  id TEXT PRIMARY KEY,             -- ig:<invoice>
+  uid TEXT NOT NULL,
+  source TEXT NOT NULL,            -- package_id
+  items TEXT NOT NULL,             -- JSON {x2h, shield, supplier, autokasir}
+  created INTEGER NOT NULL,
+  applied_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS item_grants_uid ON item_grants (uid, applied_at);

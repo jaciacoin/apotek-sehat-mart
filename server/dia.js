@@ -14,6 +14,7 @@
 // CHECK (diamonds >= 0) membatalkan seluruh batch bila saldo kurang; PRIMARY KEY ledger.id = kunci idempoten.
 // =====================================================================
 import { authUser, accountCreatedAt, firestoreGet } from './auth.js';
+import { onTopupPaid } from './promo.js';
 
 export const POLICY = {
   importCap: 5000,          // impor saldo klien lama maks 5.000 💎 + total top-up DOKU lunas yang sudah diklaim klien lama
@@ -52,7 +53,13 @@ const hasLedger = async (env, id) => !!(await env.DB.prepare('SELECT 1 AS x FROM
 const giftCount = async (env, uid) => ((await env.DB.prepare('SELECT COUNT(*) AS n FROM gifts WHERE to_uid = ? AND claimed_at IS NULL').bind(uid).first()) || {}).n || 0;
 
 // Top-up DOKU: dipanggil dari alur notify/check-status/klaim yang SUDAH terverifikasi. Idempoten per invoice.
-export async function creditTopup(env, order) { if (!order || order.status !== 'PAID') return { ok: false }; return applyDelta(env, order.uid, 'tu:' + order.invoice, order.diamonds, 'topup', order.invoice); }
+export async function creditTopup(env, order) {
+  if (!order || order.status !== 'PAID') return { ok: false };
+  const r = await applyDelta(env, order.uid, 'tu:' + order.invoice, order.diamonds, 'topup', order.invoice);
+  // v5.12: bonus top-up pertama & item paket promo (idempoten). baseNew = kredit dasar baru saja tercatat.
+  try { await onTopupPaid(env, order, r.ok && !r.replay); } catch (e) { console.log('promo credit error', e && e.stack); }
+  return r;
+}
 
 // Migrasi sekali: saldo klien lama → server (dibatasi). Lihat POLICY.importCap.
 export async function ensureImport(env, user, local) {

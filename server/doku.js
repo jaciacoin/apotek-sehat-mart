@@ -27,6 +27,7 @@ export const NOTIFY_PATH = '/doku/notify';
 const MAX_PENDING_PER_HOUR = 6;
 import { authUser } from './auth.js';
 import { diaRoute, creditTopup, balanceOf } from './dia.js';
+import { promoPack, promoOrderCheck, promoRoute } from './promo.js';
 
 const enc = new TextEncoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -77,7 +78,8 @@ export function newInvoice() { const r = crypto.getRandomValues(new Uint8Array(6
 
 async function createOrder(req, env, user, cors) {
   let body = {}; try { body = await req.json(); } catch (e) {}
-  const pkg = PACKAGES[body.packageId]; if (!pkg) return json({ error: 'Paket tidak dikenal.' }, 400, cors);
+  const pkg = PACKAGES[body.packageId] || promoPack(env, String(body.packageId || '')); if (!pkg) return json({ error: 'Paket tidak dikenal.' }, 400, cors);
+  if (!PACKAGES[body.packageId]) { const pc = await promoOrderCheck(env, user.uid, body.packageId); if (pc) return json({ error: pc.error, code: pc.code }, pc.status, cors); } // v5.12: syarat paket promo dicek server
   const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE uid = ? AND status = 'PENDING' AND created_at > ?").bind(user.uid, now() - 3600e3).first();
   if (recent && recent.n >= MAX_PENDING_PER_HOUR) return json({ error: 'Terlalu banyak pesanan belum dibayar. Selesaikan atau tunggu sebentar.' }, 429, cors);
   const invoice = newInvoice(), dueMin = 60, game = (env.GAME_URL || 'https://jaciacoin.github.io/apotek-sehat-mart/');
@@ -161,10 +163,11 @@ export const handler = {
     const cors = { 'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : (allowed[0] || ''), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', Vary: 'Origin' };
     try {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-      if (url.pathname === '/health') return json({ ok: true, provider: 'doku', dia: '5.11', production: env.DOKU_PRODUCTION === 'true', configured: !!(env.DOKU_CLIENT_ID && env.DOKU_SECRET_KEY) }, 200, cors);
+      if (url.pathname === '/health') return json({ ok: true, provider: 'doku', dia: '5.12', production: env.DOKU_PRODUCTION === 'true', configured: !!(env.DOKU_CLIENT_ID && env.DOKU_SECRET_KEY) }, 200, cors);
       if (url.pathname === '/packages') return json({ packages: PACKAGES }, 200, cors);
       if (url.pathname === NOTIFY_PATH && req.method === 'POST') return await notify(req, env);
       if (url.pathname.startsWith('/dia/') || url.pathname.startsWith('/gift/')) return await diaRoute(req, env, url, cors);
+      if (url.pathname.startsWith('/promo/')) return await promoRoute(req, env, url, cors); // v5.12
       if (url.pathname === '/orders' || url.pathname.startsWith('/orders/')) {
         const user = await authUser(req, env);
         if (!user) return json({ error: 'Login dulu (sesi tidak valid).' }, 401, cors);

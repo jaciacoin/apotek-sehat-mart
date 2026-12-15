@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.11.0';
+const GAME_VERSION = '5.12.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -5700,6 +5700,156 @@ const tpOld511 = tuPaketHtml58, trOld511 = tuRiwayatHtml58;
 tuPaketHtml58 = function (...a) { return ds511Status() + tpOld511.apply(this, a); };
 tuRiwayatHtml58 = function (...a) { return ds511Status() + trOld511.apply(this, a); };
 window.__ds511 = { DS511, flush: () => ds511Flush(), status: ds511Status, giftSend: (t, a, m) => giftSendDia510(t, a, m), claim: g => claim510(g), inbox: () => refreshInbox(), search: q => search510(q), diaAdd: (n, r) => diaAdd510(n, r), tuLoad: () => tuLoad58(), pend: () => ds511Pend() };
+
+// ===================== v5.12: PROMO — bonus top-up pertama, Paket Pemula, paket event, streak login harian =====================
+// Semua bonus/hadiah dihitung & diberikan SERVER (Worker asm-pay + D1). Klien hanya menampilkan & menerapkan item yang dicatat server.
+const PR512 = { st: null, at: 0, off: 0, loading: false, err: '', claiming: false, tick: 0, shownDay: '', applied: {} };
+const pr512On = () => ds511On();
+const rp512 = n => 'Rp' + Math.round(+n || 0).toLocaleString('id-ID');
+const pr512Now = () => Date.now() + PR512.off;
+const ITEM512 = { x2h: 'Booster ×2 XP & Kas (1 jam)', shield: 'Asuransi Reputasi', supplier: 'Diskon Supplier 20% (1 hari)', autokasir: 'Auto-Kasir 1 hari' };
+function itemsTxt512(it) { return Object.entries(it || {}).filter(([, n]) => n > 0).map(([k, n]) => (n > 1 ? n + '× ' : '') + (ITEM512[k] || k)).join(' + '); }
+function cdTxt512(ms) { ms = Math.max(0, ms); const d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 3600e3), m = Math.floor(ms % 3600e3 / 60e3), s = Math.floor(ms % 60e3 / 1000); const p = n => String(n).padStart(2, '0'); return (d ? d + ' hari ' : '') + p(h) + ':' + p(m) + ':' + p(s); }
+const fmtT512 = ms => new Date(ms).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) + ' WIB';
+function pr512ApplyItems(list) {
+  if (!S || !Array.isArray(list)) return [];
+  S.promo512 = S.promo512 && typeof S.promo512 === 'object' ? S.promo512 : { applied: [] };
+  const done = [];
+  for (const g of list) {
+    if (!g || !g.id) continue; done.push(g.id);
+    if (S.promo512.applied.includes(g.id)) continue; // sudah diterapkan di progres ini
+    const it = g.items || {};
+    if (it.x2h) S.boost.x2Until = Math.max(Date.now(), S.boost.x2Until || 0) + it.x2h * 3600e3;
+    if (it.shield) S.boost.shield = Math.min(3, (S.boost.shield || 0) + it.shield);
+    if (it.supplier) S.boost.supDay = S.day;
+    if (it.autokasir) S.boost.autoDay = S.day;
+    S.promo512.applied = [...S.promo512.applied, g.id].slice(-100);
+    try { toast56('🎁 Item paket masuk: ' + esc(itemsTxt512(it)), 6000); } catch (e) {}
+  }
+  if (done.length) { save(); hudCache = ''; }
+  return done;
+}
+async function pr512Load(force) {
+  if (!pr512On() || PR512.loading) return PR512.st;
+  if (!force && PR512.st && Date.now() - PR512.at < 20000) return PR512.st;
+  PR512.loading = true;
+  try {
+    const j = await window.Payment.api('/promo/status', {}, BK);
+    if (j && j.now) { PR512.off = j.now - Date.now(); PR512.st = j; PR512.at = Date.now(); PR512.err = '';
+      if (j.balance !== undefined && DS511.ready) ds511Server(j.balance);
+      const ids = pr512ApplyItems(j.items);
+      if (ids.length) { try { await window.Payment.api('/promo/items/ack', { method: 'POST', body: { ids } }, BK); if (PR512.st) PR512.st.items = []; } catch (e) {} }
+    }
+  } catch (e) { PR512.err = (e && e.message) || 'gagal memuat promo'; }
+  PR512.loading = false; pr512Badge(); return PR512.st;
+}
+function pr512Badge() { try { const b = document.querySelector('[data-d59="topup"] .bd59'); if (!b) return; const s = PR512.st; const hot = !!(s && ((s.firstBonus && s.firstBonus.eligible) || (s.starter && !s.starter.owned) || (s.events && s.events.length))); b.textContent = hot ? 'PROMO' : ''; b.classList.toggle('pr512bd', hot); } catch (e) {} }
+async function pr512Daily() {
+  if (!pr512On() || PR512.claiming) return;
+  PR512.claiming = true;
+  try { if (DS511.q.length || !DS511.ready) await ds511Flush();
+    const j = await window.Payment.api('/promo/daily', { method: 'POST', body: {} }, BK);
+    if (j && j.balance !== undefined) ds511Server(j.balance);
+    if (j && j.granted > 0) { try { SFX.level(); float(640, 280, '📅 Streak hari ke-' + j.streak + ': +' + j.granted + ' 💎', '#7b1fa2'); } catch (e) {} }
+    await pr512Load(true);
+  } catch (e) { try { toast56('⚠️ ' + esc(e.message || 'Gagal klaim'), 4000); } catch (x) {} }
+  PR512.claiming = false;
+  if (!$('#modal').classList.contains('hidden') && $('#mbox [data-dt]')) openDiamond(TU58.tab === 'promo' ? 'promo' : TU58.tab || 'paket');
+}
+function pr512Buy(id, btn) { return tuBuy58(id, btn); }
+function dailyHtml512(d) {
+  if (!d) return '';
+  const cells = d.rewards.map((r, i) => { const n = i + 1, cur = d.claimedToday ? d.streak : d.streak; const pos = ((Math.max(1, d.claimedToday ? d.streak : d.streak + 1) - 1) % 7) + 1;
+    const past = d.claimedToday ? n <= pos : n < pos; const isNext = !d.claimedToday && n === pos;
+    return '<div class="pr512-day' + (past ? ' past' : '') + (isNext ? ' next' : '') + '"><small>Hari ' + n + '</small><b>+' + r + ' 💎</b>' + (past ? '<i>✓</i>' : '') + '</div>'; }).join('');
+  return '<div class="card pr512-daily"><div class="row between"><b>📅 Streak Login Harian</b><span class="muted" style="font-size:12px">Dicatat server · streak saat ini: <b>' + d.streak + '</b> hari</span></div>'
+    + '<div class="pr512-days">' + cells + '</div>'
+    + (d.claimedToday ? '<div class="muted" style="font-size:13px">✅ Hadiah hari ini sudah diambil. Besok lanjut untuk +' + d.nextReward + ' 💎. Lewat sehari = streak mulai lagi dari hari 1.</div>'
+      : '<div class="row"><button class="btn gold" id="pr512daily">🎁 Ambil +' + d.nextReward + ' 💎 (hari ke-' + d.nextDay + ')</button><span class="muted" style="font-size:12px">Hadiah kecil gratis, sekali per hari (WIB).</span></div>') + '</div>';
+}
+function packCard512(p, opt) {
+  const live = tuOn58(), user = tuUser58(), dis = opt.disabled;
+  const items = itemsTxt512(p.items);
+  const btn = dis ? '<button class="btn sec" disabled>' + esc(opt.disabledText || 'Tidak tersedia') + '</button>'
+    : (live && user ? '<button class="btn gold" data-pr512buy="' + p.id + '">' + rp512(p.idr) + '</button>' : '<button class="btn sec" disabled>' + (live ? rp512(p.idr) : 'Segera hadir') + '</button>');
+  return '<div class="card row pr512-pk"><span class="pr512-tag">' + esc(opt.tag) + '</span><span style="font-size:38px">' + (opt.icon || '💎') + '</span><div style="flex:1"><b>' + esc(p.name) + '</b><br><b style="font-size:20px">' + p.diamonds + ' 💎</b>'
+    + (items ? ' <span class="ptag ok">+ ' + esc(items) + '</span>' : '') + '<br><span class="muted" style="font-size:12px">' + esc(opt.note || '') + '</span></div>' + btn + '</div>';
+}
+function promoHtml512() {
+  if (!tuOn58()) return '<div class="demo">🔒 Promo belum aktif.</div>';
+  if (!tuUser58()) return '<div class="demo">🔐 Masuk dengan akun email untuk melihat promo, bonus top-up pertama, dan hadiah login harian.</div>' + '';
+  const s = PR512.st;
+  if (!s) { if (!PR512.loading) setTimeout(async () => { await pr512Load(true); if (TU58.tab === 'promo' && $('#mbox [data-pr512]')) openDiamond('promo'); }, 0); return ds511Status() + (PR512.err ? '<div class="demo">⚠️ ' + esc(PR512.err) + '</div>' : '<div class="muted center">⏳ Memuat promo…</div>'); }
+  let h = ds511Status() + '<div data-pr512x="1"></div>';
+  // bonus top-up pertama
+  if (s.firstBonus && s.firstBonus.eligible) h += '<div class="card pr512-first"><div class="row"><span style="font-size:40px">🎉</span><div style="flex:1"><b>Bonus Top Up Pertama: 💎 DOBEL!</b><br><span class="muted" style="font-size:13px">Top up pertamamu di paket 💎 biasa (Rp10.000–Rp100.000) dapat bonus 💎 sama besar, sekali per akun. Contoh: Rp25.000 = 110 💎 + bonus 110 💎 = <b>220 💎</b>. Bonus dikirim otomatis oleh server setelah pembayaran terverifikasi.</span></div><button class="btn gold small" data-dt="paket">Lihat paket</button></div></div>';
+  else if (s.firstBonus && s.firstBonus.used) h += '<div class="muted" style="font-size:12px">✅ Bonus top-up pertama sudah dipakai.</div>';
+  // paket pemula
+  if (s.starter) h += '<h3 class="pr512-h">🌱 Paket Pemula <span class="muted" style="font-size:12px">(sekali per akun)</span></h3>' + packCard512(s.starter, { tag: 'SEKALI BELI', icon: '🌱', disabled: s.starter.owned, disabledText: 'Sudah dibeli', note: rp512(s.starter.idr) + ' · lebih hemat dari membeli 💎 dan item secara terpisah' });
+  // event
+  for (const e of s.events || []) {
+    h += '<div class="card pr512-ev"><div class="row between"><b>⏳ ' + esc(e.name) + '</b><span class="pr512-cd" data-cd512="' + e.end + '">berakhir dalam ' + cdTxt512(e.end - pr512Now()) + '</span></div><div class="muted" style="font-size:12px">Berlaku ' + fmtT512(e.start) + ' – ' + fmtT512(e.end) + '</div></div>';
+    h += '<div class="grid">' + e.packs.map(p => { const base = { 25000: 110, 50000: 230, 10000: 40, 100000: 500 }[p.idr];
+      return packCard512(p, { tag: 'EVENT', icon: '🎁', disabled: p.soldOut, disabledText: 'Batas tercapai', note: rp512(p.idr) + (base ? ' · paket biasa ' + base + ' 💎' : '') + (p.limit ? ' · maks ' + p.limit + '× per akun' + (p.bought ? ' (sudah ' + p.bought + '×)' : '') : '') }); }).join('') + '</div>';
+  }
+  if (!(s.events || []).length && s.upcoming) h += '<div class="card small">📅 Event berikutnya: <b>' + esc(s.upcoming.name) + '</b> mulai ' + fmtT512(s.upcoming.start) + ' (<span data-cd512="' + s.upcoming.start + '">' + cdTxt512(s.upcoming.start - pr512Now()) + '</span> lagi).</div>';
+  if (!(s.events || []).length && !s.upcoming) h += '<div class="muted" style="font-size:13px">Belum ada event berbatas waktu saat ini.</div>';
+  h += dailyHtml512(s.daily);
+  h += '<div class="muted" style="font-size:12px;margin-top:6px">Harga sudah termasuk biaya. Semua bonus dihitung & dikirim oleh server. Permata adalah item dalam game dan tidak bisa diuangkan.</div>';
+  return h;
+}
+function pr512Bind() {
+  $$('[data-pr512buy]').forEach(b => b.onclick = () => pr512Buy(b.dataset.pr512buy, b));
+  if ($('#pr512daily')) $('#pr512daily').onclick = () => pr512Daily();
+}
+// tab Promo di Toko Permata
+const odOld512 = openDiamond;
+openDiamond = function (tab = 'paket') {
+  if (tab !== 'promo') { const r = odOld512(tab); pr512DecorTabs(tab); if (tab === 'paket' && pr512On()) pr512Load().then(() => { if (TU58.tab === 'paket') pr512PutBanner(); }); return r; }
+  TU58.tab = 'promo';
+  const tabs = '<div class="tabs">' + [['promo', '🔥 Promo'], ['paket', '💎 Top Up'], ['riwayat', '🧾 Riwayat'], ['prime', '👑 Prime'], ['premium', '⚡ Fitur Khusus'], ['interior', '🛋️ Interior'], ['lux', '🏎️ Aset Mewah'], ['gaya', '🖼️ Bingkai & Logo']].map(([k, l]) => '<button class="btn small ' + (tab === k ? '' : 'sec') + (k === 'promo' ? ' pr512-tab' : '') + '" data-dt="' + k + '">' + l + '</button>').join('') + '<span class="pill dark">💎 ' + S.diamonds.toLocaleString('id-ID') + '</span></div>';
+  modal('<h2>💎 Toko Permata</h2>' + tabs + '<div data-pr512="1">' + promoHtml512() + '</div><div class="row end">' + closeBtn() + '</div>', true);
+  $$('[data-dt]').forEach(b => b.onclick = () => openDiamond(b.dataset.dt));
+  pr512Bind(); bindClose();
+  if (pr512On()) pr512Load(true).then(() => { if (TU58.tab === 'promo' && $('#mbox [data-pr512]') && !$('#modal').classList.contains('hidden')) { $('#mbox [data-pr512]').innerHTML = promoHtml512(); pr512Bind(); } });
+};
+function pr512DecorTabs(tab) {
+  try { const tabs = $('#mbox .tabs'); if (!tabs || tabs.querySelector('[data-dt="promo"]')) return; const first = tabs.querySelector('[data-dt]'); if (!first) return;
+    const b = document.createElement('button'); b.className = 'btn small sec pr512-tab'; b.dataset.dt = 'promo'; b.textContent = '🔥 Promo'; first.parentNode.insertBefore(b, first); b.onclick = () => openDiamond('promo'); } catch (e) {}
+}
+function pr512PutBanner() { try { const box = $('#mbox [data-tu58]'); if (!box || TU58.tab !== 'paket') return; const old = box.querySelector('[data-pr512ban]'); const tmp = document.createElement('div'); tmp.innerHTML = pr512Banner(); const el = tmp.firstElementChild; if (old) old.replaceWith(el); else box.insertBefore(el, box.firstChild);
+    const b = el.querySelector('[data-dt="promo"]'); if (b) b.onclick = () => openDiamond('promo'); } catch (e) {} }
+function pr512Banner() {
+  const s = PR512.st; if (!s || !tuUser58()) return '<span data-pr512ban="1" hidden></span>';
+  const bits = [];
+  if (s.firstBonus && s.firstBonus.eligible) bits.push('🎉 <b>Top up pertama 💎 DOBEL</b>');
+  if (s.starter && !s.starter.owned) bits.push('🌱 Paket Pemula ' + rp512(s.starter.idr));
+  if ((s.events || []).length) bits.push('⏳ ' + esc(s.events[0].name) + ' · sisa <span data-cd512="' + s.events[0].end + '">' + cdTxt512(s.events[0].end - pr512Now()) + '</span>');
+  if (s.daily && !s.daily.claimedToday) bits.push('📅 Hadiah harian +' + s.daily.nextReward + ' 💎');
+  if (!bits.length) return '<span data-pr512ban="1" hidden></span>';
+  return '<div class="card small pr512-ban" data-pr512ban="1"><span>' + bits.join(' · ') + '</span> <button class="btn small" data-dt="promo">🔥 Lihat Promo</button></div>';
+}
+// paket promo juga bisa dibeli lewat alur beli yang sama (tuBuy58 mencari paket di D.diamondPackages)
+const tbOld512 = tuBuy58;
+tuBuy58 = async function (id, btn) {
+  if (D.diamondPackages.some(p => p.id === id)) return tbOld512(id, btn);
+  const s = PR512.st, all = s ? [s.starter, ...(s.events || []).flatMap(e => e.packs)].filter(Boolean) : [];
+  const p = all.find(x => x.id === id); if (!p) return;
+  D.diamondPackages.push({ id: p.id, diamonds: p.diamonds, idr: p.idr, price: rp512(p.idr), label: p.name, promo512: true });
+  try { return await tbOld512(id, btn); } finally { D.diamondPackages = D.diamondPackages.filter(x => !x.promo512); setTimeout(() => pr512Load(true), 1500); }
+};
+// label riwayat untuk paket promo
+const trOld512 = tuRiwayatHtml58;
+tuRiwayatHtml58 = function (...a) { let h = trOld512.apply(this, a); try { for (const o of TU58.orders || []) if (!D.diamondPackages.some(p => p.id === o.packageId)) { const nm = o.packageId === 'starter' ? 'Paket Pemula' : 'Paket Event'; h = h.split('<b>' + o.packageId + ' · ').join('<b>' + nm + ' · '); } } catch (e) {} return h; };
+// hitung mundur (waktu server)
+setInterval(() => { const els = document.querySelectorAll('[data-cd512]'); if (!els.length) return; const n = pr512Now(); let ended = false;
+  els.forEach(el => { const end = +el.dataset.cd512, left = end - n; el.textContent = (el.classList.contains('pr512-cd') ? 'berakhir dalam ' : '') + cdTxt512(left); if (left <= 0) ended = true; });
+  if (ended && pr512On() && Date.now() - PR512.at > 5000) pr512Load(true).then(() => { if (TU58.tab === 'promo' && $('#mbox [data-pr512]')) { $('#mbox [data-pr512]').innerHTML = promoHtml512(); pr512Bind(); } }); }, 1000);
+// setelah masuk game: muat status promo (item paket yang belum diterapkan ikut masuk)
+const beginOld512 = begin;
+begin = function (st) { const r = beginOld512(st); setTimeout(() => { if (pr512On()) pr512Load(true); }, 2500); return r; };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pr512On()) pr512Load(); });
+window.__pr512 = { PR512, load: pr512Load, daily: pr512Daily, promoHtml: promoHtml512, apply: pr512ApplyItems };
 
 // ===== V59 END =====
 })();

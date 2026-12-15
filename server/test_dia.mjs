@@ -104,12 +104,12 @@ t('fee hilang dari sirkulasi (ledger total = saldo)', (await env.DB.prepare('SEL
 // 7. top-up DOKU → kredit D1 langsung
 const ord = await call('POST', '/orders', A, { packageId: 't25' }); const inv = ord.j.invoice;
 const before = await bal(A);
-await markPaid(env, inv, 25000, 'QRIS', 'notify'); t('notify lunas → saldo server +110 langsung', (await bal(A)) === before + 110);
-await markPaid(env, inv, 25000, 'QRIS', 'notify'); t('notify ganda → tidak dobel', (await bal(A)) === before + 110);
-const k = await call('POST', '/orders/' + inv + '/claim', A, { nonce: 'v511-abcdef12' }); t('klaim (riwayat) → ok, tidak dobel, balikkan saldo', k.s === 200 && k.j.balance === before + 110);
+await markPaid(env, inv, 25000, 'QRIS', 'notify'); t('notify lunas → saldo server +110 langsung (+110 bonus top-up pertama v5.12)', (await bal(A)) === before + 220);
+await markPaid(env, inv, 25000, 'QRIS', 'notify'); t('notify ganda → tidak dobel', (await bal(A)) === before + 220);
+const k = await call('POST', '/orders/' + inv + '/claim', A, { nonce: 'v511-abcdef12' }); t('klaim (riwayat) → ok, tidak dobel, balikkan saldo', k.s === 200 && k.j.balance === before + 220);
 await env.DB.prepare("INSERT INTO orders (invoice, uid, package_id, diamonds, amount, status, created_at, expires_at) VALUES ('INVPRE','uidA','t10',40,10000,'PAID',1,2)").run();
-const k2 = await call('POST', '/orders/INVPRE/claim', A, { nonce: 'v511-zzzzzz12' }); t('pesanan lunas sebelum v5.11 (belum dikredit) → dikredit saat klaim', k2.j.balance === before + 150);
-const mp = await markPaid(env, inv, 1, 'QRIS', 'notify'); t('nominal salah tidak mengkredit', !mp.ok && (await bal(A)) === before + 150);
+const k2 = await call('POST', '/orders/INVPRE/claim', A, { nonce: 'v511-zzzzzz12' }); t('pesanan lunas sebelum v5.11 (belum dikredit) → dikredit saat klaim (tanpa bonus pertama: bukan top-up pertama)', k2.j.balance === before + 260);
+const mp = await markPaid(env, inv, 1, 'QRIS', 'notify'); t('nominal salah tidak mengkredit', !mp.ok && (await bal(A)) === before + 260);
 
 // 8. dev grant
 const DEVU = jwt({ sub: 'uidDev', email: 'dekasaputra1197@gmail.com', email_verified: false });
