@@ -1,5 +1,5 @@
 // Service worker v5.6: tahan banting — instal tidak gagal karena 1 file, navigasi network-first + timeout, fallback cache/offline.
-const VERSION = '5.8.0';
+const VERSION = '5.8.1';
 const CACHE = 'asm-' + VERSION;
 const V = '?v=' + VERSION;
 const CORE = ['./', './index.html', './manifest.json', './version.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',

@@ -4,6 +4,6 @@
 // Semua kunci DOKU HANYA disimpan sebagai Worker secret. Selama endpoint kosong → top-up "Segera hadir" (tidak memberi permata).
 // ================================================================
 window.PAYMENT_CONFIG = {
-  endpoint: '',
+  endpoint: 'https://asm-pay.apoteksehatmart.workers.dev',
   provider: 'doku'
 };
