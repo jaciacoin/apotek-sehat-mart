@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.10.0';
+const GAME_VERSION = '5.11.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -2691,7 +2691,7 @@ const cashCost = cost => Math.round(cost * D.cashSurcharge / 1000) * 1000;
 const buyMult = () => (S.boost && S.boost.supDay === S.day ? 0.8 : 1) * (1 + Math.min(0.5, fxSum('cost'))) * (1 - 0.04 * brLv('stok'));
 function freeDia(n) { // 💎 gratis berulang: dibatasi per hari (WIB). Prestasi sekali-pakai & juara bulanan tidak lewat sini.
   const t = wibDate(); if (!S.freeDia || S.freeDia.d !== t) S.freeDia = { d: t, n: 0 };
-  const g = Math.max(0, Math.min(Math.floor(n), D.freeDiaDailyCap - S.freeDia.n)); S.freeDia.n += g; S.diamonds += g; return g;
+  const g = Math.max(0, Math.min(Math.floor(n), D.freeDiaDailyCap - S.freeDia.n)); S.freeDia.n += g; diaAdd510(g, 'free'); return g;
 }
 function claimVip() {
   if (!vipOn() || S.vipClaim === wibDate()) return false;
@@ -2954,7 +2954,7 @@ function openReviews(filter = 'all') {
 
 // ---- prestasi, cabang 2, kuis, login harian ----
 function checkAch() {
-  for (const a of D.achievements) if (!S.ach[a.id] && a.test(S, avgRating())) { S.ach[a.id] = S.day; S.diamonds += a.dia; S.cash += a.cash55 || 0; if (floats) float(640, 270, `🏅 Prestasi: ${a.name}! ${a.cash55 ? '+' + rpShort(a.cash55) : '+' + a.dia + ' 💎'}`, '#6a1b9a'); SFX.level(); }
+  for (const a of D.achievements) if (!S.ach[a.id] && a.test(S, avgRating())) { S.ach[a.id] = S.day; diaAdd510(a.dia, 'ach:' + a.id); S.cash += a.cash55 || 0; if (floats) float(640, 270, `🏅 Prestasi: ${a.name}! ${a.cash55 ? '+' + rpShort(a.cash55) : '+' + a.dia + ' 💎'}`, '#6a1b9a'); SFX.level(); }
 }
 function openAchievements() {
   modal(`<h2>🏅 Prestasi</h2><div class="grid3">${D.achievements.map(a => `<div class="card ach ${S.ach[a.id] ? 'got' : ''}"><span class="aicon">${a.icon}</span><div><b>${a.name}</b><br><span class="muted">${a.desc} · ${a.cash55 ? '+' + rpShort(a.cash55) : '+' + a.dia + ' 💎'}</span></div></div>`).join('')}</div>
@@ -3137,7 +3137,7 @@ async function rewardCheck(next) {
   const i = (top || []).findIndex(e => e.uid === session.uid);
   if (i < 0 || i > 2) { S.claimed[lm.month] = 'checked'; save(); cloudSave(true); return next(); }
   const r = D.leaderboardRewards[i], base = Math.min(top[i].omset, lm.omset || top[i].omset), bonus = Math.round(base * r.pct / 1000) * 1000;
-  S.cash += bonus; S.diamonds += r.diamonds; S.claimed[lm.month] = 'rank' + (i + 1); S.stats.podium++; checkAch(); save(); cloudSave(true); SFX.level();
+  S.cash += bonus; diaAdd510(r.diamonds, 'rank:' + lm.month); S.claimed[lm.month] = 'rank' + (i + 1); S.stats.podium++; checkAch(); save(); cloudSave(true); SFX.level();
   modal(`<h2>🏆 Selamat! Juara ${i + 1} ${monthName(lm.month)}</h2><div class="card center"><div style="font-size:60px">${['🥇', '🥈', '🥉'][i]}</div>Omset bulananmu ${rp(base)}<br>Bonus <b>${Math.round(r.pct * 100)}%</b> = <b class="price">${rp(bonus)}</b> + <b>${r.diamonds} 💎</b></div><div class="row end"><button class="btn gold" id="ok">Ambil hadiah</button></div>`);
   $('#ok').onclick = () => { closeModal(); next(); };
 }
@@ -4325,12 +4325,12 @@ function prize57(pz) {
   let txt = '';
   if (pz.cash) { S.cash += pz.cash; txt = '+' + rp(pz.cash); }
   if (pz.xp) { addXP(pz.xp); txt = '+' + pz.xp + ' XP'; }
-  if (pz.dia) { S.diamonds += pz.dia; txt = '+' + pz.dia + ' 💎 (langka!)'; }
+  if (pz.dia) { diaAdd510(pz.dia, 'spin'); txt = '+' + pz.dia + ' 💎 (langka!)'; }
   if (pz.box) { const b = openBox57(); txt = 'Kotak Misteri: ' + b; }
   save(); SFX.level(); confetti56(); const r = $('#spinres'); if (r) r.textContent = '🎉 ' + txt; float(640, 260, '🎡 ' + txt, '#7b1fa2');
   const b = $('#spgo'); if (b) b.textContent = 'Sudah diputar hari ini';
 }
-function openBox57() { const r = Math.random(); if (r < 0.55) { const c = 80000 + Math.round(Math.random() * 12) * 10000; S.cash += c; return '+' + rp(c); } if (r < 0.9) { addXP(40); return '+40 XP'; } if (r < 0.985) { S.cash += 750000; return '+Rp750.000 🤩'; } S.diamonds += 1; return '+1 💎 (super langka!)'; }
+function openBox57() { const r = Math.random(); if (r < 0.55) { const c = 80000 + Math.round(Math.random() * 12) * 10000; S.cash += c; return '+' + rp(c); } if (r < 0.9) { addXP(40); return '+40 XP'; } if (r < 0.985) { S.cash += 750000; return '+Rp750.000 🤩'; } diaAdd510(1, 'box'); return '+1 💎 (super langka!)'; }
 // 5b. Album koleksi stiker pelanggan
 const ALBUM57 = [
   ['biasa', '🙂', 'Pembeli Biasa'], ['rx', '📄', 'Pasien Resep'], ['sw', '💬', 'Pasien Curhat'], ['rujuk', '🏥', 'Perujuk Bijak'], ['vip', '🌟', 'Pelanggan VIP'], ['sultan', '👑', 'Sultan'],
@@ -4468,17 +4468,18 @@ async function tuLoad58(silent) {
 }
 async function tuClaimAll58() {
   if (TU58.claiming || !tuUser58() || !TU58.orders) return 0;
+  if (ds511On() && !DS511.ready) { await ds511Flush(); if (!DS511.ready) return 0; }
   TU58.claiming = true; let got = 0; const S0 = S;
   try {
     for (const o of TU58.orders) {
       if (o.status !== 'PAID' || S.topup.claimed.includes(o.invoice)) continue;
       if (o.claimed && !S.topup.nonces[o.invoice]) continue; // sudah diklaim di perangkat/progres lain
       let nonce = S.topup.nonces[o.invoice];
-      if (!nonce) { nonce = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); S.topup.nonces[o.invoice] = nonce; save(); } // simpan nonce SEBELUM klaim → aman bila koneksi putus
+      if (!nonce) { nonce = 'v511-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); S.topup.nonces[o.invoice] = nonce; save(); } // simpan nonce SEBELUM klaim → aman bila koneksi putus
       let r = null; try { r = await window.Payment.claim(o.invoice, nonce, { BK }); } catch (e) { continue; }
       if (S !== S0) break; // progres berganti di tengah jalan
       if (r && r.ok && !S.topup.claimed.includes(o.invoice)) {
-        S.diamonds += r.diamonds; S.topup.claimed.push(o.invoice); delete S.topup.nonces[o.invoice]; o.claimed = true; got += r.diamonds;
+        if (r.serverCredited) ds511Server(r.balance); else if (r.serverCredited) ds511Server(r.balance); else if (r.serverCredited) ds511Server(r.balance); else if (r.serverCredited) ds511Server(r.balance); else S.diamonds += r.diamonds; S.topup.claimed.push(o.invoice); delete S.topup.nonces[o.invoice]; o.claimed = true; got += r.diamonds;
         S.stats.diaTopup = (S.stats.diaTopup || 0) + r.diamonds; save(); cloudSave(true);
       } else if (r && r.alreadyClaimed) { delete S.topup.nonces[o.invoice]; save(); }
     }
@@ -5591,6 +5592,114 @@ setInterval(() => { try { if (!S || !session || session.kind !== 'user') return;
   if ((!REG510.ok || REG510.sig !== sig) && Date.now() - REG510.at > Math.min(60000, 4000 * 2 ** Math.min(REG510.fails, 4))) registerCode510(true);
   if (S.gift && S.gift.pend510) giftRecover510(); } catch (e) {} }, 1500);
 window.__v510 = { openGiftSend: p => openGiftSend(p), openGiftInbox: () => openGiftInbox(), openFriends: m => openFriends(m), diaAdd510, diaHook510, diaMaxSend510, giftSendDia510, giftRecover510, registerCode510, search510, emailHash510, REG510, GS510, devGrant510, deco510, WALK510, shelfRect: i => shelfRect(i) };
+
+// ===================== v5.11 💎 SERVER-AUTHORITATIVE (Worker asm-pay + D1) =====================
+// Saldo 💎 akun online = saldo di server. Klien: optimistic UI (saldo server + antrean op yg belum terkirim),
+// setiap perubahan 💎 → op {id unik, delta, alasan} disimpan di localStorage lalu dikirim ke /dia/sync (idempoten).
+// Offline: op diantre & dikirim ulang saat online (server menolak belanja bila saldo server kurang → saldo disesuaikan).
+// Kirim/klaim hadiah 💎 lewat Worker (bukan Firestore). Hadiah DEV & top-up DOKU dikredit di server.
+const DS511 = { q: [], uid: '', bal: null, ready: false, busy: false, applying: false, err: '', lastOk: 0, t: 0, gifts: 0, imported: null, devHint: false, tries: 0 };
+const ds511On = () => !!(window.Payment && window.Payment.configured && window.Payment.api && session && session.kind === 'user' && BK && BK.currentUser && BK.currentUser());
+const ds511Key = uid => 'asm_dq511_' + uid;
+function ds511Load(uid) { if (DS511.uid === uid) return; DS511.uid = uid; DS511.ready = false; DS511.bal = null; DS511.gifts = 0; try { DS511.q = (JSON.parse(localStorage.getItem(ds511Key(uid)) || '[]') || []).filter(o => o && o.id && o.d); } catch (e) { DS511.q = []; } }
+function ds511Save() { try { if (DS511.uid) localStorage.setItem(ds511Key(DS511.uid), JSON.stringify(DS511.q.slice(-300))); } catch (e) {} }
+const ds511Pend = () => DS511.q.reduce((a, o) => a + (o.d | 0), 0);
+const ds511Id = () => 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+function ds511Kick(ms) { clearTimeout(DS511.t); DS511.t = setTimeout(() => { ds511Flush(); }, ms || 0); }
+function ds511Push(delta, reason) { ds511Load(session.uid); DS511.q.push({ id: ds511Id(), d: delta, r: String(reason || 'game').replace(/[^\w:.\- ]/g, '').slice(0, 40) || 'game', t: Date.now() }); ds511Save(); ds511Kick(300); }
+function ds511Apply() { if (!S || DS511.bal == null) return; DS511.applying = true; try { S.diamonds = Math.max(0, DS511.bal + ds511Pend()); } finally { DS511.applying = false; } try { hudCache = ''; } catch (e) {} }
+function ds511Server(b) { if (b === undefined || b === null || !Number.isFinite(+b)) return; DS511.bal = Math.max(0, Math.floor(+b)); DS511.lastOk = Date.now(); ds511Apply(); }
+// setter S.diamonds: semua perubahan dari kode game → antrean server
+diaHook510 = function (st) {
+  if (!st || typeof st !== 'object') return st; const d0 = Object.getOwnPropertyDescriptor(st, 'diamonds'); if (d0 && d0.get && st._dh511) return st;
+  let v = Math.max(0, Math.floor(+st.diamonds || 0)); if (d0 && d0.get) delete st.diamonds;
+  Object.defineProperty(st, '_dh511', { value: true, enumerable: false, configurable: true });
+  Object.defineProperty(st, 'diamonds', { enumerable: true, configurable: true, get: () => v, set: n => { n = Math.floor(+n || 0); if (n === v) return; const old = v; v = n; const why = DIA510.reason || 'game';
+    try { diaCommit510(st, n - old, DS511.applying ? 'server' : why); } catch (e) {}
+    if (!DS511.applying && st === S && ds511On()) ds511Push(n - old, why); } });
+  return st;
+};
+async function ds511Flush() {
+  if (DS511.busy || !ds511On()) return false; const uid = session.uid; ds511Load(uid);
+  DS511.busy = true; const S0 = S;
+  try {
+    const ops = DS511.q.slice(0, 40), local = Math.max(0, (S ? S.diamonds : 0) - ds511Pend());
+    const j = await window.Payment.api('/dia/sync', { method: 'POST', body: { local, ops: ops.map(o => ({ id: o.id, d: o.d, r: o.r })) } }, BK);
+    if (!session || session.uid !== uid) return false;
+    const res = Array.isArray(j.results) ? j.results : [], fin = new Set(res.filter(x => x && x.final).map(x => x.id));
+    DS511.q = DS511.q.filter(o => !fin.has(o.id)); ds511Save();
+    DS511.bal = Math.max(0, Math.floor(+j.balance || 0)); DS511.ready = true; DS511.lastOk = Date.now(); DS511.err = ''; DS511.tries = 0;
+    DS511.gifts = j.gifts | 0; try { if (giftInboxN < DS511.gifts) giftInboxN = DS511.gifts; } catch (e) {}
+    if (S && S === S0) ds511Apply();
+    const rej = res.filter(x => x && !x.ok && x.code !== 'already');
+    if (rej.some(x => x.code === 'insufficient')) toast56('⚠️ Sebagian belanja 💎 ditolak server (saldo server kurang). Saldo disesuaikan.', 5500);
+    else if (rej.some(x => x.code === 'earn-cap') || res.some(x => x && x.partial)) toast56('ℹ️ 💎 hasil main hari ini sudah mencapai batas server.', 4000);
+    if (j.imported) { DS511.imported = j.imported; if (j.imported.capped) toast56('☁️ Saldo 💎 dipindah ke server: ' + j.imported.amount.toLocaleString('id-ID') + ' 💎 (batas migrasi ' + j.imported.cap.toLocaleString('id-ID') + ').', 7000); }
+    if (j.devGrant) { SFX.level(); if ($('#modal').classList.contains('hidden')) { modal('<h2>🛠️ Akun DEV</h2><div class="card center"><div style="font-size:54px">💎</div><b>+' + (+j.devGrant).toLocaleString('id-ID') + ' permata</b> dari server (sekali saja, email terverifikasi).</div><div class="row end"><button class="btn gold" id="x">Mantap!</button></div>'); bindClose(); } else toast56('🛠️ Akun DEV: +' + (+j.devGrant).toLocaleString('id-ID') + ' 💎 dari server.', 6000); }
+    if (DS511.q.length) ds511Kick(400);
+    return true;
+  } catch (e) {
+    DS511.err = (e && e.message) || 'gagal'; DS511.tries++;
+    if (DS511.q.length || !DS511.ready) ds511Kick(Math.min(60000, 4000 * DS511.tries));
+    return false;
+  } finally { DS511.busy = false; }
+}
+// tampilan status kecil (di modal toko 💎 / profil)
+function ds511Status() { if (!ds511On()) return ''; const p = DS511.q.length;
+  return '<div class="ds511 small">' + (DS511.ready ? '☁️ Saldo server <b>' + (DS511.bal || 0).toLocaleString('id-ID') + ' 💎</b>' : '⏳ Menyambung ke server 💎…') + (p ? ' · ' + p + ' perubahan menunggu sinkron' + (navigator.onLine ? '' : ' (offline)') : DS511.ready ? ' · tersinkron' : '') + (DS511.err && !DS511.ready ? ' · <span class="muted">' + esc(DS511.err) + '</span>' : '') + '</div>'; }
+// ---- hadiah 💎 lewat Worker ----
+giftSendDia510 = async function (target, a, msg) {
+  if (GS510.busy) throw new Error('Pengiriman sebelumnya masih berjalan.'); if (!(a >= 1)) throw new Error('Jumlah minimal 1 💎.');
+  if (!ds511On()) throw new Error('Kirim 💎 butuh akun online & server.'); if (navigator.onLine === false) throw new Error('Sedang offline — kirim 💎 butuh internet.');
+  if (!target || !target.uid) throw new Error('Pilih penerima.');
+  GS510.busy = true;
+  try {
+    if (!DS511.ready || DS511.q.length) await ds511Flush(); if (!DS511.ready) throw new Error('Server 💎 belum tersambung, coba lagi.');
+    const fee = diaFee510(a); if (S.diamonds < a + fee) throw new Error('💎 tidak cukup (butuh ' + (a + fee) + ').');
+    const p = S.gift.pend511, op = p && p.to === target.uid && p.a === a && Date.now() - p.at < 864e5 ? p.op : ds511Id(); // ulang kirim yg terputus = op sama (idempoten)
+    S.gift.pend511 = { op, a, to: target.uid, at: Date.now() }; save();
+    let j;
+    try { j = await window.Payment.api('/gift/send', { method: 'POST', body: { op, toCode: target.code || '', toUid: target.uid, amount: a, msg, level: S.level, fromName: (S.playerName || 'Apoteker').slice(0, 24), fromApotek: (S.apotekName || 'Apotek').slice(0, 24), fromCode: S.gift.code || '' } }, BK); }
+    catch (e) { if (e && e.status) { S.gift.pend511 = null; save(); if (e.body && e.body.balance !== undefined) ds511Server(e.body.balance); } throw e; }
+    S.gift.pend511 = null; ds511Server(j.balance);
+    S.gift.log.unshift({ id: j.id, to: target.apotekName, t: 'diamond', a, d: wibDate() }); S.gift.log = S.gift.log.slice(0, 10); save(); cloudSave(true);
+    return { id: j.id, fee: j.fee, parts: 1 };
+  } finally { GS510.busy = false; }
+};
+giftRecover510 = async function () { try { if (S && S.gift && S.gift.pend510) { S.gift.pend510 = null; save(); } } catch (e) {} }; // pengiriman Firestore lama tidak dipakai lagi
+const riOld511 = refreshInbox;
+refreshInbox = async function () {
+  let fs = []; try { fs = (await riOld511()) || []; } catch (e) {}
+  fs = fs.filter(g => g.type !== 'diamond'); // hadiah 💎 Firestore lama (sebelum v5.11) tidak bisa diklaim lagi
+  let sv = []; if (ds511On()) { try { sv = (await window.Payment.api('/gift/inbox', {}, BK)).gifts || []; } catch (e) { console.warn('inbox 💎', e && e.message); } }
+  giftCache = [...sv, ...fs].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)); giftInboxN = giftCache.length; DS511.gifts = sv.length; return giftCache;
+};
+const claimOld511 = claim510;
+claim510 = async function (g) {
+  if (!g.server) { if (g.type === 'diamond') throw new Error('hadiah lama'); return claimOld511(g); }
+  const j = await window.Payment.api('/gift/claim', { method: 'POST', body: { id: g.id } }, BK); ds511Server(j.balance);
+  return { type: 'diamond', amt: j.total | 0, from: g.fromApotek };
+};
+// ---- hadiah DEV: sekarang di server (email_verified wajib) ----
+devGrant510 = function () {
+  try { const u = BK && BK.currentUser && BK.currentUser(); if (!DS511.devHint && u && String(u.email || '').toLowerCase() === DEV510 && !u.emailVerified) { DS511.devHint = true; toast56('🛠️ Akun DEV: verifikasi email dulu agar hadiah 1.000.000 💎 dikirim server.', 6000); } } catch (e) {}
+  return false;
+};
+devCheck = function () { return devGrant510(); };
+const beginOld511 = begin;
+begin = function (st) {
+  const r = beginOld511(st);
+  try { if (S && !S._dh511) diaHook510(S); } catch (e) {}
+  setTimeout(() => { if (ds511On()) { ds511Load(session.uid); ds511Flush(); } }, 300);
+  return r;
+};
+setInterval(() => { if (ds511On() && document.visibilityState === 'visible' && (DS511.q.length || Date.now() - DS511.lastOk > 45000)) ds511Flush(); }, 15000);
+window.addEventListener('online', () => ds511Kick(500));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ds511On()) ds511Kick(300); });
+const tpOld511 = tuPaketHtml58, trOld511 = tuRiwayatHtml58;
+tuPaketHtml58 = function (...a) { return ds511Status() + tpOld511.apply(this, a); };
+tuRiwayatHtml58 = function (...a) { return ds511Status() + trOld511.apply(this, a); };
+window.__ds511 = { DS511, flush: () => ds511Flush(), status: ds511Status, giftSend: (t, a, m) => giftSendDia510(t, a, m), claim: g => claim510(g), inbox: () => refreshInbox(), search: q => search510(q), diaAdd: (n, r) => diaAdd510(n, r), tuLoad: () => tuLoad58(), pend: () => ds511Pend() };
 
 // ===== V59 END =====
 })();

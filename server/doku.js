@@ -25,6 +25,8 @@ export const PACKAGES = {
 };
 export const NOTIFY_PATH = '/doku/notify';
 const MAX_PENDING_PER_HOUR = 6;
+import { authUser } from './auth.js';
+import { diaRoute, creditTopup, balanceOf } from './dia.js';
 
 const enc = new TextEncoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -59,8 +61,8 @@ async function dokuRequest(env, method, path, bodyObj) {
   return { status: r.status, ok: r.ok, json: j };
 }
 
-// ---- login pemain: verifikasi Firebase ID token lewat Identity Toolkit (kunci web publik) ----
-async function firebaseUser(env, idToken) {
+// ---- (lama, v5.8) verifikasi lewat Identity Toolkit — v5.11 memakai auth.js (RS256 kunci publik Google) ----
+async function firebaseUserLegacy(env, idToken) {
   if (!idToken) return null;
   if (env.DEV_ALLOW_MOCK_TOKENS === '1' && idToken.startsWith('mock-token-')) return { uid: idToken.slice(11), email: 'mock@local' }; // HANYA uji lokal
   const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(env.FIREBASE_WEB_API_KEY), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) });
@@ -107,6 +109,8 @@ export async function markPaid(env, invoice, amount, channel, source) {
   if (!o) return { ok: false, reason: 'unknown order' };
   if (Math.round(Number(amount)) !== o.amount) return { ok: false, reason: 'amount mismatch' };
   const r = await env.DB.prepare("UPDATE orders SET status = 'PAID', paid_at = ?, channel = ?, note = ? WHERE invoice = ? AND status != 'PAID'").bind(now(), String(channel || '').slice(0, 60), source, invoice).run();
+  // v5.11: kredit 💎 langsung ke saldo server (D1), idempoten per invoice (ledger id tu:<invoice>)
+  await creditTopup(env, { ...o, status: 'PAID' });
   return { ok: true, changed: (r.meta && r.meta.changes) || 0 };
 }
 
@@ -146,7 +150,7 @@ async function claim(req, env, user, invoice, cors) {
   const o = await env.DB.prepare('SELECT * FROM orders WHERE invoice = ? AND uid = ?').bind(invoice, user.uid).first();
   if (!o) return json({ error: 'Pesanan tidak ditemukan.' }, 404, cors);
   if (o.status !== 'PAID') return json({ ok: false, status: o.status }, 409, cors);
-  if ((r.meta && r.meta.changes) === 1 || o.claim_nonce === nonce) return json({ ok: true, invoice, diamonds: o.diamonds }, 200, cors);
+  if ((r.meta && r.meta.changes) === 1 || o.claim_nonce === nonce) { await creditTopup(env, o); return json({ ok: true, invoice, diamonds: o.diamonds, serverCredited: true, balance: await balanceOf(env, user.uid) }, 200, cors); } // v5.11: pesanan lunas sebelum v5.11 ikut dikredit (idempoten)
   return json({ ok: false, alreadyClaimed: true }, 409, cors);
 }
 
@@ -157,11 +161,12 @@ export const handler = {
     const cors = { 'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : (allowed[0] || ''), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', Vary: 'Origin' };
     try {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-      if (url.pathname === '/health') return json({ ok: true, provider: 'doku', production: env.DOKU_PRODUCTION === 'true', configured: !!(env.DOKU_CLIENT_ID && env.DOKU_SECRET_KEY) }, 200, cors);
+      if (url.pathname === '/health') return json({ ok: true, provider: 'doku', dia: '5.11', production: env.DOKU_PRODUCTION === 'true', configured: !!(env.DOKU_CLIENT_ID && env.DOKU_SECRET_KEY) }, 200, cors);
       if (url.pathname === '/packages') return json({ packages: PACKAGES }, 200, cors);
       if (url.pathname === NOTIFY_PATH && req.method === 'POST') return await notify(req, env);
+      if (url.pathname.startsWith('/dia/') || url.pathname.startsWith('/gift/')) return await diaRoute(req, env, url, cors);
       if (url.pathname === '/orders' || url.pathname.startsWith('/orders/')) {
-        const user = await firebaseUser(env, (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, ''));
+        const user = await authUser(req, env);
         if (!user) return json({ error: 'Login dulu (sesi tidak valid).' }, 401, cors);
         const parts = url.pathname.split('/').filter(Boolean); // ['orders', inv?, 'claim'?]
         if (parts.length === 1 && req.method === 'POST') return await createOrder(req, env, user, cors);

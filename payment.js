@@ -18,7 +18,7 @@ async function call(path, BK, opt = {}) {
   try { r = await fetch(base + path, { method: opt.method || 'GET', headers: { Authorization: 'Bearer ' + token, ...(opt.body ? { 'Content-Type': 'application/json' } : {}) }, body: opt.body ? JSON.stringify(opt.body) : undefined }); }
   catch (e) { throw new Error('Tidak bisa menghubungi server pembayaran (cek internet).'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok && !opt.allow) throw new Error(j.error || ('server ' + r.status));
+  if (!r.ok && !opt.allow) { const er = new Error(j.error || ('server ' + r.status)); er.status = r.status; er.body = j; throw er; }
   return j;
 }
 window.Payment = {
@@ -28,6 +28,8 @@ window.Payment = {
   async orders({ BK }) { return (await call('/orders', BK)).orders || []; },
   async status(invoice, { BK }) { return (await call('/orders/' + encodeURIComponent(invoice), BK)).order; },
   async claim(invoice, nonce, { BK }) { return call('/orders/' + encodeURIComponent(invoice) + '/claim', BK, { method: 'POST', body: { nonce }, allow: true }); },
+  async api(path, opt, BK) { return call(path, BK, opt || {}); }, // v5.11: 💎 server (/dia, /gift)
+  get base() { return base; },
   async purchase() { return { ok: false, unavailable: true }; } // API lama (Midtrans) — tidak dipakai lagi
 };
 })();

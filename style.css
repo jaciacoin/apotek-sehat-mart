@@ -577,5 +577,6 @@ body.mo59 #hud59, body.mo59 #dock59 { opacity: 0; pointer-events: none; visibili
 .sr510.no { background: linear-gradient(135deg,#fff3e0,#ffe0b2); color: #8d4a00; border: 1.5px solid #ffb74d; }
 .sr510i { align-items: center; }
 .ptag.ok { background: #c8e6c9; color: #1b5e20; }
+.ds511{margin:4px 0 8px;padding:6px 10px;border-radius:10px;background:#ede7f6;color:#4527a0;font-weight:600}
 
 /* ===== V59 CSS END ===== */

@@ -73,8 +73,8 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/players/$(request.resource.data.to))
         && get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('level', 0) >= 8
         && request.resource.data.amount is int
-        && ((request.resource.data.type == 'diamond' && request.resource.data.amount >= 1)
-          || (request.resource.data.type == 'cash' && request.resource.data.amount >= 100000 && request.resource.data.amount <= 5000000))
+        // v5.11: hadiah 💎 hanya lewat Worker asm-pay (saldo server D1). Firestore hanya untuk hadiah KAS.
+        && request.resource.data.type == 'cash' && request.resource.data.amount >= 100000 && request.resource.data.amount <= 5000000
         && request.resource.data.get('msg', '') is string && request.resource.data.get('msg', '').size() <= 60
         && request.resource.data.get('fromName', '') is string && request.resource.data.get('fromName', '').size() <= 24
         && request.resource.data.get('fromApotek', '') is string && request.resource.data.get('fromApotek', '').size() <= 24

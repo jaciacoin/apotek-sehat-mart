@@ -10,5 +10,6 @@ export function makeD1(file = ':memory:') {
     all: async () => ({ results: db.prepare(sql).all(...args) }),
     run: async () => { const r = db.prepare(sql).run(...args); return { meta: { changes: Number(r.changes) } }; }
   });
-  return { prepare: sql => stmt(sql), _db: db };
+  const batch = async list => { db.exec('BEGIN'); try { const out = []; for (const s of list) out.push(await s.run()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; } };
+  return { prepare: sql => stmt(sql), batch, _db: db };
 }

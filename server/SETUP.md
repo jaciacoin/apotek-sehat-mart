@@ -39,3 +39,13 @@ Tidak ada Client ID / Secret Key DOKU di repo. Keduanya hanya Worker secret.
 - Metode aktif di akun DOKU saat uji (15 Des 2026): VA BRI/BNI/Permata/CIMB/Danamon/BSI/Maybank/BTN/BJB/BNC/Sinarmas/DOKU, Alfamart, Indomaret, DOKU e-wallet, Akulaku.
   **QRIS, BCA VA, OVO/DANA/ShopeePay belum aktif** — aktifkan di DOKU Back Office bila ingin; muncul otomatis tanpa ubah kode.
 - Batasan jujur: progres game (termasuk 💎) tetap disimpan klien (stateJson). Top up asli tidak bisa dipalsukan (harus lunas di DOKU), tapi anti-curang penuh butuh ekonomi berbasis server.
+
+## v5.11 — 💎 server-authoritative (D1 = sumber kebenaran)
+- Tabel baru: `balances` (CHECK diamonds >= 0), `ledger` (id = kunci idempoten), `gifts`. Dibuat otomatis oleh `deploy.sh` (schema.sql).
+- Auth: Firebase ID token diverifikasi di Worker (RS256, kunci publik Google securetoken, aud/iss = `FIREBASE_PROJECT_ID`). Kode: `auth.js`.
+- Endpoint (`dia.js`): GET /dia/balance, POST /dia/sync {local, ops[]}, POST /dia/spend, GET /dia/ledger, POST /gift/send, GET /gift/inbox, POST /gift/claim.
+- Setiap mutasi = satu D1 batch (transaksi): buat baris saldo bila perlu → INSERT ledger (id unik) → UPDATE saldo. Saldo kurang → CHECK gagal → seluruh batch batal. Ulang op yang sama → PRIMARY KEY gagal → replay (tidak dobel).
+- Kebijakan (POLICY di dia.js): impor saldo klien lama SEKALI, maks 5.000 💎 + total top-up DOKU lunas yang sudah diklaim klien lama (dikurangi top-up yang sudah dikredit server); 💎 hasil main maks 10/hari (WIB); hadiah juara bulanan maks 50, sekali per bulan; kirim hadiah: biaya 10%, email terverifikasi (token), akun ≥ 3 hari (Identity Toolkit createdAt), Lv ≥ 8 (dibaca dari players/{uid} di Firestore memakai token pemain), maks 50 kiriman/hari, jumlah tanpa batas (batas = saldo server).
+- Top-up DOKU: notify/check-status terverifikasi langsung mengkredit D1 (ledger tu:<invoice>); klaim di game hanya menandai riwayat & mengembalikan saldo server.
+- Hadiah DEV +1.000.000 💎: sekali per email (DEV_EMAIL), hanya bila token email_verified == true.
+- Uji lokal: node test_dia.mjs (auth RS256 + D1 shim) dan node test_worker.mjs.

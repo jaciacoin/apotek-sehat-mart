@@ -63,7 +63,7 @@ function mockAdapter() {
     async signOut() { const d = db(); d.current = null; put(d); emit(); },
     async sendVerification() { const d = db(); const u = Object.values(d.users).find(u => u.uid === d.current); if (!u) throw errObj('auth/no-current-user'); u.verifySent = (u.verifySent || 0) + 1; put(d); return true; },
     async reloadUser() { return cur(); },
-    async getIdToken() { const u = cur(); return u ? 'mock-token-' + u.uid : null; },
+    async getIdToken() { const u = cur(); if (!u) return null; const x = btoa(unescape(encodeURIComponent(JSON.stringify({ e: u.email, v: !!u.emailVerified, c: u.createdAt || 0 })))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); return 'mock-token-' + u.uid + '.' + x; }, // v5.11: klaim tiruan utk Worker lokal (DEV_ALLOW_MOCK_TOKENS)
     async readPlayer(uid) { await gate(); return db().players[uid] || null; },
     async writePlayer(uid, data) { await gate(); const d = db(); d.players[uid] = Object.assign(d.players[uid] || {}, data, { updatedAt: Date.now() }); put(d); return true; },
     async writeLB(month, uid, e) { await gate(); const d = db(); d.lb[month] = d.lb[month] || {}; d.lb[month][uid] = { ...e, updatedAt: Date.now() }; put(d); return true; },

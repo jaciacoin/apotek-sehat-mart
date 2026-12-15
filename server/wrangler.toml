@@ -7,6 +7,8 @@ compatibility_date = "2026-12-01"
 [vars]
 DOKU_PRODUCTION = "true"
 FIREBASE_WEB_API_KEY = "AIzaSyBWe48KYMR0dda342qB9vsFEilAY_vXyco"  # kunci web PUBLIK Firebase (sama dgn firebase-config.js); diisi deploy.sh
+FIREBASE_PROJECT_ID = "apotek-sehat-mart"  # v5.11: verifikasi ID token RS256 (kunci publik Google)
+DEV_EMAIL = "dekasaputra1197@gmail.com"  # v5.11: hadiah DEV 1jt sekali (wajib email_verified)
 ALLOWED_ORIGIN = "https://jaciacoin.github.io"
 GAME_URL = "https://jaciacoin.github.io/apotek-sehat-mart/"
 
