@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.7.0';
+const GAME_VERSION = '5.8.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -1563,6 +1563,7 @@ function defaultState() {
     interior: [], impulse: false, mp: newMp(), kas: newKas(), social: { readAt: {}, lastPub: 0 }, album: { got: [] }, gift: { d: '', n: 0, dia: 0, cash: 0, rd: '', rdia: 0, log: [] }, tour53: true };
 }
 function sanitize(m) {
+  m.topup = topupSan(m.topup);
   m.hq = sanitizeHQ(m.hq); syncRnd(m);
   D.products.forEach(p => { if (!Array.isArray(m.stock[p.id])) m.stock[p.id] = batchesFor(p, m.day); });
   m.ownedThemes = (m.ownedThemes || ['standar']).filter(t => D.themes.some(x => x.id === t)); if (!m.ownedThemes.includes('standar')) m.ownedThemes.unshift('standar');
@@ -2264,9 +2265,9 @@ function premiumStatus(id) {
 function openDiamond(tab = 'paket') {
   if (tab === 'interior') return openInterior(); if (tab === 'lux') return openLux();
   const ex = D.diamond.exchangeValue, dv = D.diamond.directValue, live = !!(window.Payment && window.Payment.configured);
-  const tabs = `<div class="tabs">${[['paket', '💎 Paket'], ['prime', '👑 Prime'], ['premium', '⚡ Fitur Khusus'], ['interior', '🛋️ Interior'], ['lux', '🏎️ Aset Mewah'], ['gaya', '🖼️ Bingkai & Logo']].map(([k, l]) => `<button class="btn small ${tab === k ? '' : 'sec'}" data-dt="${k}">${l}</button>`).join('')}<span class="pill dark">💎 ${S.diamonds.toLocaleString('id-ID')}</span></div>`;
-  let body = '';
-  if (tab === 'paket') {
+  const tabs = `<div class="tabs">${[['paket', '💎 Top Up'], ['riwayat', '🧾 Riwayat'], ['prime', '👑 Prime'], ['premium', '⚡ Fitur Khusus'], ['interior', '🛋️ Interior'], ['lux', '🏎️ Aset Mewah'], ['gaya', '🖼️ Bingkai & Logo']].map(([k, l]) => `<button class="btn small ${tab === k ? '' : 'sec'}" data-dt="${k}">${l}</button>`).join('')}<span class="pill dark">💎 ${S.diamonds.toLocaleString('id-ID')}</span></div>`;
+  let body = ''; TU58.tab = tab;
+  if (tab === 'paket' || tab === 'riwayat') { body = '<div data-tu58="1">' + (tab === 'paket' ? tuPaketHtml58() : tuRiwayatHtml58()) + '</div>'; } else if (tab === 'paket_lama') {
     body = `${live ? '<div class="card small">💳 Bayar via <b>QRIS</b> atau <b>Virtual Account</b>. Permata masuk otomatis setelah pembayaran terverifikasi server.</div>' : '<div class="demo">🔒 <b>Top-up segera hadir</b> — pembayaran QRIS/Virtual Account belum aktif. Tombol beli dinonaktifkan dan <b>tidak memberi permata apa pun</b> (tidak ada permata gratis).</div>'}
     <div class="card small cmp"><b>💎 Kenapa 💎 jauh lebih berharga dari uang?</b><div class="row between" style="margin-top:6px"><span>Bayar langsung: <b>1 💎 = ${rp(dv)}</b></span><span>Tukar ke kas: <b>1 💎 = ${rp(ex)}</b></span><span class="ptag">${(dv / ex).toFixed(0)}× lebih bernilai</span></div>
       <div class="muted" style="font-size:13px">+ bonus XP tiap bayar 💎 · restock instan +${Math.round(D.diamond.stockBonus * 100)}% stok · harga kas semua item +${Math.round((D.cashSurcharge - 1) * 100)}% · fitur EKSKLUSIF 💎: Apoteker Senior & Ahli, Prime Pass, Koleksi Premium, tema, SPG Premium, bingkai & logo.</div></div>
@@ -2294,14 +2295,7 @@ function openDiamond(tab = 'paket') {
   }
   modal(`<h2>💎 Toko Permata</h2>${tabs}${body}<div class="row end">${closeBtn()}</div>`, true);
   $$('[data-dt]').forEach(b => b.onclick = () => openDiamond(b.dataset.dt));
-  $$('[data-pk]').forEach(b => b.onclick = async () => {
-    if (!window.Payment || !window.Payment.configured) return; // v5.1: tanpa server pembayaran → tidak ada apa pun yang diberikan
-    const pkg = D.diamondPackages.find(p => p.id === b.dataset.pk); b.disabled = true;
-    try { const res = await window.Payment.purchase(pkg, { session, BK }); // <-- satu-satunya hook pembayaran (kredit permata HANYA dari server/webhook)
-      if (res && res.pending) { float(640, 300, '⏳ Menunggu pembayaran terverifikasi…', '#1565c0'); pollWallet(24); }
-    } catch (e) { alert('Pembayaran gagal: ' + e.message); }
-    openDiamond('paket');
-  });
+  tuBind58();
   $$('[data-vp]').forEach(b => b.onclick = () => { const pl = D.vip.plans.find(x => x.id === b.dataset.vp); if (!pl || S.diamonds < pl.dia) return SFX.err();
     S.diamonds -= pl.dia; S.stats.diaSpent += pl.dia; S.vipUntil = Math.max(Date.now(), S.vipUntil || 0) + pl.days * 86400e3; addXP(pl.dia * D.diamond.bonusXpPerDia); SFX.level(); float(640, 300, `👑 Prime aktif ${pl.label}!`, '#7b1fa2'); checkAch(); save(); cloudSave(true); openDiamond('prime'); });
   if ($('#vclaim')) $('#vclaim').onclick = () => { claimVip(); openDiamond('prime'); };
@@ -2348,15 +2342,8 @@ function devCheck() {
   return true;
 }
 // Permata hasil pembayaran asli dikreditkan SERVER (webhook) ke players/{uid}.wallet — klien hanya membaca.
-function applyWallet(doc) {
-  if (!window.Payment || !window.Payment.configured) return false; // v5.1: tanpa server pembayaran aktif, field `wallet` di dokumen TIDAK dipercaya
-  const w = doc && doc.wallet; if (!w) return false;
-  const dd = (w.diamonds || 0) - (S.walletApplied || 0), dc = (w.cash || 0) - (S.walletCashApplied || 0);
-  if (dd <= 0 && dc <= 0) return false;
-  S.diamonds += Math.max(0, dd); S.cash += Math.max(0, dc); S.walletApplied = w.diamonds || 0; S.walletCashApplied = w.cash || 0; if (w.starter) S.starterBought = true;
-  save(); cloudSave(true); SFX.level(); if (floats) float(640, 300, `💎 Top-up masuk: +${Math.max(0, dd)} 💎`, '#7b1fa2'); return true;
-}
-async function pollWallet(n) { if (!window.Payment || !window.Payment.configured) return false; for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 5000)); try { const d = await BK.loadPlayer(session.uid); if (applyWallet(d)) return true; } catch (e) {} } return false; }
+function applyWallet(doc) { return false; } // v5.8: field wallet Firestore TIDAK dipercaya (bisa ditulis klien). Top up = klaim server DOKU (tuClaimAll58).
+async function pollWallet(n) { return false; }
 
 // ---------- MENU / TUTORIAL / LAPORAN ----------
 const starsTxt = n => '★'.repeat(Math.round(n)) + '☆'.repeat(5 - Math.round(n));
@@ -2376,7 +2363,7 @@ function openMenu() {
     <div class="row"><button class="btn gold" id="lbm">🏆 Peringkat Bulanan</button><button class="btn sec" id="autom">👔 Manajer & Auto</button>${canInstallUi() ? '<button class="btn" id="instm">📲 Instal Aplikasi</button>' : ''}<button class="btn sec" id="helpm">❓ Bantuan</button></div><div class="row"><button class="btn" id="prof">👤 Profil, Bingkai & Logo</button><button class="btn sec" id="ach">🏅 Prestasi & Cabang</button><button class="btn sec" id="home">📲 Layar penuh / Layar Utama</button></div>
     <p class="muted">Versi ${GAME_VERSION} · Hari ke-${S.day}, total dilayani ${S.totalServed}.</p>
     <div class="row between"><button class="btn red" id="reset">Ulang dari awal</button>${closeBtn()}</div>`);
-  $('#reset').onclick = () => { if (confirm('Hapus semua progres apotek ini? (nama apotek, 💎, bingkai/logo, Prime, seragam, slot cabang 💎 & koleksi 💎 tetap)')) { const keep = { apotekName: S.apotekName, playerName: S.playerName, claimed: S.claimed, month: S.month, diamonds: S.diamonds, ownedFrames: S.ownedFrames, ownedLogos: S.ownedLogos, frameId: S.frameId, logoId: S.logoId, vipUntil: S.vipUntil, vipClaim: S.vipClaim, devGrant1M: S.devGrant1M, freeDia: S.freeDia, login: S.login, perks: S.perks, comp: { own: {}, active: '', skins: S.comp.skins, skin: S.comp.skin }, branchPass: S.branchPass, walletApplied: S.walletApplied, walletCashApplied: S.walletCashApplied, starterBought: S.starterBought }; const hq0 = defaultHQ(); hq0.slotsBought = S.hq.slotsBought; hq0.life = S.hq.life.filter(id => (D.lifestyle.find(x => x.id === id) || {}).dia); keep.hq = hq0; S = Object.assign(defaultState(), keep); syncRnd(S); ensureAllStocks(S); newDay(); staticKey = ''; save(); cloudSave(true); closeModal(); } };
+  $('#reset').onclick = () => { if (confirm('Hapus semua progres apotek ini? (nama apotek, 💎, bingkai/logo, Prime, seragam, slot cabang 💎 & koleksi 💎 tetap)')) { const keep = { apotekName: S.apotekName, playerName: S.playerName, claimed: S.claimed, month: S.month, diamonds: S.diamonds, ownedFrames: S.ownedFrames, ownedLogos: S.ownedLogos, frameId: S.frameId, logoId: S.logoId, vipUntil: S.vipUntil, vipClaim: S.vipClaim, devGrant1M: S.devGrant1M, freeDia: S.freeDia, login: S.login, perks: S.perks, comp: { own: {}, active: '', skins: S.comp.skins, skin: S.comp.skin }, branchPass: S.branchPass, walletApplied: S.walletApplied, walletCashApplied: S.walletCashApplied, starterBought: S.starterBought, topup: S.topup }; const hq0 = defaultHQ(); hq0.slotsBought = S.hq.slotsBought; hq0.life = S.hq.life.filter(id => (D.lifestyle.find(x => x.id === id) || {}).dia); keep.hq = hq0; S = Object.assign(defaultState(), keep); syncRnd(S); ensureAllStocks(S); newDay(); staticKey = ''; save(); cloudSave(true); closeModal(); } };
   $('#home').onclick = () => homeHint(true); $('#lbm').onclick = () => openLeaderboard(); $('#autom').onclick = openAuto; $('#helpm').onclick = openHelp; if ($('#instm')) $('#instm').onclick = () => installPrompt(true);
   $('#ach').onclick = openAchievements; $('#prof').onclick = openProfile; bindMenuGrid56();
   if ($('#logout')) $('#logout').onclick = logout;
@@ -3118,6 +3105,7 @@ function begin(st) {
   if (session.kind === 'user' && walletDoc) { applyWallet(walletDoc); walletDoc = null; }
   const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward, n => offR ? offlineModal(offR, n) : n(), vipDaily, whatsNew55, whatsNew56, whatsNew57, installReminder, n => { if (!S.tour53) { S.tour53 = true; save(); setTimeout(() => startTour(0), 600); } n(); }, n => { if (session.kind === 'user') registerCode().then(refreshInbox).then(() => pollSocial(true)).then(() => { hudCache = ''; }); n(); }, n => { if (!devCheck()) n(); else pendingNext = n; }];
   const go = () => { const f = steps.shift(); if (f) f(go); }; go();
+  setTimeout(tuOnBegin58, 2500);
 }
 async function logout() {
   if (session && session.kind === 'user') { save(); loading('☁️ Menyimpan…'); await Promise.race([cloudSave(true), new Promise(r => setTimeout(r, 5000))]); }
@@ -4465,4 +4453,107 @@ setInterval(ui57, 1000); setTimeout(() => { fit(); fbFlush57(); }, 1200);
 
 window.__booted = true;
 window.__game = { openFeedback57, openSpin57, openMissions57, openAlbum57, fbDoc57, fbFlush57, FB57, albumGet57, msAdd57, MS57, PADX: () => PADX, PADY: () => PADY, LW: () => LW, LH: () => LH, isDev57, trophies57, applyToolbar56, unlocked56, pickCase56, tutStart56, get J56() { return J56; }, get TB56() { return TB56; }, LV56, juice56, onLevel56, sanitize56, whatsNew56, menuGrid56, confetti56, firstS56: () => first56(), get customers() { return customers; }, rate: (...a) => rate(...a), addXP: (...a) => addXP(...a), openAuto, brAuto, bgTick, buyMgr, buyStaff55, hireMpAdmin, openMpAdmin, apAssign, apWorkers, get AP() { return AP; }, installPrompt, canInstallUi, whatsNew55, sanitize55, storeObj, brWages55, get loopErrs() { return LOOPERR; }, get switching() { return switching; }, spriteCount: () => spriteCache.size, kasSan, checkout, finalizeCheckout, openSeru, openCoinLab, coinLaunch, coinBuy, coinSell, coinPost, coinTickAll, coinTickOne, coinById, coinMake, coinUi, coinPrice, coinMcap, coinNpcSpawn, openPet, petXp, openWeather, weatherFor, wetDay, openRacik, racikPlay, openLangka, addRare, openCelebAlbum, celebSpawn, celebReveal, openRival, rivalNewDay, showRivalResult, rivalGot, passOnline, passiveDay, coinSan, get day() { return day; }, closeModal, isPaused: () => paused, spawnCustomer, openOnline, mpGen, mpPack, mpDispatch, mpUnits, openFleet, openKasirs, buyKasir, kasAssign, openFriends, openChat, openPeek, pollSocial, pushPublic, publicSummary, ipoGo, ipoDaily, ipoTrade, ipoFund, ipoReady, IPO, SOC, devPrompt, unreadN, storeName, crewName, crewLook, storeOmset, allOmset, buyInterior, openInterior, openToko, openProfilHub, startTour, openHelp, openGiftSend, openGiftInbox, registerCode, refreshInbox, playerCode, giftBlock, nextActions, ceremony, firstVisit, rollBranchGoals, goalProg, seasons, usedNames, dedupeCrew, sanitize, runInspection, fixIssues, openLux, buyLux, openGarage, toggleBrpop, impulseGrab, get day() { return day; }, openHQ, HQACT, hqEndDay, hqStartDay, netWorth, storeSim, switchStore, openBranchNow, locCost, branchSlots, hqCatchUp, EVENTS, showEvent, tenderOffer, rollWeekly, passiveDay, investTick, curLoc, locMinLevel, sanitizeHQ, hqRent, bizDaily, get HQ() { return S.hq; }, vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
+// ===================== v5.8 TOP UP 💎 (DOKU) =====================
+// Permata HANYA bertambah lewat klaim ke server setelah webhook DOKU terverifikasi (sekali per pesanan, nonce idempoten).
+function topupSan(t) { t = t && typeof t === 'object' ? t : {}; const n = t.nonces && typeof t.nonces === 'object' ? t.nonces : {}; return { claimed: Array.isArray(t.claimed) ? t.claimed.filter(x => typeof x === 'string').slice(-300) : [], nonces: Object.fromEntries(Object.entries(n).filter(([k, v]) => typeof v === 'string').slice(-50)), last: typeof t.last === 'string' ? t.last : '' }; }
+const TU58 = { orders: null, loading: false, err: '', claiming: false, tab: '', pollUntil: 0, pollT: 0 };
+const TU_ST58 = { PENDING: ['⏳', 'Menunggu pembayaran', '#1565c0'], PAID: ['✅', 'Lunas', '#0b7a5a'], FAILED: ['❌', 'Gagal', '#c62828'], EXPIRED: ['⌛', 'Kedaluwarsa', '#757575'] };
+const tuOn58 = () => !!(window.Payment && window.Payment.configured);
+const tuUser58 = () => !!(session && session.kind === 'user' && BK);
+function tuDate58(ms) { return ms ? new Date(ms).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }) + ' WIB' : '-'; }
+function tuRefresh58() { if (TU58.tab && !$('#modal').classList.contains('hidden') && $('#mbox [data-tu58]')) openDiamond(TU58.tab); }
+async function tuLoad58(silent) {
+  if (!tuOn58() || !tuUser58() || TU58.loading) return;
+  TU58.loading = true; if (!silent) tuRefresh58();
+  try { TU58.orders = await window.Payment.orders({ BK }); TU58.err = ''; } catch (e) { TU58.err = e.message || 'gagal memuat'; }
+  TU58.loading = false; await tuClaimAll58(); tuRefresh58(); tuPollKick58();
+}
+async function tuClaimAll58() {
+  if (TU58.claiming || !tuUser58() || !TU58.orders) return 0;
+  TU58.claiming = true; let got = 0; const S0 = S;
+  try {
+    for (const o of TU58.orders) {
+      if (o.status !== 'PAID' || S.topup.claimed.includes(o.invoice)) continue;
+      if (o.claimed && !S.topup.nonces[o.invoice]) continue; // sudah diklaim di perangkat/progres lain
+      let nonce = S.topup.nonces[o.invoice];
+      if (!nonce) { nonce = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12); S.topup.nonces[o.invoice] = nonce; save(); } // simpan nonce SEBELUM klaim → aman bila koneksi putus
+      let r = null; try { r = await window.Payment.claim(o.invoice, nonce, { BK }); } catch (e) { continue; }
+      if (S !== S0) break; // progres berganti di tengah jalan
+      if (r && r.ok && !S.topup.claimed.includes(o.invoice)) {
+        S.diamonds += r.diamonds; S.topup.claimed.push(o.invoice); delete S.topup.nonces[o.invoice]; o.claimed = true; got += r.diamonds;
+        S.stats.diaTopup = (S.stats.diaTopup || 0) + r.diamonds; save(); cloudSave(true);
+      } else if (r && r.alreadyClaimed) { delete S.topup.nonces[o.invoice]; save(); }
+    }
+  } finally { TU58.claiming = false; }
+  if (got) { hudCache = ''; staticKey = ''; try { SFX.level(); } catch (e) {} tuCelebrate58(got); }
+  return got;
+}
+function tuCelebrate58(n) {
+  float(640, 280, '💎 Top up masuk: +' + n.toLocaleString('id-ID') + ' 💎', '#7b1fa2');
+  const open = !$('#modal').classList.contains('hidden'), inShop = open && $('#mbox [data-tu58]');
+  if (open && !inShop) return;
+  modal('<h2>💎 Top Up Berhasil!</h2><div class="card center tu-ok"><div style="font-size:60px">💎</div><b style="font-size:24px">+' + n.toLocaleString('id-ID') + ' permata</b><br><span class="muted">Pembayaran terverifikasi DOKU. Permata sudah masuk ke akunmu. Terima kasih sudah mendukung Apotek Sehat Mart! 🙏</span><div style="margin-top:6px">Saldo sekarang: <b>💎 ' + S.diamonds.toLocaleString('id-ID') + '</b></div></div><div class="row end"><button class="btn sec" id="tuh">🧾 Riwayat</button><button class="btn gold" id="x">Mantap!</button></div>');
+  $('#tuh').onclick = () => openDiamond('riwayat'); bindClose();
+}
+function tuPending58() { return (TU58.orders || []).some(o => o.status === 'PENDING' && o.expiresAt > Date.now() - 30 * 60e3); }
+function tuPollKick58(force) {
+  if (force) TU58.pollUntil = Date.now() + 20 * 60e3;
+  if (TU58.pollT || !(tuPending58() && Date.now() < TU58.pollUntil)) return;
+  TU58.pollT = setTimeout(async () => { TU58.pollT = 0; if (document.visibilityState === 'visible') await tuLoad58(true); else tuPollKick58(); }, 7000);
+}
+async function tuBuy58(id, btn) {
+  if (!tuOn58()) return;
+  if (!tuUser58()) { alert('Masuk dengan akun email dulu agar permata tersimpan di akunmu.'); return; }
+  const pkg = D.diamondPackages.find(p => p.id === id); if (!pkg) return;
+  let w = null; try { w = window.open('', '_blank'); if (w) w.document.write('<title>DOKU</title><p style="font-family:sans-serif;padding:24px;font-size:18px">⏳ Membuka halaman pembayaran DOKU…</p>'); } catch (e) { w = null; } // dibuka saat klik → tidak diblokir popup
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Memproses…'; }
+  try {
+    const o = await window.Payment.createOrder(pkg, { BK });
+    S.topup.last = o.invoice; save();
+    TU58.orders = [{ invoice: o.invoice, packageId: id, diamonds: o.diamonds, amount: o.amount, status: 'PENDING', paymentUrl: o.paymentUrl, createdAt: Date.now(), expiresAt: o.expiresAt, claimed: false, paidAt: 0, channel: '' }, ...(TU58.orders || []).filter(x => x.invoice !== o.invoice)];
+    if (w && !w.closed) { w.location.href = o.paymentUrl; tuPollKick58(true); openDiamond('riwayat'); }
+    else { await Promise.race([cloudSave(true), new Promise(r => setTimeout(r, 3000))]); location.href = o.paymentUrl; }
+  } catch (e) { try { if (w) w.close(); } catch (x) {} alert('Top up gagal: ' + e.message); openDiamond('paket'); }
+}
+function tuPayLink58(url) { const w = window.open(url, '_blank'); if (!w) location.href = url; tuPollKick58(true); }
+function tuPaketHtml58() {
+  const dv = D.diamond.directValue, ex = D.diamond.exchangeValue, live = tuOn58(), user = tuUser58();
+  const head = !live ? '<div class="demo">🔒 <b>Top up segera hadir</b> — pembayaran belum aktif. Tombol beli dinonaktifkan dan <b>tidak memberi permata apa pun</b>.</div>'
+    : !user ? '<div class="demo">🔐 <b>Top up butuh akun.</b> Masuk/daftar dengan email dulu agar permata tersimpan di akunmu (progres tamu bisa dipindahkan saat masuk).</div>'
+    : '<div class="card small tu-info">💳 Bayar lewat <b>DOKU</b>: Virtual Account bank, Alfamart/Indomaret & metode lain yang tampil di halaman DOKU. Permata <b>masuk otomatis</b> setelah pembayaran terverifikasi server.</div>';
+  const pend = (TU58.orders || []).filter(o => o.status === 'PENDING' && o.paymentUrl).length;
+  return head + (pend ? '<div class="card small tu-pend">⏳ Ada <b>' + pend + '</b> pembayaran menunggu. <button class="btn small" data-dt="riwayat">Lihat</button></div>' : '')
+    + '<div class="grid tu-grid">' + D.diamondPackages.map(p => '<div class="card row tu-pk' + (p.hot ? ' hot' : '') + '">' + (p.hot ? '<span class="tu-hot">' + p.hot + '</span>' : '') + '<span style="font-size:40px">💎</span><div style="flex:1"><b>' + p.label + '</b>' + (p.tag ? ' <span class="ptag ok">' + p.tag + '</span>' : '') + '<br><b style="font-size:20px">' + p.diamonds + ' 💎</b> <span class="muted">· ≈ ' + rpShort(p.diamonds * dv) + ' nilai belanja</span></div>'
+      + (live && user ? '<button class="btn gold" data-tubuy="' + p.id + '">' + p.price + '</button>' : '<button class="btn sec" disabled>' + (live ? p.price : 'Segera hadir') + '</button>') + '</div>').join('') + '</div>'
+    + '<div class="row"><button class="btn sec small" data-dt="riwayat">🧾 Riwayat Top Up</button><span class="muted" style="font-size:13px">Harga sudah termasuk biaya. Permata adalah item dalam game (tidak bisa diuangkan). Masalah pembayaran? Pakai menu Saran & Keluhan.</span></div>'
+    + '<h3>Tukar permata → modal <span class="muted" style="font-size:13px">(kurang untung, tidak disarankan)</span></h3><div class="row"><button class="btn sec" id="ex" ' + (S.diamonds < 10 ? 'disabled' : '') + '>10 💎 → ' + rp(ex * 10) + '</button><span class="muted">1 💎 = ' + rp(dv) + ' kalau dipakai langsung. 💎 gratis kecil: naik level, misi, login harian.</span></div>';
+}
+function tuRiwayatHtml58() {
+  if (!tuOn58()) return '<div class="demo">🔒 Top up belum aktif.</div>';
+  if (!tuUser58()) return '<div class="demo">🔐 Masuk dengan akun email untuk melihat riwayat top up.</div>';
+  if (!TU58.orders && !TU58.loading) setTimeout(() => tuLoad58(), 0);
+  const list = TU58.orders || [];
+  const rows = list.map(o => { const st = TU_ST58[o.status] || ['•', o.status, '#555'], pk = D.diamondPackages.find(p => p.id === o.packageId);
+    const done = o.status === 'PAID' && (o.claimed || S.topup.claimed.includes(o.invoice));
+    const act = o.status === 'PENDING' && o.paymentUrl ? '<button class="btn gold small" data-tupay="' + o.invoice + '">💳 Bayar</button>' : o.status === 'PAID' ? (done ? '<span class="ptag ok">💎 masuk</span>' : '<button class="btn small" data-tuclaim="1">💎 Ambil</button>') : '';
+    return '<div class="card row tu-row"><span style="font-size:26px">' + st[0] + '</span><div style="flex:1"><b>' + (pk ? pk.label : o.packageId) + ' · ' + o.diamonds + ' 💎</b> <span class="tu-st" style="background:' + st[2] + '">' + st[1] + '</span><br><span class="muted" style="font-size:12px">' + rp(o.amount) + ' · ' + tuDate58(o.createdAt) + (o.paidAt ? ' · dibayar ' + tuDate58(o.paidAt) : '') + (o.channel ? ' · ' + o.channel.replace(/_/g, ' ') : '') + '<br>No. ' + o.invoice + '</span></div>' + act + '</div>'; }).join('');
+  return '<div class="row between"><b>🧾 Riwayat Top Up</b><span><button class="btn sec small" id="turef">' + (TU58.loading ? '⏳ Memuat…' : '🔄 Cek status') + '</button> <button class="btn small" data-dt="paket">💎 Top Up</button></span></div>'
+    + (TU58.err ? '<div class="demo">⚠️ ' + esc(TU58.err) + '</div>' : '')
+    + (tuPending58() ? '<div class="card small tu-pend">⏳ Selesaikan pembayaran di halaman DOKU. Status diperbarui otomatis; permata langsung masuk begitu lunas.</div>' : '')
+    + (rows ? '<div class="tu-list">' + rows + '</div>' : (TU58.loading || !TU58.orders ? '<div class="muted center">⏳ Memuat riwayat…</div>' : '<div class="muted center">Belum ada top up.</div>'));
+}
+function tuBind58() {
+  $$('[data-tubuy]').forEach(b => b.onclick = () => tuBuy58(b.dataset.tubuy, b));
+  $$('[data-tupay]').forEach(b => b.onclick = () => { const o = (TU58.orders || []).find(x => x.invoice === b.dataset.tupay); if (o && o.paymentUrl) tuPayLink58(o.paymentUrl); });
+  $$('[data-tuclaim]').forEach(b => b.onclick = () => tuLoad58());
+  if ($('#turef')) $('#turef').onclick = () => tuLoad58();
+}
+function tuOnBegin58() {
+  let inv = ''; try { const q = new URLSearchParams(location.search); inv = q.get('topup') || ''; if (inv) { q.delete('topup'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } } catch (e) {}
+  if (!tuOn58() || !tuUser58()) return;
+  if (inv) TU58.pollUntil = Date.now() + 20 * 60e3;
+  tuLoad58(true).then(() => { if (inv && $('#modal').classList.contains('hidden')) openDiamond('riwayat'); });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tuOn58() && tuUser58() && S && (tuPending58() || !TU58.orders)) tuLoad58(true); });
+window.__topup = { TU58, tuLoad58, tuClaimAll58, tuBuy58, topupSan, tuOnBegin58 };
 })();

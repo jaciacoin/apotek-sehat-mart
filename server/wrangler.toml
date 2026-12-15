@@ -1,11 +1,16 @@
-# Cloudflare Worker — server top-up Apotek Sehat Mart. BELUM DI-DEPLOY.
-# Rahasia TIDAK ditulis di sini: pakai `npx wrangler secret put NAMA` (lihat SETUP.md).
+# Cloudflare Worker — server top-up DOKU Apotek Sehat Mart (v5.8.0). Paket gratis Workers + D1.
+# RAHASIA TIDAK DITULIS DI SINI. Pakai deploy.sh (secret dipipe ke "wrangler secret put").
 name = "asm-pay"
 main = "worker.js"
 compatibility_date = "2026-12-01"
 
 [vars]
-MIDTRANS_PRODUCTION = "false"                 # ubah ke "true" setelah akun Midtrans production aktif
-FIREBASE_PROJECT_ID = "apotek-sehat-mart"
-FIREBASE_WEB_API_KEY = "ISI_WEB_API_KEY_FIREBASE" # kunci web publik (sama dengan apiKey di web/firebase-config.js)
+DOKU_PRODUCTION = "true"
+FIREBASE_WEB_API_KEY = "__FIREBASE_WEB_API_KEY__"  # kunci web PUBLIK Firebase (sama dgn firebase-config.js); diisi deploy.sh
 ALLOWED_ORIGIN = "https://jaciacoin.github.io"
+GAME_URL = "https://jaciacoin.github.io/apotek-sehat-mart/"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "asm-pay"
+database_id = "__D1_DATABASE_ID__"  # diisi deploy.sh setelah "wrangler d1 create asm-pay"

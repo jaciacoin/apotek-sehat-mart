@@ -387,3 +387,14 @@ details.howto{background:#f7faf9;border-radius:12px;padding:6px 10px;margin:6px 
 .bdg57{background:#e53935;color:#fff;border-radius:8px;padding:0 5px;font-size:10px}
 .off57{font-size:40px;animation:off57 1s ease-in-out infinite alternate}
 @keyframes off57{to{transform:translateY(-6px) scale(1.08)}}
+
+/* v5.8 Top Up DOKU */
+.tu-grid .tu-pk{position:relative;border:2px solid #e6d3ff}
+.tu-grid .tu-pk.hot{border-color:#f0b429;background:linear-gradient(135deg,#fffaf0,#fff3d6)}
+.tu-hot{position:absolute;top:-9px;right:10px;background:linear-gradient(90deg,#c2185b,#7b1fa2);color:#fff;font-size:10px;font-weight:900;border-radius:8px;padding:2px 8px;letter-spacing:.5px}
+.tu-info{border-left:5px solid #0b7a5a}
+.tu-pend{border-left:5px solid #1565c0;background:#eef5ff}
+.tu-st{display:inline-block;color:#fff;font-size:11px;font-weight:900;border-radius:8px;padding:2px 7px;vertical-align:middle}
+.tu-list .tu-row{margin:6px 0}
+.tu-ok{background:linear-gradient(135deg,#f3e5f5,#fff8e1)}
+
