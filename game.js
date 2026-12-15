@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.8.1';
+const GAME_VERSION = '5.9.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -53,7 +53,7 @@ const SFX = {
 
 // ---------- SIMPAN / MUAT ----------
 const batches = day => [{ q: rint(4, 6), ed: day + rint(2, 4) }, { q: rint(5, 8), ed: day + rint(6, 12) }];
-const batchesFor = (p, day) => (p.cat === 'premium' || p.cat === 'inovasi') ? [] : batches(day); // Koleksi Premium mulai kosong (beli sendiri)
+const batchesFor = (p, day) => (p.own || p.cat === 'premium' || p.cat === 'inovasi') ? [] : batches(day); // Koleksi Premium mulai kosong (beli sendiri)
 function freshStock(day) { const st = {}; D.products.forEach(p => st[p.id] = batchesFor(p, day)); return st; }
 // ================= v5.2: CABANG, KANTOR PUSAT (KELOLA OMSET), EVENT & TENDER =================
 const STORE_KEYS = ['stock', 'shelves', 'shelfCats', 'theme', 'ownedThemes', 'vehicle', 'ownedVehicles', 'spg', 'merch', 'orders', 'clean', 'interior', 'impulse', 'mp', 'kas'];
@@ -940,7 +940,7 @@ function hubCard(icon, title, desc, id, badge) { return `<button class="hubc" da
 function openToko() {
   const dl = delivery.orders.filter(o => !o.done).length, ms = day.missions.filter(m => m.done).length;
   modal(`<h2>🏪 Toko — ${esc(storeName())}</h2>${recoHTML()}<div class="hubg">
-    ${hubCard('📦', 'Stok & Restock', 'Isi rak, cek kedaluwarsa (FEFO)', 'stok')}
+    ${hubCard('📦', 'Restok Semua', 'Isi semua rak sekali ketuk (💎 instan / kas)', 'stok')}
     ${hubCard('🛠️', 'Upgrade & Rak', `Rak ${S.shelves}/${D.maxShelves}, rak impuls, tema, kendaraan, merchandise`, 'upgrade')}
     ${hubCard('🛒', 'Pesanan Online', 'TokoHijau · TikTak Shop · Shoppa', 'online', mpPending() || '')}
     ${hubCard('🧾', 'Kasir', `${S.kas.n}/${D.kasir.max} kasir · antrean terpendek`, 'kasir')}
@@ -1771,7 +1771,7 @@ function pickOne(c) { // pelanggan mengambil 1 barang dari rak (FEFO)
   const cats = [shelfCat(c.shelf), shelfCat(c.shelf), ...shuffle(unlockedCats()).slice(0, 1)];
   const pool = D.products.filter(p => cats.includes(p.cat) && p.cat !== 'keras' && qty(p.id) > 0 && (p.id !== 'tensi' || Math.random() < 0.12));
   if (!pool.length) return false;
-  const p = pick(pool), exp = take(p.id, 1), it = { id: p.id, exp };
+  const p = pickProd59(pool), exp = take(p.id, 1), it = { id: p.id, exp };
   if (c.spg && p.cat === spgRole(c.spg).cat) it.spg = c.spg; else if (c.spgBoost && c.items.length >= c.toPick - 1 && p.cat === shelfCat(c.shelf)) it.spg = c.spgBoost;
   c.items.push(it);
   const sr = shelfRect(c.shelf);
@@ -1803,7 +1803,7 @@ function updateCustomers(dt) {
       }
     } else if (c.state === 'toCounter') { c.state = 'counter'; c.qAt = performance.now() + Math.random(); }
     if (c.state === 'kasir' || c.state === 'counter') {
-      const q = c.state === 'kasir' ? queueOf('kasir').filter(x => (x.kc || 1) === (c.kc || 1)) : queueOf(c.state), i = q.indexOf(c), pos = c.state === 'kasir' ? kasPos(c.kc || 1, i) : counterQueuePos(i);
+      const q = c.state === 'kasir' ? queueOf('kasir').filter(x => (x.kc || 1) === (c.kc || 1)) : queueOf(c.state), i = q.indexOf(c), pos = c.state === 'kasir' ? kasPos(c.kc || 1, i) : deskPos59(c);
       if (Math.abs(pos.x - c.x) > 2 || Math.abs(pos.y - c.y) > 2) c.path = [pos];
       else { c.patience += dt; if (c.patience > c.maxPatience) { float(c.x, c.y - 90, 'Kelamaan! 😠', '#d84343'); changeRep(-3); rate(1, c, 'antre'); day.lost++; SFX.err(); if (c.type === 'shop') c.items.forEach(i => addStock(i.id, 1)); leave(c, 'angry'); } }
     }
@@ -2421,7 +2421,7 @@ cv.addEventListener('pointerdown', e => {
   if (p.x >= 900 && p.x <= 950 && p.y >= TOP && p.y <= TOP + 92) return openTemp();
   { const kk = kasTap(p); if (kk) return openKasir(kk); }
   if (inR(KASIR.x, KASIR.y0 - KASIR.h, KASIR.w, KASIR.h + 35, 20) || (p.x > 860 && p.y > 525 && p.y < 654)) return openKasir();
-  if (inR(COUNTER.x, COUNTER.y0 - COUNTER.h, COUNTER.w, COUNTER.h + 33, 20) || (p.x > 905 && p.y > 240 && p.y < 400)) return openCounter();
+  if (inR(COUNTER.x, COUNTER.y0 - COUNTER.h, COUNTER.w, COUNTER.h + 33, 20) || (p.x > 905 && p.y > 240 && p.y < 400)) return openCounter(p);
   for (let i = 0; i < D.maxShelves; i++) { const r = shelfRect(i); if (inR(r.x, r.y0 - r.h, r.w + SH.dx, r.h + SH.depth)) { if (i < S.shelves) openStock(shelfCat(i)); else openUpgrade('rak'); return; } }
   if (p.x > 955 && p.y < 150) openStock('keras');
 });
@@ -2463,7 +2463,7 @@ const staticCanvas = document.createElement('canvas');
 function drawStatic() {
   const th = theme(), ev = curEvent(), key = [styleSig(), day.weather, day.promoCat, K, storeName(), ev ? ev.id : '', S.frameId, S.logoId, luxSig()].join('|');
   if (key !== staticKey) {
-    staticKey = key; staticCanvas.width = cv.width; staticCanvas.height = cv.height;
+    staticKey = key; staticCanvas.width = Math.round(W * K); staticCanvas.height = Math.round(H * K);
     const g = staticCanvas.getContext('2d'); g.setTransform(K, 0, 0, K, 0, 0);
     // lantai keramik miring (perspektif kabinet)
     const tw = 64, td = 32, xs = y => (BOTTOM - y) * SKEW;
@@ -2622,7 +2622,7 @@ function drawScene() {
   drawDirt();
   const list = [];
   for (let i = 0; i < D.maxShelves; i++) { const r = shelfRect(i); list.push({ y: r.y1, f: () => { const pad = 24; if (i < S.shelves) sprite('s' + i, shelfSig(i) + styleSig(), r.x - pad, r.y0 - r.h - pad, r.w + SH.dx + pad * 2 + 10, r.h + SH.depth + pad * 2, g => drawShelf(g, i)); else sprite('l' + i, 'L' + S.shelves + shelfCost() + shelfCat(i), r.x - 10, r.y0 - r.h - 10, r.w + SH.dx + 30, r.h + SH.depth + 20, g => drawLocked(g, i)); } }); }
-  list.push({ y: 175, f: () => drawCrewAt('apoteker', staff.apoteker, COUNTER.x + 145, 175) });
+  list.push({ y: 175, f: () => drawCrewAt('apoteker', staff.apoteker, DESK59.a.cx, 175) }); list.push({ y: 176, f: () => drawKonsulStaff59() });
   list.push({ y: COUNTER.y1, f: () => sprite('counter', styleSig(), COUNTER.x - 10, COUNTER.y0 - COUNTER.h - 30, COUNTER.w + 40, COUNTER.h + 50, drawCounter) });
   list.push({ y: 420, f: () => { const a = apSlotOf(1), px = kasMulti() ? KAS_X(1) + 60 : KASIR.x + 182; if (!a) return drawCrewAt('kasir', staff.kasir, px, 420); const busy = !!AP.tasks[a.key], nh = apHelpersAt1().length, nm = `🧑‍⚕️ ${personOf(a.def)} · Lv${a.lv}${a.rental ? ' (sewa)' : ''}${nh ? ' +' + nh + ' APING' : ''}`, col = compSkin() ? compSkin().uniform : isBranch() ? (locStyle().uniform || a.def.uniform) : a.def.uniform; P.draw(ctx, compLook(a.def), px, 420, 0, false, { reach: busy && Math.sin(performance.now() / 170) > 0.1 }); rr(ctx, px - 62, 420 - 98, 124, 15, 7, col); txt(ctx, nm, px, 420 - 90, 9, '#fff'); if (a.def.tier > 1) txt(ctx, a.def.tier > 2 ? '★★★' : '★★', px, 420 - 108, 10, '#f5b301'); } });
   if (kasMulti()) drawMultiKasir(list); else list.push({ y: KASIR.y1, f: () => sprite('kasir', 'k' + styleSig(), KASIR.x - 10, KASIR.y0 - KASIR.h - 40, KASIR.w + 40, KASIR.h + 60, drawKasir) });
@@ -2636,7 +2636,7 @@ function drawScene() {
   { const now = performance.now(); (S.interior || []).forEach(id => { const it = D.interior.find(x => x.id === id); if (!it || it.kind !== 'floor' || id === 'marmer') return; const pos = FLOOR_ITEMS[id] || LOC_ITEM_POS; list.push({ y: pos[1], f: () => drawFloorItem(id, now) }); });
     if (isBranch()) list.push({ y: 566, f: () => drawBranchProp(now) });
     if (S.impulse) list.push({ y: 478, f: () => sprite('imp', 'i' + D.products.filter(p => p.cat === 'impuls').map(p => qty(p.id) > 0 ? 1 : 0).join(''), 1226, 380, 54, 106, drawImpulseRack) }); }
-  drawPetScene(list);
+  extraScene59(list); drawPetScene(list);
   customers.forEach(c => list.push({ y: c.y, f: () => drawCustomer(c) }));
   list.sort((a, b) => a.y - b.y).forEach(o => o.f());
   for (const f of flies) { const t = f.t, x = f.x0 + (f.x1 - f.x0) * t, y = f.y0 + (f.y1 - f.y0) * t - Math.sin(t * Math.PI) * 30; const L = look(f.id); A.product(ctx, L[0], L[1], x, y, 16); }
@@ -2649,7 +2649,6 @@ function drawOverlay() {
   const kq = queueOf('kasir').filter(c => !c.path.length).length, cq = queueOf('counter').filter(c => !c.path.length).length;
   ctx.globalAlpha = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(performance.now() / 200));
   if (kq) { const ac = activeComp(); txt(ctx, ac ? `🤝 ${personOf(ac.def)} di kasir · ketuk untuk ambil alih` : '👆 Ketuk untuk scan & bayar', 1272, KASIR.y1 + 18, 15, ac ? '#1565c0' : '#b07d00', 'right'); }
-  if (cq) txt(ctx, '👆 Ketuk untuk melayani', 1035, 362, 15, '#b07d00');
   ctx.globalAlpha = 1;
   if (isRush() && !day.ended) { rr(ctx, 350, 516, 300, 30, 15, '#ff7043'); txt(ctx, '⏰ JAM SIBUK! Pelanggan membludak', 500, 531, 14, '#fff'); }
   if (day.ended && !day.reportShown) { rr(ctx, 440, 300, 400, 60, 16, 'rgba(0,0,0,.65)'); txt(ctx, '🌙 Toko tutup… melayani sisa pelanggan', 640, 330, 19, '#fff'); }
@@ -4289,7 +4288,6 @@ function hqAnim57() {
 const openHQOld57 = openHQ;
 openHQ = function (tab = 'ringkas', sel = null) {
   if (tab !== 'kantor') { cancelAnimationFrame(HQ57.raf); return openHQOld57(tab, sel); }
-  if (!unlocked56('hq')) return lockMsg56('hq');
   const H0 = HQ(); if (H0.cer) { const cid = H0.cer; H0.cer = null; save(); return ceremony(cid); }
   hqTab = 'kantor';
   const tabs = [['kantor', '🏢 Kantor'], ['ringkas', '📊 Ringkasan'], ['cabang', '🗺️ Cabang'], ['keuangan', '💰 Keuangan'], ['usaha', '🏭 Usaha & Program'], ['event', '🎪 Event & Tender'], ['ipo', '📈 IPO & Saham']].filter(([k]) => k === 'kantor' || unlocked56('hq_' + k));
@@ -4556,4 +4554,784 @@ function tuOnBegin58() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && tuOn58() && tuUser58() && S && (tuPending58() || !TU58.orders)) tuLoad58(true); });
 window.__topup = { TU58, tuLoad58, tuClaimAll58, tuBuy58, topupSan, tuOnBegin58 };
+// ===== V59 BEGIN =====
+
+// ===================== v5.9: LAYAR PENUH SUNGGUHAN, HUD SIMPEL, MEJA RESEP, PRODUK SENDIRI, RESTOK SEMUA, TUTORIAL =====================
+const V59 = { mode: '', k: 1, colW: 0, sc: 1 };
+const ins59 = () => { const cs = getComputedStyle(probe); return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 }; };
+// ---------- 1+2. tata letak: kanvas memenuhi layar, HUD di kolom samping (HP landscape) atau pita atas/bawah ----------
+fit = function () {
+  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const g = $('#game'), vv = window.visualViewport;
+  let vw = Math.max(innerWidth, document.documentElement.clientWidth || 0), vh = Math.max(innerHeight, document.documentElement.clientHeight || 0);
+  if (vv && vv.scale === 1) { vw = Math.max(vw, vv.width); vh = Math.max(vh, vv.height); }
+  vw = Math.max(200, vw); vh = Math.max(200, vh);
+  const ins = ins59(), portrait = vh > vw * 1.05, asp = vw / vh;
+  let mode = portrait ? 'port' : asp >= 1.9 ? 'wide' : 'std', k, sc, colW = 0;
+  if (mode === 'wide') { k = Math.max(0.72, Math.min(1.35, vh / 430)); colW = Math.round(90 * k); const side = 2 * Math.max(ins.l, ins.r); sc = Math.min((vw - side - 2 * colW) / W, vh / 690); }
+  else if (mode === 'std') { sc = Math.min(vw / W, vh / H); k = Math.max(0.62, Math.min(1.6, sc)); }
+  else { sc = vw / W; k = Math.max(0.8, Math.min(1.15, vw / 430)); }
+  LW = vw / sc; LH = vh / sc; PADX = (LW - W) / 2; PADY = (LH - H) / 2;
+  g.style.width = LW + 'px'; g.style.height = LH + 'px'; cv.style.width = LW + 'px'; cv.style.height = LH + 'px';
+  g.style.transform = 'scale(' + sc + ')'; g.style.left = '0px'; g.style.top = '0px'; g.dataset.scale = sc;
+  g.style.setProperty('--lw', LW + 'px'); g.style.setProperty('--lh', LH + 'px');
+  const kk = Math.max(0.6, Math.min(2, sc * Math.min(2, window.devicePixelRatio || 1)));
+  if (Math.abs(kk - K) > 0.01 || cv.width !== Math.round(LW * kk) || cv.height !== Math.round(LH * kk)) { K = kk; cv.width = Math.round(LW * K); cv.height = Math.round(LH * K); spriteCache.clear(); staticKey = ''; }
+  V59.mode = mode; V59.k = k; V59.colW = colW; V59.sc = sc;
+  document.body.dataset.m59 = mode;
+  const ui = $('#ui59'); if (ui) { ui.style.setProperty('--k', k.toFixed(3)); ui.style.setProperty('--colw', colW + 'px'); ui.style.setProperty('--band', (mode === 'std' ? Math.max(0, PADY * sc) : 0) + 'px'); }
+  // modal di HP: perbesar sedikit agar terbaca (zoom), tetap muat di layar
+  const z = mode === 'port' ? 2 : sc < 0.7 ? 1.12 : 1;
+  g.style.setProperty('--mz', z.toFixed(3));
+  window.scrollTo(0, 0);
+};
+addEventListener('resize', () => fit()); if (window.visualViewport) visualViewport.addEventListener('resize', () => fit());
+// world → koordinat layar (px viewport)
+function w2v59(x, y) { const r = $('#game').getBoundingClientRect(), s = r.width / LW; return { x: r.left + (x + PADX) * s, y: r.top + (y + PADY) * s, s }; }
+// ---------- pengganti "gambar tambahan kiri/kanan": lanjutan toko yang menyatu (lantai, dinding, plafon, teras) ----------
+function drawExt59() {
+  const th = theme(), x0 = -PADX - 2, x1 = W + PADX + 2, yT = Math.min(0, -PADY) - 2, yB = Math.max(H, H + PADY) + 2;
+  ctx.save(); ctx.setTransform(K, 0, 0, K, PADX * K, PADY * K);
+  // plafon (dengan panel lampu tanam)
+  const cg = ctx.createLinearGradient(0, yT, 0, TOP); cg.addColorStop(0, shade(th.wall, 0.78)); cg.addColorStop(1, shade(th.wall, 0.95)); ctx.fillStyle = cg; ctx.fillRect(x0, yT, x1 - x0, TOP - yT + 1);
+  for (let x = Math.floor(x0 / 160) * 160 + 40; x < x1; x += 160) { const lg = ctx.createLinearGradient(0, TOP - 30, 0, TOP - 18); lg.addColorStop(0, '#fffde7'); lg.addColorStop(1, '#fff59d'); rr(ctx, x, TOP - 30, 80, 10, 4, lg); ctx.fillStyle = 'rgba(255,253,231,.18)'; ctx.beginPath(); ctx.moveTo(x - 6, TOP - 20); ctx.lineTo(x + 86, TOP - 20); ctx.lineTo(x + 110, TOP); ctx.lineTo(x - 30, TOP); ctx.fill(); }
+  ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(x0, TOP - 3, x1 - x0, 3);
+  // teras depan (di bawah lantai toko) + keset
+  const tg = ctx.createLinearGradient(0, BOTTOM, 0, yB); tg.addColorStop(0, '#9aa7ad'); tg.addColorStop(0.12, '#c9d2d6'); tg.addColorStop(1, '#aeb9be'); ctx.fillStyle = tg; ctx.fillRect(x0, BOTTOM, x1 - x0, yB - BOTTOM);
+  ctx.strokeStyle = 'rgba(70,85,92,.25)'; ctx.lineWidth = 1; for (let y = BOTTOM + 18; y < yB; y += 22) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
+  for (let x = Math.floor(x0 / 70) * 70; x < x1; x += 70) for (let y = BOTTOM + 18, r = 0; y < yB; y += 22, r++) { ctx.beginPath(); ctx.moveTo(x + (r % 2) * 35, y); ctx.lineTo(x + (r % 2) * 35, y + 22); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillRect(x0, BOTTOM, x1 - x0, 2); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(x0, BOTTOM + 2, x1 - x0, 3);
+  { const mg = ctx.createLinearGradient(0, BOTTOM + 6, 0, BOTTOM + 40); mg.addColorStop(0, '#5d4037'); mg.addColorStop(1, '#3e2723'); rr(ctx, 4, BOTTOM + 8, 92, 30, 6, mg); ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 1.5; ctx.strokeRect(9, BOTTOM + 12, 82, 22); txt(ctx, 'SELAMAT DATANG', 50, BOTTOM + 23, 8, '#ffcc80'); }
+  // lantai & dinding di area samping (hanya bila layar lebih lebar dari 16:9)
+  if (PADX > 0.5) {
+    const tw = 64, td = 32, xs = y => (BOTTOM - y) * SKEW;
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, WALL_B, -x0 + 0.5, BOTTOM - WALL_B); ctx.rect(W - 0.5, WALL_B, x1 - W + 0.5, BOTTOM - WALL_B); ctx.clip();
+    for (let yb = BOTTOM, r = 0; yb > WALL_B; yb -= td, r++) { const yt = Math.max(WALL_B, yb - td);
+      const kA = Math.floor((x0 - xs(yt)) / tw) - 1, kB = Math.ceil((x1 - xs(yb)) / tw) + 1;
+      for (let kq = kA; kq <= kB; kq++) { const xb = kq * tw + xs(yb), xt = kq * tw + xs(yt); if (xt + tw < x0 || xb > x1 || (xb > 0 && xt + tw < W)) continue; poly(ctx, [[xb, yb], [xb + tw, yb], [xt + tw, yt], [xt, yt]], (kq + r) % 2 ? th.floor1 : th.floor2, 'rgba(0,0,0,.05)'); } }
+    const lg = ctx.createRadialGradient(520, 360, 60, 520, 360, 760); lg.addColorStop(0, 'rgba(255,255,255,.38)'); lg.addColorStop(1, 'rgba(0,0,0,.10)'); ctx.fillStyle = lg; ctx.fillRect(x0, WALL_B, x1 - x0, BOTTOM - WALL_B);
+    const fg = ctx.createLinearGradient(0, WALL_B, 0, WALL_B + 40); fg.addColorStop(0, 'rgba(0,0,0,.14)'); fg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = fg; ctx.fillRect(x0, WALL_B, x1 - x0, 40);
+    ctx.restore();
+    // dinding (dicerminkan dari tepi dinding asli → menyambung mulus)
+    const envOn = !!locStyle().env, sy = envOn ? 0 : TOP, sh = WALL_B - sy, pw = Math.min(PADX + 2, W / 3);
+    if (staticCanvas.width > 4) {
+      ctx.save(); ctx.scale(-1, 1); ctx.drawImage(staticCanvas, 0, sy * K, pw * K, sh * K, 0, sy, pw, sh); ctx.restore();
+      ctx.save(); ctx.translate(2 * W, 0); ctx.scale(-1, 1); ctx.drawImage(staticCanvas, (W - pw) * K, sy * K, pw * K, sh * K, W - pw, sy, pw, sh); ctx.restore();
+    }
+    // bayangan halus sudut ruangan
+    const sl = ctx.createLinearGradient(x0, 0, 0, 0); sl.addColorStop(0, 'rgba(0,0,0,.10)'); sl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = sl; ctx.fillRect(x0, TOP, -x0, BOTTOM - TOP);
+    const sr = ctx.createLinearGradient(W, 0, x1, 0); sr.addColorStop(0, 'rgba(0,0,0,0)'); sr.addColorStop(1, 'rgba(0,0,0,.10)'); ctx.fillStyle = sr; ctx.fillRect(W, TOP, x1 - W, BOTTOM - TOP);
+  }
+  ctx.restore();
+}
+drawPad57 = drawExt59;
+// ---------- HUD & dok tombol (DOM di atas kanvas, ukuran px layar, sadar safe-area) ----------
+function initUi59() {
+  if ($('#ui59')) return;
+  const ui = document.createElement('div'); ui.id = 'ui59';
+  ui.innerHTML = '<div id="hud59"><div class="hg59 hst59"></div><div class="hg59 hsy59"></div></div>'
+    + '<div id="dock59">'
+    + '<button class="dk59 restok" data-d59="restok" aria-label="Restok Semua"><i>📦</i><b>Restok Semua</b><s class="bd59"></s></button>'
+    + '<button class="dk59 hq" data-d59="hq" aria-label="Kantor Pusat"><i>🏛️</i><b>Kantor Pusat</b><s class="bd59"></s></button>'
+    + '<button class="dk59 topup" data-d59="topup" aria-label="Top Up permata"><i>💎</i><b>Top Up</b><s class="bd59"></s></button>'
+    + '<button class="dk59 menu" data-d59="menu" aria-label="Menu"><i>☰</i><b>Menu</b><s class="bd59"></s></button></div>'
+    + '<div id="tut59" class="hidden"></div>';
+  document.body.appendChild(ui);
+  const st = ui.querySelector('.hst59'), sy = ui.querySelector('.hsy59');
+  const pill = (cls, ...els) => { const d = document.createElement('div'); d.className = 'p59 ' + cls; els.forEach(e => e && d.appendChild(e)); return d; };
+  const tb = document.querySelector('#hud .timebar'), xb = document.querySelector('#hud .xpbar');
+  st.appendChild(pill('day', $('#h-day'), tb));
+  st.appendChild(pill('cash', $('#h-cash')));
+  const dia = pill('dia', $('#h-dia')); dia.insertAdjacentHTML('beforeend', '<span class="plus59">+</span>'); dia.onclick = () => { SFX.click(); openTopup59(); }; st.appendChild(dia);
+  st.appendChild(pill('lvl', $('#h-lvl'), xb));
+  st.appendChild(pill('rep', $('#h-rep'), $('#h-weather')));
+  const stc = document.createElement('button'); stc.id = 'h-store59'; stc.className = 'p59 store hidden'; stc.onclick = () => { SFX.click(); storeSwitch59(); }; sy.appendChild(stc);
+  ['#h-mute', '#h-fs'].forEach(s => { const e = $(s); if (e) { e.classList.add('p59', 'ib59'); sy.appendChild(e); } });
+  const sc = $('#sync'); if (sc) sy.appendChild(sc);
+  ['#toast56', '#combo56', '#netbanner'].forEach(s => { let e = $(s); if (!e) { e = document.createElement('div'); e.id = s.slice(1); if (s === '#netbanner') e.className = 'hidden'; } ui.appendChild(e); });
+  ui.querySelectorAll('[data-d59]').forEach(b => b.onclick = () => { SFX.click(); audio(); ({ restok: () => openRestock59(), hq: () => openKantor59(), topup: () => openTopup59(), menu: () => openMenu59() })[b.dataset.d59](); });
+  document.body.classList.add('v59');
+  { const mo = () => document.body.classList.toggle('mo59', !$('#modal').classList.contains('hidden')); new MutationObserver(mo).observe($('#modal'), { attributes: true, attributeFilter: ['class'] }); mo(); }
+  fit();
+}
+// koin terbang ke kas (koordinat layar yang benar di semua ukuran)
+coinFly56 = function (x, y) {
+  const t = $('#h-cash'), ui = $('#ui59'); if (!t || !ui) return; const a = w2v59(x, y), tr = t.getBoundingClientRect(); if (!tr.width) return;
+  const c = document.createElement('div'); c.className = 'coin59'; c.textContent = '🪙'; c.style.left = a.x + 'px'; c.style.top = a.y + 'px'; ui.appendChild(c);
+  requestAnimationFrame(() => { c.style.left = (tr.left + tr.width / 2) + 'px'; c.style.top = (tr.top + tr.height / 2) + 'px'; c.style.opacity = '0.2'; c.style.transform = 'translate(-50%,-50%) scale(.6)'; });
+  setTimeout(() => c.remove(), 750);
+};
+// tombol terapung lama (instal, roda, event, petunjuk) dilebur ke Menu → tidak ada lagi yang menutupi layar/tombol
+funUi57 = function () {}; hintTick56 = function () { const h = $('#hint56'); if (h) h.remove(); };
+installUi = function () { const f = $('#instfab57'); if (f) f.remove(); };
+// ---------- badge kecil di dok ----------
+function badges59() {
+  if (!S || !day) return;
+  const lowN = rsPlan59().units > 0 ? D.products.filter(p => rsCats59().includes(p.cat) && !p.own && S.stock[p.id] && qty(p.id) - expiredQty(p.id) <= 2).length : 0, expN = D.products.some(p => S.stock[p.id] && expiredQty(p.id) > 0);
+  const H0 = HQ(), psReady = psReadyN59(), hqN = (H0.evt.pending || H0.tOffer ? 1 : 0) + psReady;
+  const menuN = (giftInboxN || 0) + unreadN() + (mpPending() ? 1 : 0) + (seruBadge() ? 1 : 0) + (spinReady57() ? 1 : 0) + missionsReady57();
+  const set = (k, v, warn) => { const b = $('#dock59 [data-d59="' + k + '"] .bd59'); if (!b) return; const t = v ? String(v === true ? '!' : v > 9 ? '9+' : v) : ''; if (b.textContent !== t) b.textContent = t; b.classList.toggle('warn', !!warn); };
+  set('restok', expN ? true : lowN >= 3 ? lowN : 0, expN); set('hq', hqN); set('menu', menuN);
+  const stc = $('#h-store59'); if (stc) { const show = branchesOpen().length > 0; stc.classList.toggle('hidden', !show); if (show) { const t = storeIcon(HQ().cur) + ' ' + (BR_TAG[baseId(HQ().cur)] || 'Pusat') + ' ▾'; if (stc.textContent !== t) stc.textContent = t; } }
+}
+function storeSwitch59() {
+  const ids = Object.keys(HQ().br).filter(id => HQ().br[id].open !== false);
+  modal('<h2>🏬 Pindah Toko</h2><div class="grid">' + ids.map(id => { const o = storeOmset(id), cur = id === HQ().cur; return '<div class="card row"><span style="font-size:30px">' + storeIcon(id) + '</span><div style="flex:1"><b>' + esc(storeName(id)) + '</b>' + (cur ? ' <span class="ptag ok">di sini</span>' : '') + '<br><span class="muted" style="font-size:13px">Omset hari ini ' + rpShort(o.today) + ' · ' + autoLbl(id) + '</span></div>' + (cur ? '' : '<button class="btn small" data-sw59="' + id + '">Pindah</button>') + '</div>'; }).join('') + '</div><div class="row end">' + closeBtn() + '</div>');
+  $$('[data-sw59]').forEach(b => b.onclick = () => { closeModal(); switchStore(b.dataset.sw59); }); bindClose();
+}
+// ---------- Top Up 💎 selalu bisa dibuka (tidak menunggu level) ----------
+LV56.diamond = 1;
+function openTopup59() { tut59Mark('topup'); openDiamond('paket'); }
+// ---------- 7. MENU: semua fitur jarang dipakai dalam satu lembar ----------
+const openMenuOld59 = openMenu;
+function openSettings59() { openMenuOld59(); const h = $('#mbox h2'); if (h) h.textContent = '⚙️ Akun & Pengaturan'; }
+menuGrid56 = function () { return '<label class="row" style="gap:6px;margin:2px 0 8px;justify-content:flex-start"><input type="checkbox" id="ul56" ' + (S.ul56all ? 'checked' : '') + '> 🔓 Tampilkan semua fitur sekarang (untuk pemain berpengalaman)</label>'; };
+openMenu = function () { return openMenu59(); };
+function openMenu59() {
+  tut59Mark('menu');
+  const T = [
+    ['toko', '🏪', 'Toko & Upgrade', 'Rak baru, tema, merchandise', () => openToko()],
+    ['tim', '👥', 'Tim', 'Apoteker pendamping & SPG', () => openSPG()],
+    ['kasir', '🧾', 'Slot Kasir', 'Tambah kasir', () => openKasirs(), 'kasir'],
+    ['online', '🛒', 'Pesanan Online', 'Kemas & kirim', () => openOnline(), 'online', mpPending()],
+    ['seru', '🎪', 'Seru', 'Maskot, racik obat, rival', () => openSeru(), 'seru', seruBadge()],
+    ['rank', '🏆', 'Peringkat', 'Omset bulanan', () => openLeaderboard(), 'rank'],
+    ['profil', '👤', 'Profil', 'Bingkai, prestasi, hadiah', () => openProfilHub(), '', (giftInboxN || 0) + unreadN()],
+    ['misi', '🎯', 'Misi & Streak', 'Harian & mingguan', () => openMissions57(), '', missionsReady57()],
+    ['spin', '🎡', 'Roda Harian', 'Gratis 1× sehari', () => openSpin57(), '', spinReady57() ? 'GRATIS' : 0],
+    ['album', '📚', 'Album', 'Stiker pelanggan', () => openAlbum57()]
+  ];
+  if (branchesOpen().length) T.push(['pindah', '🏬', 'Pindah Toko', 'Cabang lain', () => storeSwitch59()]);
+  const sysT = [['set', '⚙️', 'Akun & Pengaturan', () => openSettings59()], ['tut', '🎓', 'Ulangi Tutorial', () => { closeModal(); tutStart59(true); }], ['fb', '💬', 'Saran & Keluhan', () => openFeedback57()], ['help', '❓', 'Bantuan', () => openHelp()]];
+  if (canInstallUi()) sysT.unshift(['inst', '📲', 'Instal Aplikasi', () => installPrompt(true)]);
+  modal('<h2>☰ Menu</h2><div class="m59grid">' + T.map(([k, i, n, d, f, lv, bd]) => { const lk = lv && !unlocked56(lv); return '<button class="m59 ' + (lk ? 'lk' : '') + '" data-m59="' + k + '"><span class="mi">' + i + '</span><b>' + n + '</b><small>' + (lk ? '🔒 Terbuka di Lv ' + LV56[lv] : d) + '</small>' + (bd && !lk ? '<em>' + bd + '</em>' : '') + '</button>'; }).join('') + '</div>'
+    + '<div class="m59sys">' + sysT.map(([k, i, n]) => '<button class="btn sec small" data-m59="' + k + '">' + i + ' ' + n + '</button>').join('') + '<button class="btn sec small" id="m59snd">' + (S.muted ? '🔇 Suara mati' : '🔊 Suara nyala') + '</button><button class="btn sec small" id="m59fs">⛶ Layar penuh</button></div>'
+    + '<p class="muted" style="font-size:12px;margin:6px 0 0">Versi ' + GAME_VERSION + ' · Hari ke-' + S.day + ' · total dilayani ' + S.totalServed + ' · Game hiburan/edukasi, semua merek fiktif.</p><div class="row end">' + closeBtn() + '</div>', true);
+  const all = Object.fromEntries([...T.map(t => [t[0], t[4]]), ...sysT.map(t => [t[0], t[3]])]);
+  $$('[data-m59]').forEach(b => b.onclick = () => { SFX.click(); all[b.dataset.m59](); });
+  $('#m59snd').onclick = () => { S.muted = !S.muted; save(); openMenu59(); };
+  $('#m59fs').onclick = () => { closeModal(); toggleFullscreen(); };
+  bindClose();
+}
+
+// ---------- 6. RESTOK SEMUA (💎 instan, atau kas dikirim supplier) ----------
+const RS59 = { target: 12, confirm: false };
+function rsCats59() { return [...new Set([...unlockedCats(), 'keras', ...(S.impulse ? ['impuls'] : [])])].filter(c => catById[c]); }
+const rsProds59 = c => D.products.filter(p => p.cat === c && !p.own && p.cat !== 'premium' && S.stock[p.id]);
+function rsPlan59() {
+  const rows = [], items = []; let units = 0, cost = 0, exp = 0;
+  rsCats59().forEach(c => { let cu = 0, cc = 0, have = 0, cap = 0, ce = 0;
+    rsProds59(c).forEach(p => { const e = expiredQty(p.id), good = qty(p.id) - e, pend = pendingQty(p.id), need = Math.max(0, RS59.target - good - pend); ce += e; cu += need; cc += p.buy * need; if (need) items.push({ id: p.id, need, buy: p.buy }); have += Math.min(RS59.target, Math.max(0, good) + pend); cap += RS59.target; });
+    exp += ce; rows.push({ c, units: cu, cost: cc, exp: ce, fill: cap ? have / cap : 1 }); units += cu; cost += cc; });
+  cost = Math.round(cost * buyMult());
+  const dia = units > 0 ? diaDisc(Math.max(1, Math.ceil(cost / D.diamond.directValue))) : 0;
+  // kas kurang? beli sebagian secara proporsional (pemain gratis tidak pernah buntu)
+  let part = null; if (units && S.cash < cost) { const bm = buyMult(), f = Math.max(0, S.cash) / Math.max(1, cost); const pi = items.map(it => ({ id: it.id, n: Math.floor(it.need * f) })).filter(x => x.n > 0); let pc = Math.round(pi.reduce((a, x) => a + x.n * prodById[x.id].buy, 0) * bm); part = { items: pi, units: pi.reduce((a, x) => a + x.n, 0), cost: pc }; }
+  return { rows, units, cost, exp, dia, items, part };
+}
+function rsApply59(pm) {
+  const pl = rsPlan59(); if (!pl.units && !pl.exp) return false;
+  if (pm === 'dia') { if (S.diamonds < pl.dia) { SFX.err(); return false; } }
+  else if (pm === 'cash') { if (S.cash < pl.cost && !(pl.part && pl.part.units && S.cash >= pl.part.cost)) { SFX.err(); return false; } }
+  let removed = 0; rsCats59().forEach(c => rsProds59(c).forEach(p => { removed += removeExpired(p.id); }));
+  if (removed) { day.expRemoved++; }
+  rsCats59().forEach(c => rsProds59(c).forEach(p => { const need = Math.max(0, RS59.target - (qty(p.id) - expiredQty(p.id)) - pendingQty(p.id)); if (!need) return; if (pm === 'dia') addStock(p.id, need); else if (pm === 'cash' && S.cash >= pl.cost) orderStock(p.id, need); }));
+  const partial = pm === 'cash' && S.cash < pl.cost; if (partial) pl.part.items.forEach(x => orderStock(x.id, x.n));
+  if (pm === 'dia' && pl.dia) { S.diamonds -= pl.dia; S.stats.diaSpent += pl.dia; addXP(pl.dia * D.diamond.bonusXpPerDia); float(640, 300, '📦 Semua rak penuh! −' + pl.dia + ' 💎', '#7b1fa2'); }
+  else if (pm === 'cash' && pl.cost) { const pay = partial ? pl.part.cost : pl.cost; S.cash -= pay; day.spent += pay; float(640, 300, '🚚 Pesanan supplier dikirim (±' + D.restockDelay + ' dtk)', '#0b7a5a'); }
+  else if (removed) float(640, 300, '🗑️ ' + removed + ' unit kedaluwarsa dibuang', '#0b7a5a');
+  staticDirty(); checkMissions(); checkAch(); SFX.ok(); save(); if (pm === 'dia') cloudSave(true);
+  RS59.flash = performance.now(); return true;
+}
+function openRestock59(focus) {
+  tut59Mark('restok');
+  const pl = rsPlan59(), canD = S.diamonds >= pl.dia, full = S.cash >= pl.cost, canC = full || !!(pl.part && pl.part.units);
+  const bar = f => '<span class="rsbar"><i style="width:' + Math.round(f * 100) + '%;background:' + (f < 0.34 ? '#e53935' : f < 0.7 ? '#f5b301' : '#2fae4a') + '"></i></span>';
+  const rows = pl.rows.map(r => '<div class="rsrow ' + (r.c === focus ? 'foc' : '') + '"><span class="rsic">' + (catById[r.c].emoji || '📦') + '</span><b>' + catById[r.c].name + '</b>' + bar(r.fill) + '<span class="muted">' + (r.units ? '+' + r.units + ' unit' : '✅ penuh') + (r.exp ? ' · <b style="color:#d84343">' + r.exp + ' ED</b>' : '') + '</span></div>').join('');
+  const pend = D.products.reduce((a, p) => a + pendingQty(p.id), 0);
+  let act;
+  if (!pl.units && !pl.exp) act = '<div class="rsdone">✅ Semua rak sudah penuh' + (pend ? ' (🚚 ' + pend + ' unit sedang dikirim)' : '') + '. Mantap!</div>';
+  else if (RS59.confirm) act = '<div class="rsconf"><div class="rsbig">Pakai <b>' + pl.dia + ' 💎</b> untuk mengisi <b>' + pl.units + ' unit</b>' + (pl.exp ? ' & membuang ' + pl.exp + ' unit kedaluwarsa' : '') + '?</div><div class="muted">Saldo 💎 ' + S.diamonds + ' → <b>' + (S.diamonds - pl.dia) + '</b>. Barang langsung tiba di rak.</div><div class="row center"><button class="btn sec" id="rsno">Batal</button><button class="btn gold big59" id="rsyes">✅ Ya, restok sekarang</button></div></div>';
+  else act = '<div class="rsact">'
+    + (pl.units ? '<button class="rsdia ' + (canD ? '' : 'off') + '" id="rsd"><span class="rst">⚡ Restok Semua — instan</span><span class="rsp">💎 ' + pl.dia + '</span><small>' + pl.units + ' unit langsung penuh' + (pl.exp ? ' · ED dibuang gratis' : '') + ' · saldo 💎 ' + S.diamonds + '</small></button>' : '')
+    + (pl.units ? '<button class="rscash ' + (canC ? '' : 'off') + '" id="rsc"><span class="rst">🚚 Bayar kas' + (full ? '' : ' (sebagian)') + ' — dikirim ±' + D.restockDelay + ' dtk</span><span class="rsp">' + rp(full ? pl.cost : pl.part ? pl.part.cost : pl.cost) + '</span><small>' + (full ? '' : (pl.part ? pl.part.units : 0) + ' dari ' + pl.units + ' unit (sesuai kas) · ') + 'Kas kamu ' + rp(S.cash) + '</small></button>' : '<button class="rscash" id="rse"><span class="rst">🗑️ Buang ' + pl.exp + ' unit kedaluwarsa</span><span class="rsp">Gratis</span></button>')
+    + (!canD && pl.units ? '<button class="btn sec small" id="rstop">💎 Kurang? Top Up</button>' : '') + '</div>';
+  modal('<h2>📦 Restok Semua</h2><p class="muted" style="margin:0 0 8px">Satu ketukan mengisi <b>semua rak</b> (termasuk obat resep di belakang Meja Apoteker) sampai <b>' + RS59.target + ' unit/produk</b>. Harga 💎 dihitung dari kekurangan: 1 💎 = ' + rp(D.diamond.directValue) + ' nilai barang' + (vipOn() ? ' (diskon Prime)' : '') + '.</p><div class="rslist">' + rows + '</div>' + act + '<div class="row end">' + closeBtn() + '</div>');
+  const rd = $('#rsd'), rc = $('#rsc'), re = $('#rse');
+  if (rd) rd.onclick = () => { if (!canD) { SFX.err(); return openTopup59(); } RS59.confirm = true; SFX.click(); openRestock59(focus); };
+  if (rc) rc.onclick = () => { if (!canC) return SFX.err(); rsApply59('cash'); openRestock59(focus); };
+  if (re) re.onclick = () => { rsApply59('exp'); openRestock59(focus); };
+  if ($('#rsno')) $('#rsno').onclick = () => { RS59.confirm = false; openRestock59(focus); };
+  if ($('#rsyes')) $('#rsyes').onclick = () => { RS59.confirm = false; if (rsApply59('dia')) confetti56(); openRestock59(focus); };
+  if ($('#rstop')) $('#rstop').onclick = () => openTopup59();
+  bindClose(); { const x = $('#x'); if (x) x.addEventListener('click', () => { RS59.confirm = false; }); }
+}
+// tombol/menu stok lama → Restok Semua
+openStock = function (cat) { return openRestock59(cat); };
+// ---------- 3. MEJA APOTEKER khusus RESEP + Meja Konsultasi untuk keluhan ----------
+const DESK59 = { k: { x: 958, w: 112, cx: 1014 }, a: { x: 1092, w: 160, cx: 1172 } };
+const deskOf59 = c => c.type === 'rx' ? 'a' : 'k';
+function deskPos59(c) {
+  const d = deskOf59(c), q = queueOf('counter').filter(x => deskOf59(x) === d), i = Math.max(0, q.indexOf(c)), cx = DESK59[d].cx;
+  if (i < 4) return { x: cx + (i % 2 ? 6 : 0), y: 262 + i * 36 };
+  return { x: cx - 46 - (i - 4) * 40, y: 372 };
+}
+const spawnOld59 = spawnCustomer;
+spawnCustomer = function (force) {
+  const n0 = customers.length; const r = spawnOld59(force);
+  if (customers.length > n0) { const c = customers[customers.length - 1]; if (c.state === 'toCounter') { const d = DESK59[deskOf59(c)]; c.path = [{ x: DOOR.x, y: DOOR.y }, { x: DOOR.x, y: AISLE[0] }, { x: CORR_X, y: AISLE[0] }, { x: d.cx - 30, y: 300 }]; } }
+  return r;
+};
+openCounter = function (p) {
+  const all = queueOf('counter').filter(c => !c.path.length);
+  let desk = p && p.x != null ? (p.x < 1080 ? 'k' : 'a') : null;
+  let q = all.filter(c => !desk || deskOf59(c) === desk);
+  if (!q.length && desk) q = all; // ketuk meja sebelah yang kosong → layani yang ada
+  if (q.length) { tut59Mark('desk'); return pickingModal(q[0]); }
+  SFX.click();
+  const walking = queueOf('counter').length + customers.filter(c => c.state === 'toCounter').length;
+  modal('<h2>' + (desk === 'k' ? '💬 Meja Konsultasi' : '℞ Meja Apoteker — Layanan Resep') + '</h2><div class="card center desk59info"><div style="font-size:46px">' + (desk === 'k' ? '💬' : '📄') + '</div>'
+    + (desk === 'k' ? 'Pembeli dengan <b>keluhan ringan</b> (swamedikasi) antre di sini. Ketuk meja saat ada yang menunggu, pilih produk yang tepat, atau <b>rujuk ke dokter</b> bila ada tanda bahaya.' : 'Pasien yang membawa <b>resep dokter</b> antre di Meja Apoteker. Ketuk meja → baca resep → ambil obat yang tepat (hati-hati obat mirip nama/LASA) → pilih <b>etiket aturan pakai</b> yang benar → serahkan.')
+    + '<br><span class="muted">' + (walking ? '🚶 ' + walking + ' orang sedang menuju meja.' : 'Belum ada yang menunggu saat ini.') + '</span></div><div class="row end"><button class="btn sec" id="rsq">📦 Cek stok obat resep</button>' + closeBtn() + '</div>');
+  $('#rsq').onclick = () => openRestock59('keras'); bindClose();
+};
+// gambar dua meja: Konsultasi (kiri) & Meja Apoteker resep (kanan)
+function deskBox59(g, x, w, top, side, front, label, sub) {
+  const y0 = COUNTER.y0, y1 = COUNTER.y1, h = COUNTER.h, dx = (y1 - y0) * SKEW, ft = y1 - h;
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.moveTo(x + 4, y1 + 3); g.lineTo(x + w + 8, y1 + 3); g.lineTo(x + w + dx + 18, y0 + 6); g.lineTo(x + dx + 10, y0 + 6); g.fill();
+  const sg = g.createLinearGradient(x + w, 0, x + w + dx, 0); sg.addColorStop(0, shade(side, 0.75)); sg.addColorStop(1, shade(side, 0.55)); poly(g, [[x + w, ft], [x + w + dx, y0 - h], [x + w + dx, y0], [x + w, y1]], sg);
+  const tg = g.createLinearGradient(0, y0 - h, 0, ft); tg.addColorStop(0, '#ffffff'); tg.addColorStop(1, '#e3e9ec'); poly(g, [[x, ft], [x + w, ft], [x + w + dx, y0 - h], [x + dx, y0 - h]], tg);
+  g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, ft); g.lineTo(x + w, ft); g.stroke();
+  const fg = g.createLinearGradient(0, ft, 0, y1); fg.addColorStop(0, shade(front, 1.12)); fg.addColorStop(0.55, front); fg.addColorStop(1, shade(front, 0.72)); g.fillStyle = fg; g.fillRect(x, ft, w, h);
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x, ft, w, 6); g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x, y1 - 5, w, 5);
+  // panel label menyala
+  const lw = Math.min(w - 16, 150), lx = x + (w - lw) / 2; const lg = g.createLinearGradient(0, ft + 10, 0, ft + 34); lg.addColorStop(0, 'rgba(255,255,255,.95)'); lg.addColorStop(1, 'rgba(225,245,238,.95)'); rr(g, lx, ft + 10, lw, 22, 6, lg); g.strokeStyle = shade(front, 0.6); g.lineWidth = 1.2; g.strokeRect(lx + 0.5, ft + 10.5, lw - 1, 21);
+  txt(g, label, x + w / 2, ft + 21, w > 130 ? 13 : 11, shade(front, 0.55));
+  if (sub) txt(g, sub, x + w / 2, ft + 40, 7.5, 'rgba(255,255,255,.9)', 'center', 800);
+}
+drawCounter = function (g) {
+  const th = theme(), acc = th.accent || '#0b7a5a';
+  deskBox59(g, DESK59.k.x, DESK59.k.w, '#fff', '#5c6bc0', '#3949ab', '💬 KONSULTASI', 'keluhan ringan');
+  deskBox59(g, DESK59.a.x, DESK59.a.w, '#fff', acc, acc, '℞ MEJA APOTEKER', 'KHUSUS RESEP DOKTER');
+  const ty = COUNTER.y1 - COUNTER.h;
+  // perlengkapan meja apoteker: monitor, mortir, botol, map resep
+  rr(g, 1196, ty - 30, 40, 26, 3, '#263238'); const mg = g.createLinearGradient(0, ty - 27, 0, ty - 8); mg.addColorStop(0, '#80deea'); mg.addColorStop(1, '#26a69a'); rr(g, 1199, ty - 27, 34, 19, 2, mg); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(1201, ty - 25, 10, 2); g.fillStyle = '#37474f'; g.fillRect(1213, ty - 4, 6, 4);
+  g.fillStyle = '#eceff1'; g.beginPath(); g.ellipse(1118, ty - 7, 11, 6, 0, 0, Math.PI); g.fill(); g.fillStyle = '#cfd8dc'; g.beginPath(); g.ellipse(1118, ty - 8, 11, 3, 0, 0, 7); g.fill(); g.strokeStyle = '#8d6e63'; g.lineWidth = 3; g.beginPath(); g.moveTo(1120, ty - 10); g.lineTo(1130, ty - 22); g.stroke();
+  A.product(g, 'bottle', '#ef9a9a', 1146, ty - 3, 18); A.product(g, 'box', '#90caf9', 1166, ty - 3, 15);
+  rr(g, 1176, ty - 12, 16, 10, 2, '#fff8e1'); g.fillStyle = '#e53935'; g.fillRect(1178, ty - 10, 6, 1.5);
+  // meja konsultasi: brosur & tablet
+  rr(g, 972, ty - 16, 22, 14, 2, '#fff'); g.fillStyle = '#7986cb'; g.fillRect(974, ty - 14, 18, 4); g.fillStyle = '#c5cae9'; g.fillRect(974, ty - 8, 12, 2);
+  rr(g, 1032, ty - 14, 22, 12, 2, '#37474f'); rr(g, 1034, ty - 12, 18, 8, 1, '#9fa8da');
+};
+function drawKonsulStaff59() {
+  const L = KON59.look || (KON59.look = P.make('spg', { uniform: '#3949ab' }));
+  P.draw(ctx, L, DESK59.k.cx, 176, 0, false, { reach: queueOf('counter').some(c => deskOf59(c) === 'k' && !c.path.length) && Math.sin(performance.now() / 300) > 0.6 });
+}
+const KON59 = { look: null };
+
+// ---------- 5. ASET TOKO DETAIL (bukan kotak datar): rak, kulkas, booth promo, tanaman, kursi tunggu ----------
+function lin59(g, x0, y0, x1, y1, stops) { const gr = g.createLinearGradient(x0, y0, x1, y1); stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c)); return gr; }
+function softShadow59(g, pts, a = 0.2) { for (let k = 0; k < 3; k++) { g.fillStyle = 'rgba(0,0,0,' + (a / (k + 1.4)).toFixed(3) + ')'; poly(g, pts.map(([px, py], i) => [px + (i === 0 || i === 3 ? -k : k) * 1.5, py + k * 1.2])); } }
+function priceTag59(g, x, y, w, t) { rr(g, x, y, w, 9, 1.5, lin59(g, 0, y, 0, y + 9, ['#fffde7', '#ffe082'])); g.fillStyle = '#e53935'; g.fillRect(x, y, 2.2, 9); txt(g, t, x + 1 + w / 2, y + 4.6, 6.4, '#3e2723', 'center', 900); }
+function crown59(g, x, y, w, color, label, ic) {
+  rr(g, x - 2, y - 1, w + 4, 17, [5, 5, 1, 1], lin59(g, 0, y, 0, y + 16, [shade(color, 1.25), color, shade(color, 0.75)]));
+  rr(g, x, y, w, 7, [4, 4, 0, 0], 'rgba(255,255,255,.22)');
+  const fs = label.length > 20 ? 6.5 : label.length > 14 ? 7.5 : 9; g.save(); g.font = '900 ' + fs + 'px Nunito,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 2.2; g.strokeStyle = 'rgba(0,0,0,.25)'; g.strokeText(label, x + w / 2 + (ic ? 5 : 0), y + 8); g.fillStyle = '#fff'; g.fillText(label, x + w / 2 + (ic ? 5 : 0), y + 8); g.restore();
+  if (ic) emoji(g, ic, x + 9, y + 8.5, 9);
+}
+drawShelf = function (g, i) {
+  const r = shelfRect(i), cat = catById[shelfCat(i)], prods = D.products.filter(p => p.cat === cat.id);
+  const { x, y0, y1, w, h } = r, dx = SH.depth * SKEW, ft = y1 - h;
+  softShadow59(g, [[x + 2, y1 + 1], [x + w + 6, y1 + 1], [x + w + dx + 14, y0 + 3], [x + dx + 8, y0 + 3]], 0.26);
+  if (cat.chiller) return chiller59(g, x, y0, y1, w, h, dx, ft, cat, prods);
+  const sp = theme().shelf || ['#f4f6f7', '#fbfcfc', '#b8c4c9'];
+  poly(g, [[x + w, ft], [x + w + dx, y0 - h], [x + w + dx, y0], [x + w, y1]], lin59(g, x + w, 0, x + w + dx, 0, [shade(sp[2], 0.98), shade(sp[2], 0.7)]));
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + w + 0.5, ft); g.lineTo(x + w + 0.5, y1); g.stroke();
+  poly(g, [[x, ft], [x + w, ft], [x + w + dx, y0 - h], [x + dx, y0 - h]], lin59(g, 0, y0 - h, 0, ft, [shade(sp[1], 1.04), shade(sp[1], 0.9)]));
+  g.fillStyle = lin59(g, 0, ft, 0, y1, [shade(sp[0], 0.86), shade(sp[0], 0.74)]); g.fillRect(x + 3, ft + 15, w - 6, h - 19);
+  g.fillStyle = 'rgba(0,0,0,.07)'; for (let yy = ft + 20; yy < y1 - 6; yy += 6) for (let xx = x + 7; xx < x + w - 5; xx += 6) g.fillRect(xx, yy, 1.2, 1.2);
+  [x, x + w - 4].forEach(px => { g.fillStyle = lin59(g, px, 0, px + 4, 0, ['#fafafa', '#b0bec5', '#eceff1']); g.fillRect(px, ft, 4, h); });
+  const tiers = 3, th = (h - 20) / tiers, per = Math.max(1, Math.ceil(prods.length / tiers)), slotW = (w - 8) / per;
+  for (let t = 0; t < tiers; t++) {
+    const top = ft + 16 + t * th, lip = top + th - 3;
+    g.fillStyle = lin59(g, 0, top, 0, top + 8, ['rgba(0,0,0,.22)', 'rgba(0,0,0,0)']); g.fillRect(x + 4, top, w - 8, 8);
+    let list = prods.slice(t * per, (t + 1) * per); if (!list.length) list = prods.slice(0, per);
+    list.forEach((p, k) => {
+      const L = look(p.id), sz = L[0] === 'blister' ? th * 0.55 : L[0] === 'key' ? th * 0.8 : th - 6;
+      const itemW = L[0] === 'blister' ? sz * 1.05 : L[0] === 'pet' ? sz * 0.46 : sz * 0.78;
+      const cap = Math.max(1, Math.floor((slotW - 2) / itemW)), n = Math.min(cap, Math.ceil(cap * Math.min(1, qty(p.id) / 12)));
+      const sx = x + 4 + k * slotW;
+      for (let j = 0; j < cap; j++) {
+        const cx = sx + itemW / 2 + 1 + j * itemW;
+        if (j < n) { g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(cx + 1, lip - 0.5, itemW * 0.42, 1.4, 0, 0, 7); g.fill();
+          if (L[0] === 'blister') { for (let s = 0; s < 3; s++) A.product(g, 'blister', L[1], cx, lip - s * sz * 0.5, sz); } else A.product(g, L[0], L[1], cx, lip, sz);
+          g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(cx - itemW * 0.3, lip - sz + 2, Math.max(1, itemW * 0.1), sz * 0.7); }
+        else { g.strokeStyle = 'rgba(0,0,0,.10)'; g.setLineDash([2, 2]); g.strokeRect(cx - itemW / 2 + 1, lip - sz + 2, itemW - 2, sz - 2); g.setLineDash([]); }
+      }
+      if (p.own) { g.fillStyle = '#ffd54f'; g.beginPath(); for (let a = 0; a < 10; a++) { const rad = a % 2 ? 2.2 : 5, an = -Math.PI / 2 + a * Math.PI / 5; g.lineTo(sx + slotW - 6 + Math.cos(an) * rad, lip - sz + 3 + Math.sin(an) * rad); } g.fill(); g.strokeStyle = '#c77c00'; g.lineWidth = 0.8; g.stroke(); }
+      if (expiredQty(p.id) > 0) { g.fillStyle = '#d84343'; g.beginPath(); g.arc(sx + 6, lip - sz + 4, 4.5, 0, 7); g.fill(); txt(g, '!', sx + 6, lip - sz + 4, 7, '#fff'); }
+      priceTag59(g, sx + 1, lip + 0.5, Math.min(slotW - 2, 30), rpTag(price(p.id)));
+    });
+    g.fillStyle = lin59(g, 0, lip - 1, 0, lip + 4, ['#ffffff', '#cfd8dc', '#90a4ae']); g.fillRect(x + 1, lip - 1, w - 2, 4); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x + 3, lip + 3, w - 6, 1.5);
+    if (hasInt('led')) ledStrip(g, x, lip, w);
+  }
+  g.fillStyle = lin59(g, x, ft, x + w, y1, ['rgba(255,255,255,0)', 'rgba(255,255,255,.10)', 'rgba(255,255,255,0)']); g.fillRect(x + 3, ft + 15, w - 6, h - 19);
+  g.fillStyle = lin59(g, 0, y1 - 6, 0, y1, [shade(sp[2], 0.8), shade(sp[2], 0.55)]); g.fillRect(x, y1 - 6, w, 6);
+  crown59(g, x, ft, w, cat.color, cat.name.toUpperCase(), cat.emoji);
+  shelfBadges59(g, x, y0, y1, w, h, dx, ft, cat, prods);
+};
+function shelfBadges59(g, x, y0, y1, w, h, dx, ft, cat, prods) {
+  const total = prods.reduce((s, p) => s + qty(p.id), 0);
+  if (cat.id === day.promoCat) { rr(g, x + w - 8, ft + 22, 26, 16, 3, lin59(g, 0, ft + 22, 0, ft + 38, ['#ff5252', '#c62828'])); txt(g, '-15%', x + w + 5, ft + 30, 8, '#fff'); poly(g, [[x + w - 8, ft + 38], [x + w - 2, ft + 38], [x + w - 8, ft + 44]], '#8e0000'); }
+  if (total === 0) { rr(g, x + 20, ft + 38, w - 40, 22, 6, 'rgba(216,67,67,.92)'); txt(g, 'KOSONG', x + w / 2, ft + 49, 12, '#fff'); }
+  else if (total < 15) { rr(g, x + dx + 4, y0 - h - 10, 70, 14, 7, '#f5b301'); txt(g, 'Stok menipis ' + total, x + dx + 39, y0 - h - 3, 8, '#3b2a00'); }
+}
+function chiller59(g, x, y0, y1, w, h, dx, ft, cat, prods) {
+  poly(g, [[x + w, ft], [x + w + dx, y0 - h], [x + w + dx, y0], [x + w, y1]], lin59(g, x + w, 0, x + w + dx, 0, ['#b0bec5', '#78909c']));
+  poly(g, [[x, ft], [x + w, ft], [x + w + dx, y0 - h], [x + dx, y0 - h]], lin59(g, 0, y0 - h, 0, ft, ['#fafafa', '#cfd8dc']));
+  g.fillStyle = lin59(g, 0, ft, 0, y1, ['#eceff1', '#b0bec5']); g.fillRect(x, ft, w, h);
+  const ix = x + 5, iy = ft + 17, iw = w - 10, ih = h - 27;
+  g.fillStyle = lin59(g, 0, iy, 0, iy + ih, ['#e1f5fe', '#4fc3f7', '#0d47a1']); g.fillRect(ix, iy, iw, ih);
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(ix, iy, iw, 2.5); g.fillStyle = lin59(g, 0, iy, 0, iy + 16, ['rgba(255,255,255,.55)', 'rgba(255,255,255,0)']); g.fillRect(ix, iy, iw, 16);
+  const tiers = 3, th = ih / tiers;
+  for (let t = 0; t < tiers; t++) { const lip = iy + (t + 1) * th - 1;
+    prods.forEach((p, k) => { const n = Math.min(3, Math.ceil(qty(p.id) / 4)); const L = look(p.id); for (let j = 0; j < n; j++) A.product(g, L[0], L[1], ix + 7 + (k * 3 + j) * 9.4, lip - 1, th - 6); });
+    g.fillStyle = lin59(g, 0, lip - 1, 0, lip + 2, ['#ffffff', '#90a4ae']); g.fillRect(ix, lip - 1, iw, 3); }
+  g.fillStyle = 'rgba(255,255,255,.18)'; poly(g, [[ix + 6, iy + ih], [ix + 26, iy], [ix + 36, iy], [ix + 16, iy + ih]]); poly(g, [[ix + iw / 2 + 8, iy + ih], [ix + iw / 2 + 22, iy], [ix + iw / 2 + 27, iy], [ix + iw / 2 + 13, iy + ih]]);
+  g.strokeStyle = '#eceff1'; g.lineWidth = 3; g.strokeRect(ix - 1, iy - 1, iw + 2, ih + 2); g.strokeStyle = '#90a4ae'; g.lineWidth = 1; g.strokeRect(ix - 2.5, iy - 2.5, iw + 5, ih + 5);
+  g.strokeStyle = '#eceff1'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x + w / 2, iy); g.lineTo(x + w / 2, iy + ih); g.stroke();
+  [-6, 4].forEach(o => { g.fillStyle = lin59(g, x + w / 2 + o, 0, x + w / 2 + o + 2.5, 0, ['#ffffff', '#78909c']); g.fillRect(x + w / 2 + o, iy + 22, 2.5, 22); });
+  g.fillStyle = '#546e7a'; for (let k = 0; k < 9; k++) g.fillRect(x + 10 + k * 10.5, y1 - 7, 7, 1.6);
+  crown59(g, x, ft, w, cat.color, '❄ ' + cat.name.toUpperCase());
+  shelfBadges59(g, x, y0, y1, w, h, dx, ft, cat, prods);
+}
+// ---- merchandise lebih hidup ----
+const drawMerchOld59 = drawMerch;
+drawMerch = function (g, m) {
+  const x = m.x, b = 575;
+  if (m.id === 'standee') {
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(x + 2, b, 28, 6, 0, 0, 7); g.fill();
+    rr(g, x - 16, b - 6, 32, 6, 3, lin59(g, 0, b - 6, 0, b, ['#cfd8dc', '#607d8b'])); g.fillStyle = lin59(g, x - 3, 0, x + 3, 0, ['#eceff1', '#78909c']); g.fillRect(x - 3, b - 32, 6, 28);
+    rr(g, x - 28, b - 100, 56, 72, 7, lin59(g, 0, b - 100, 0, b - 28, ['#ff6f60', '#e53935', '#b71c1c'])); rr(g, x - 28, b - 100, 56, 14, [7, 7, 0, 0], 'rgba(255,255,255,.2)');
+    rr(g, x - 23, b - 95, 46, 18, 4, '#fff'); txt(g, 'PROMO', x, b - 86, 10, '#e53935');
+    g.fillStyle = '#ffd54f'; g.beginPath(); for (let a = 0; a < 16; a++) { const rad = a % 2 ? 7 : 12, an = a * Math.PI / 8; g.lineTo(x + 16 + Math.cos(an) * rad, b - 66 + Math.sin(an) * rad); } g.fill(); txt(g, '%', x + 16, b - 66, 9, '#b71c1c');
+    txt(g, 'HEMAT!', x - 8, b - 66, 8, '#fff'); A.product(g, 'bottle', '#ffb300', x - 10, b - 34, 26); A.product(g, 'box', '#43a047', x + 11, b - 34, 22);
+  } else if (m.id === 'endcap') {
+    softShadow59(g, [[x - 44, b + 1], [x + 50, b + 1], [x + 60, b - 24], [x - 34, b - 24]], 0.22);
+    box3d(g, x - 45, b - 26, b, 90, 62, '#eceff1', '#fafafa', '#b0bec5');
+    g.fillStyle = lin59(g, 0, b - 50, 0, b, ['#cfd8dc', '#eceff1']); g.fillRect(x - 42, b - 50, 84, 48);
+    for (let t = 0; t < 2; t++) { const ly = b - 28 + t * 24; for (let k = 0; k < 6; k++) A.product(g, ['box', 'bottle', 'jar'][k % 3], ['#ef6c00', '#43a047', '#1e88e5', '#8d6e63', '#d81b60', '#00897b'][k], x - 37 + k * 15, ly, 15); g.fillStyle = lin59(g, 0, ly, 0, ly + 3, ['#fff', '#90a4ae']); g.fillRect(x - 45, ly, 90, 3); }
+    crown59(g, x - 45, b - 63, 90, '#ef6c00', 'PILIHAN SEHAT');
+  } else if (m.id === 'booth') { booth59(g, x, b, '#ef6c00', '🍊 BOOTH VITAMIN', 'GRATIS KONSULTASI', ['#ff9800', '#fdd835', '#ef6c00', '#ffa726', '#f57c00'], true); }
+  else { drawMerchOld59(g, m); if (m.id !== 'chiller') { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x - 56, b - 40, 112, 6); } }
+};
+function booth59(g, x, b, col, title, sub, cols, premium) {
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(x + 4, b + 1, 62, 8, 0, 0, 7); g.fill();
+  // tiang
+  [x - 52, x + 48].forEach(px => { g.fillStyle = lin59(g, px, 0, px + 5, 0, ['#ffffff', shade(col, 0.7), shade(col, 0.5)]); g.fillRect(px, b - 98, 5, 80); });
+  // kanopi bergaris dengan tepi bergelombang
+  const ky = b - 102; for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#ffffff' : col; g.beginPath(); g.moveTo(x - 58 + k * 14.5, ky); g.lineTo(x - 58 + (k + 1) * 14.5, ky); g.lineTo(x - 58 + (k + 1) * 14.5 + 2, ky + 14); g.lineTo(x - 58 + k * 14.5 + 2, ky + 14); g.fill(); }
+  g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(x - 58, ky + 10, 118, 4);
+  for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#eeeeee' : shade(col, 0.85); g.beginPath(); g.arc(x - 50.5 + k * 14.5, ky + 14, 7.2, 0, Math.PI); g.fill(); }
+  // spanduk
+  rr(g, x - 46, ky + 24, 92, 16, 5, lin59(g, 0, ky + 24, 0, ky + 40, ['#fff8e1', '#ffe082'])); g.strokeStyle = shade(col, 0.7); g.lineWidth = 1; g.strokeRect(x - 45.5, ky + 24.5, 91, 15); txt(g, title, x, ky + 32, title.length > 16 ? 7.5 : 8.5, '#3e2723');
+  // lampu untai (titik bercahaya)
+  for (let k = 0; k < 9; k++) { const lx = x - 50 + k * 12.5, ly = ky + 46 + Math.sin(k * 0.9) * 2; const c = ['#ffeb3b', '#ff5252', '#69f0ae', '#40c4ff'][k % 4]; const rg = g.createRadialGradient(lx, ly, 0, lx, ly, 5); rg.addColorStop(0, c); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.beginPath(); g.arc(lx, ly, 5, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(lx, ly, 1.6, 0, 7); g.fill(); }
+  g.strokeStyle = 'rgba(60,60,60,.5)'; g.lineWidth = 0.6; g.beginPath(); for (let k = 0; k < 9; k++) { const lx = x - 50 + k * 12.5, ly = ky + 46 + Math.sin(k * 0.9) * 2; k ? g.lineTo(lx, ly) : g.moveTo(lx, ly); } g.stroke();
+  // meja booth 3D
+  const tt = b - 34; poly(g, [[x + 50, tt], [x + 62, tt - 8], [x + 62, b - 8], [x + 50, b]], lin59(g, x + 50, 0, x + 62, 0, [shade(col, 0.7), shade(col, 0.5)]));
+  poly(g, [[x - 50, tt], [x + 50, tt], [x + 62, tt - 8], [x - 38, tt - 8]], lin59(g, 0, tt - 8, 0, tt, ['#fff3e0', '#ffcc80']));
+  g.fillStyle = lin59(g, 0, tt, 0, b, [shade(col, 1.15), col, shade(col, 0.72)]); g.fillRect(x - 50, tt, 100, 34); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x - 50, tt, 100, 5);
+  txt(g, sub, x, b - 15, sub.length > 16 ? 7 : 8, '#fff');
+  cols.forEach((c, k) => A.product(g, k % 2 ? 'jar' : 'bottle', c, x - 36 + k * 18, tt - 3, 19));
+  if (premium) { g.fillStyle = '#ffd54f'; txt(g, '★', x + 54, ky + 30, 10, '#ffd54f'); }
+}
+// ---- dekor & booth promo harian gratis ----
+function plant59(g, x, y, s = 1, kind = 0) {
+  g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(x + 3, y, 17 * s, 5 * s, 0, 0, 7); g.fill();
+  const pw = 22 * s, ph = 24 * s; g.beginPath(); g.moveTo(x - pw / 2, y - ph); g.lineTo(x + pw / 2, y - ph); g.lineTo(x + pw * 0.38, y); g.lineTo(x - pw * 0.38, y); g.closePath();
+  g.fillStyle = lin59(g, x - pw / 2, 0, x + pw / 2, 0, kind ? ['#eceff1', '#ffffff', '#90a4ae'] : ['#d7895b', '#f0a774', '#9c5a35']); g.fill();
+  rr(g, x - pw / 2 - 2, y - ph - 4, pw + 4, 6, 2, kind ? '#cfd8dc' : '#b86b3f'); g.fillStyle = '#4e342e'; g.beginPath(); g.ellipse(x, y - ph - 1, pw / 2, 2.5 * s, 0, 0, 7); g.fill();
+  const leaves = kind ? 9 : 11; for (let i = 0; i < leaves; i++) { const a = -Math.PI / 2 + (i - (leaves - 1) / 2) * 0.28, len = (26 + (i % 3) * 7) * s; const ex = x + Math.cos(a) * len, ey = y - ph - 2 + Math.sin(a) * len;
+    g.fillStyle = lin59(g, x, y - ph, ex, ey, ['#1b5e20', i % 2 ? '#43a047' : '#66bb6a']); g.beginPath(); g.moveTo(x, y - ph - 2); g.quadraticCurveTo(x + Math.cos(a - 0.5) * len * 0.6, y - ph - 2 + Math.sin(a - 0.5) * len * 0.6, ex, ey); g.quadraticCurveTo(x + Math.cos(a + 0.5) * len * 0.6, y - ph - 2 + Math.sin(a + 0.5) * len * 0.6, x, y - ph - 2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x, y - ph - 2); g.lineTo((x + ex) / 2 + (ex - x) * 0.3, (y - ph - 2 + ey) / 2 + (ey - y + ph) * 0.3); g.stroke(); }
+}
+function chairs59(g, x, y) {
+  for (let k = 0; k < 2; k++) { const cx = x + k * 26, cy = y + k * 4;
+    g.fillStyle = 'rgba(0,0,0,.16)'; g.beginPath(); g.ellipse(cx + 3, cy + 1, 13, 3.5, 0, 0, 7); g.fill();
+    g.strokeStyle = '#78909c'; g.lineWidth = 2; g.beginPath(); g.moveTo(cx - 9, cy); g.lineTo(cx - 8, cy - 14); g.moveTo(cx + 9, cy); g.lineTo(cx + 8, cy - 14); g.stroke();
+    rr(g, cx - 11, cy - 18, 22, 6, 3, lin59(g, 0, cy - 18, 0, cy - 12, ['#4db6ac', '#00796b'])); rr(g, cx - 10, cy - 36, 20, 18, 5, lin59(g, 0, cy - 36, 0, cy - 18, ['#80cbc4', '#00897b'])); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(cx - 7, cy - 34, 3, 12); }
+  rr(g, x - 6, y - 52, 46, 12, 6, '#00695c'); txt(g, 'TUNGGU RESEP', x + 17, y - 46, 6.5, '#fff');
+}
+function extraScene59(list) {
+  const now = performance.now();
+  list.push({ y: 206, f: () => sprite('pl59a', 'p' + S.theme, 2, 140, 48, 72, g => plant59(g, 24, 206, 1, 0)) });
+  list.push({ y: 398, f: () => sprite('pl59b', 'p' + S.theme, 2, 330, 48, 72, g => plant59(g, 24, 398, 1, 1)) });
+  if (!S.impulse) list.push({ y: 552, f: () => sprite('pl59c', 'p' + S.theme, 1238, 486, 44, 70, g => plant59(g, 1260, 552, 0.85, 0)) });
+  if (!hasInt('akuarium')) list.push({ y: 336, f: () => sprite('ch59', 'c', 1206, 276, 72, 64, g => chairs59(g, 1226, 330)) });
+  if (!hasMerch('booth') && S.level >= 2) { const pc = catById[day.promoCat] || { color: '#e53935', name: 'Promo' };
+    list.push({ y: 575, f: () => { sprite('pb59', 'pb' + day.promoCat + S.theme, 400, 462, 140, 128, g => booth59(g, 470, 575, pc.color, '🏷️ PROMO ' + pc.name.toUpperCase().slice(0, 12), 'DISKON 15% HARI INI', (catById[day.promoCat] && catById[day.promoCat].box) || ['#ff9800', '#fdd835', '#ef6c00', '#ffa726', '#f57c00'], false));
+      for (let k = 0; k < 9; k += 2) { const lx = 420 + k * 12.5, ly = 575 - 102 + 46 + Math.sin(k * 0.9) * 2, on = Math.sin(now / 250 + k) > 0.2; if (!on) continue; ctx.fillStyle = 'rgba(255,255,220,.85)'; ctx.beginPath(); ctx.arc(lx, ly, 2.4, 0, 7); ctx.fill(); } } });
+  }
+  // gelembung "Ketuk" di atas pasien terdepan tiap meja
+  const firsts = {}; queueOf('counter').filter(c => !c.path.length).forEach(c => { const d = deskOf59(c); if (!firsts[d]) firsts[d] = c; });
+  Object.entries(firsts).forEach(([d, c]) => list.push({ y: c.y + 0.5, f: () => { const bob = Math.sin(now / 220) * 2.5, bx = c.x, by = c.y - 126 + bob, col = d === 'a' ? '#0b7a5a' : '#3949ab'; rr(ctx, bx - 40, by - 11, 80, 22, 11, col); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(bx - 40, by - 11, 80, 22, 11); ctx.stroke(); poly(ctx, [[bx - 6, by + 11], [bx + 6, by + 11], [bx, by + 18]], col); txt(ctx, d === 'a' ? '👆 Resep' : '👆 Keluhan', bx, by, 11, '#fff'); } }));
+  // kilau setelah Restok Semua
+  if (RS59.flash && now - RS59.flash < 1400) { const a = 1 - (now - RS59.flash) / 1400; for (let i = 0; i < S.shelves; i++) { const r = shelfRect(i); list.push({ y: r.y1 + 1, f: () => { ctx.globalAlpha = a * 0.6; rr(ctx, r.x - 4, r.y1 - r.h - 6, r.w + 8, r.h + 10, 8, null, '#ffd54f', 3); ctx.globalAlpha = a; txt(ctx, '✨', r.x + r.w / 2, r.y1 - r.h - 12 - (1 - a) * 20, 16, '#f5b301'); ctx.globalAlpha = 1; } }); } }
+}
+
+// ---------- 4b. PRODUK SENDIRI: merek rumah (fiktif) — kategori → formula → kemasan → nama → uji mutu → produksi → peluncuran ----------
+const PS59 = {
+  lv: 3,
+  groups: {
+    sup: { n: 'Suplemen', ings: [['vitc', 'Vitamin C 500 mg', '🍊', 1, 1, 0.12], ['zinc', 'Zinc', '⚙️', 1, 0.5, 0.08], ['d3', 'Vitamin D3', '☀️', 1, 1, 0.12], ['madu', 'Madu Hutan', '🍯', 0.5, 1.5, 0.16], ['jahe', 'Jahe Merah', '🫚', 0.5, 1, 0.08], ['kunyit', 'Kunyit & Temulawak', '🌿', 0.5, 1, 0.08], ['meniran', 'Ekstrak Meniran', '🍃', 1, 0.5, 0.12], ['kolagen', 'Kolagen', '✨', 0.3, 1.5, 0.22]], syn: [['vitc', 'zinc'], ['madu', 'jahe'], ['kunyit', 'jahe'], ['d3', 'zinc']] },
+    obat: { n: 'Obat Bebas', ings: [['para', 'Parasetamol 500 mg', '💊', 1.2, 0.5, 0.1], ['salut', 'Salut selaput (mudah ditelan)', '🔵', 0.5, 1, 0.08], ['mentol', 'Mentol penyejuk', '❄️', 0.5, 1, 0.06], ['jahe', 'Ekstrak Jahe', '🫚', 0.5, 1, 0.08], ['madu', 'Madu', '🍯', 0.3, 1.2, 0.12], ['jeruk', 'Rasa jeruk', '🍊', 0.2, 1, 0.04]], syn: [['para', 'salut'], ['jahe', 'madu'], ['mentol', 'jahe']] },
+    kulit: { n: 'Perawatan Kulit', ings: [['aloe', 'Lidah Buaya', '🌵', 0.8, 1, 0.08], ['nia', 'Niacinamide', '🧪', 1.2, 1, 0.16], ['vite', 'Vitamin E', '💛', 0.8, 0.8, 0.1], ['spf', 'Filter UV SPF 30', '☀️', 1, 1, 0.16], ['centella', 'Centella', '🍃', 1, 1, 0.14], ['zaitun', 'Minyak Zaitun', '🫒', 0.5, 0.8, 0.08], ['wangi', 'Pewangi lembut', '🌸', 0, 1.2, 0.04]], syn: [['aloe', 'centella'], ['nia', 'centella'], ['vite', 'spf']] },
+    minum: { n: 'Minuman Sehat', ings: [['elek', 'Elektrolit', '⚡', 1, 1, 0.08], ['vitc', 'Vitamin C', '🍊', 0.8, 1, 0.08], ['madu', 'Madu', '🍯', 0.5, 1.2, 0.12], ['jahe', 'Jahe', '🫚', 0.5, 0.8, 0.06], ['gula', 'Rendah gula', '🍬', 0.8, 0.8, 0.06], ['lemon', 'Rasa lemon', '🍋', 0.2, 1.2, 0.04], ['kolagen', 'Kolagen', '✨', 0.3, 1.2, 0.2]], syn: [['elek', 'lemon'], ['madu', 'jahe'], ['vitc', 'lemon']] },
+    makan: { n: 'Makanan Sehat', ings: [['oat', 'Oat utuh', '🌾', 1, 0.8, 0.08], ['chia', 'Biji chia', '⚫', 1, 0.8, 0.12], ['almond', 'Kacang almond', '🥜', 0.8, 1.2, 0.16], ['madu', 'Madu', '🍯', 0.4, 1.2, 0.1], ['protein', 'Tinggi protein', '💪', 1, 1, 0.16], ['gula', 'Rendah gula', '🍬', 0.8, 0.6, 0.06], ['coklat', 'Coklat hitam', '🍫', 0.3, 1.5, 0.12]], syn: [['oat', 'madu'], ['almond', 'coklat'], ['chia', 'oat']] },
+    bayi: { n: 'Ibu & Bayi', ings: [['hypo', 'Formula hipoalergenik', '🛡️', 1.2, 1, 0.16], ['telon', 'Minyak telon', '🫙', 0.8, 1.2, 0.08], ['aloe', 'Lidah buaya', '🌵', 0.8, 0.8, 0.08], ['nopar', 'Tanpa pewangi', '🚫', 1, 0.6, 0.04], ['kamomil', 'Kamomil', '🌼', 0.8, 1, 0.1], ['vite', 'Vitamin E', '💛', 0.6, 0.8, 0.08]], syn: [['hypo', 'nopar'], ['aloe', 'kamomil'], ['telon', 'kamomil']] },
+    gigi: { n: 'Kesehatan Gigi', ings: [['fluor', 'Fluoride', '🦷', 1.2, 0.8, 0.08], ['mint', 'Mint segar', '🌱', 0.3, 1.3, 0.04], ['siwak', 'Siwak', '🪵', 0.8, 1, 0.08], ['arang', 'Arang aktif', '⚫', 0.5, 1.2, 0.1], ['xylitol', 'Xylitol', '🍬', 1, 0.8, 0.1], ['putih', 'Pemutih lembut', '✨', 0.5, 1.3, 0.12]], syn: [['fluor', 'xylitol'], ['mint', 'siwak'], ['arang', 'mint']] }
+  },
+  catGroup: { vitamin: 'sup', nutrisi: 'sup', sportnut: 'sup', lansia: 'sup', herbal: 'sup', jamu: 'sup', diabetes: 'sup', obat: 'obat', perawatan: 'kulit', skincare: 'kulit', kosmetik: 'kulit', suncare: 'kulit', beauty: 'kulit', minuman: 'minum', kulkas: 'minum', makanan: 'makan', bayi: 'bayi', ibu: 'bayi', gigi: 'gigi' },
+  shapes: { sup: ['bottle', 'jar', 'box'], obat: ['blister', 'box', 'bottle'], kulit: ['tube', 'bottle', 'jar'], minum: ['pet', 'bottle'], makan: ['pack', 'box', 'jar'], bayi: ['bottle', 'tube', 'jar'], gigi: ['tube', 'box'] },
+  shapeName: { bottle: 'Botol', jar: 'Toples', box: 'Dus', blister: 'Strip', tube: 'Tube', pet: 'Botol PET', pack: 'Kemasan', sachet: 'Sachet' },
+  colors: ['#e53935', '#ef6c00', '#fdd835', '#43a047', '#00897b', '#1e88e5', '#3949ab', '#8e24aa', '#d81b60', '#6d4c41'],
+  styles: [['klasik', 'Klasik', 1, 0], ['modern', 'Modern', 1.02, 0.15], ['natural', 'Natural', 1.02, 0.15], ['premium', 'Premium', 1.1, 0.4]],
+  batches: [[24, 45], [48, 75], [96, 120]],
+  promos: [['none', 'Tanpa promo', 0, 1, 0], ['banner', '🪧 Spanduk & poster', 150000, 1.5, 3], ['sampling', '🎁 Tester gratis + SPG demo', 350000, 2, 3]],
+  bad: /panadol|bodrex|tolak ?angin|betadine|enervon|redoxon|sangobion|promag|komix|antangin|hemaviton|imboost|mixagrip|paramex|neozep|decolgen|woods|obh|vicks|insto|rohto|cetaphil|ponds|pond's|nivea|vaseline|citra|lifebuoy|dettol|pepsodent|sensodyne|pocari|aqua|yakult|milo|sgm|bebelac|dancow|zwitsal|cussons|kalpanax|salonpas|counterpain|hansaplast|sakatonik|curcuma|diapet|entrostop|oskadon|konidin|laserin|tempra|proris|sanmol|stimuno|ester-?c|wardah|garnier|scarlett|emina|somethinc|bioaqua|kahf|marina|kalbe|kimia farma|sido ?muncul|combantrin|caladine|sariayu|mustika ratu|fatigon|neurobion|cdr|blackmores|nature'?s|holisticare|you c ?1000|kratingdaeng|extra ?joss|hydro ?coco|ultra|indomilk|frisian|nestle|danone|unilever|wings|mayora|indofood/i
+};
+const psS59 = () => (S.ps59 = S.ps59 && typeof S.ps59 === 'object' ? S.ps59 : { list: [], batch: null, made: 0, sold: 0, rev: 0 });
+const psLine59 = id => psS59().list.find(l => l.id === id);
+const psMax59 = () => Math.min(6, 1 + Math.floor(Math.max(0, S.level - PS59.lv) / 5));
+const psCats59 = () => unlockedCats().filter((c, i, a) => a.indexOf(c) === i && PS59.catGroup[c] && catById[c] && !catById[c].fixture);
+const psRef59 = cat => { const ps = D.products.filter(p => p.cat === cat && !p.own); return ps.length ? ps.reduce((a, p) => a + p.sell, 0) / ps.length : 50000; };
+function psRegister59(m) {
+  for (let i = D.products.length - 1; i >= 0; i--) if (D.products[i].own) { delete prodById[D.products[i].id]; D.products.splice(i, 1); }
+  const st = (m && m.ps59 && Array.isArray(m.ps59.list)) ? m.ps59.list : [];
+  st.forEach(l => { if (!l || !l.id || !catById[l.cat]) return; const p = { id: l.id, cat: l.cat, name: l.name, gen: 'Produk Sendiri · ' + (l.ingsN || []).slice(0, 2).join(' + '), unit: l.unit || 'kemasan', emoji: '⭐', sell: l.price, buy: l.cost, own: true }; D.products.push(p); prodById[p.id] = p; D.looks[p.id] = [l.shape, l.color]; });
+  const fix = sto => { if (!sto) return; st.forEach(l => { if (!Array.isArray(sto[l.id])) sto[l.id] = []; }); };
+  if (m) { fix(m.stock); Object.values((m.hq && m.hq.stores) || {}).forEach(s => fix(s.stock)); }
+}
+function psSync59(l) { const p = prodById[l.id]; if (p) { p.sell = l.price; p.buy = l.cost; p.name = l.name; } staticKey = ''; }
+function psSugg59(l) { return Math.max(1000, Math.round(psRef59(l.cat) * (0.8 + 0.09 * l.q) / 500) * 500); }
+function psDemand59(p) {
+  const l = psLine59(p.id); if (!l) return 1;
+  const pr = l.price / Math.max(1, psSugg59(l)), priceF = Math.max(0.12, Math.min(2.2, Math.pow(1 / pr, 2.2)));
+  const promo = (l.promoUntil || 0) >= S.day ? (l.promoMul || 1) : 1, lvF = 1 + 0.12 * ((l.lv || 1) - 1), fame = 1 + Math.min(0.5, (l.sold || 0) / 400);
+  return (0.5 + 0.4 * l.q) * priceF * promo * lvF * fame;
+}
+function pickProd59(pool) {
+  if (!S.ps59 || !S.ps59.list.length || !pool.some(p => p.own)) return pick(pool);
+  const ws = pool.map(p => p.own ? psDemand59(p) : 1), tot = ws.reduce((a, b) => a + b, 0); let r = Math.random() * tot;
+  for (let i = 0; i < pool.length; i++) { r -= ws[i]; if (r <= 0) return pool[i]; } return pool[pool.length - 1];
+}
+// penjualan tercatat saat pembayaran selesai (kasir manual, auto-kasir & apoteker pendamping)
+const fcOld59 = finalizeCheckout;
+finalizeCheckout = function (c, o = {}) {
+  let own = []; try { own = (c && c.items || []).filter(i => prodById[i.id] && prodById[i.id].own && !i.exp).map(i => [i.id, price(i.id)]); } catch (e) {}
+  const r = fcOld59(c, o);
+  if (own.length) { const s = psS59(); own.forEach(([id, pz]) => { const l = psLine59(id); if (!l) return; l.sold = (l.sold || 0) + 1; l.rev = (l.rev || 0) + pz; l.margin = (l.margin || 0) + (pz - l.cost); s.sold++; s.rev += pz; }); if (own.length) float(c.x, c.y - 135, '⭐ Produk Sendiri terjual ×' + own.length, '#c77c00'); }
+  return r;
+};
+function psTick59() {
+  if (!S || !S.ps59) return; const s = S.ps59, b0 = s.batch; if (!b0) return;
+  if (Date.now() >= b0.readyAt) { const l = psLine59(b0.id); s.batch = null; if (!l) return save();
+    if (!Array.isArray(S.stock[l.id])) S.stock[l.id] = []; S.stock[l.id].push({ q: b0.n, ed: S.day + 25 }); l.made = (l.made || 0) + b0.n; s.made += b0.n; staticKey = '';
+    SFX.level(); toast56('🏭 Produksi selesai! <b>' + b0.n + '× ' + esc(l.name) + '</b> sudah di rak ' + esc(catById[l.cat].name) + ' ⭐', 6000); float(640, 280, '🏭 ' + l.name + ' masuk rak!', '#c77c00'); save(); if ($('#mbox [data-ps59]')) openPS59(); }
+}
+const psReadyN59 = () => S && S.ps59 && S.ps59.batch && Date.now() >= S.ps59.batch.readyAt ? 1 : 0;
+const psCost59 = (g, ings, style, cat) => { const st = PS59.styles.find(s => s[0] === style) || PS59.styles[0]; const add = ings.reduce((a, id) => a + ((PS59.groups[g].ings.find(x => x[0] === id) || [])[5] || 0), 0); return Math.max(500, Math.round(psRef59(cat) * (0.36 + add) * st[2] / 100) * 100); };
+function psBaseQ59(g, ings, style) {
+  const G = PS59.groups[g], st = PS59.styles.find(s => s[0] === style) || PS59.styles[0];
+  const q = ings.reduce((a, id) => a + ((G.ings.find(x => x[0] === id) || [])[3] || 0), 0), ap = ings.reduce((a, id) => a + ((G.ings.find(x => x[0] === id) || [])[4] || 0), 0);
+  const syn = G.syn.filter(([a1, b1]) => ings.includes(a1) && ings.includes(b1)).length;
+  return { q: Math.max(1, Math.min(3.5, 1.2 + q * 0.35 + ap * 0.15 + syn * 0.45 + st[3])), syn };
+}
+const psDevFee59 = n => 250000 + 75000 * n;
+// gambar kemasan (pratinjau besar, detail: bayangan, kilap, label, stempel)
+function drawPack59(g, shape, color, name, style, cx, by, s) {
+  g.save(); g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(cx + s * 0.06, by + 2, s * 0.42, s * 0.07, 0, 0, 7); g.fill();
+  A.product(g, shape, color, cx, by, s);
+  const lw = shape === 'pet' ? s * 0.32 : shape === 'blister' ? s * 0.8 : shape === 'tube' ? s * 0.36 : s * 0.5, ly = by - s * (shape === 'blister' ? 0.5 : shape === 'tube' ? 0.6 : 0.55), lh = s * (shape === 'blister' ? 0.14 : 0.24);
+  const lg = g.createLinearGradient(0, ly, 0, ly + lh); lg.addColorStop(0, '#ffffff'); lg.addColorStop(1, style === 'premium' ? '#fff3c4' : style === 'natural' ? '#eef7e6' : '#eef3f6');
+  g.fillStyle = lg; g.beginPath(); g.roundRect(cx - lw / 2, ly, lw, lh, s * 0.02); g.fill();
+  g.strokeStyle = style === 'premium' ? '#c9a227' : shade(color, 0.7); g.lineWidth = Math.max(1, s * 0.012); g.stroke();
+  g.fillStyle = shade(color, 0.6); g.font = '900 ' + Math.max(6, s * 0.07) + 'px Nunito,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let nm = String(name || 'Produk').toUpperCase(); while (g.measureText(nm).width > lw * 0.92 && nm.length > 3) nm = nm.slice(0, -1); g.fillText(nm, cx, ly + lh * 0.42);
+  g.fillStyle = style === 'premium' ? '#c9a227' : '#90a4ae'; g.font = '800 ' + Math.max(5, s * 0.045) + 'px Nunito,sans-serif'; g.fillText(style === 'natural' ? '🌿 ALAMI' : style === 'premium' ? '★ PREMIUM ★' : 'APOTEK SEHAT MART', cx, ly + lh * 0.8);
+  const sh = g.createLinearGradient(cx - s * 0.3, 0, cx + s * 0.3, 0); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(0.35, 'rgba(255,255,255,.35)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)'); g.fillStyle = sh; g.fillRect(cx - s * 0.3, by - s, s * 0.6, s);
+  g.fillStyle = '#ffd54f'; g.beginPath(); const sx = cx + s * 0.26, sy = by - s * 0.82, R = s * 0.09; for (let a = 0; a < 16; a++) { const rad = a % 2 ? R * 0.6 : R, an = a * Math.PI / 8; g.lineTo(sx + Math.cos(an) * rad, sy + Math.sin(an) * rad); } g.fill(); g.fillStyle = '#7a4f00'; g.font = '900 ' + Math.max(5, s * 0.05) + 'px Nunito,sans-serif'; g.fillText('BARU', sx, sy + 0.5);
+  g.restore();
+}
+const psImgCache59 = {};
+function psImg59(l, sz = 84) { const k = [l.id, l.shape, l.color, l.name, l.style, sz].join('|'); if (psImgCache59[k]) return psImgCache59[k]; const c = document.createElement('canvas'); c.width = sz * 2; c.height = sz * 2; const g = c.getContext('2d'); g.scale(2, 2); const bg = g.createRadialGradient(sz / 2, sz * 0.45, 4, sz / 2, sz / 2, sz * 0.7); bg.addColorStop(0, '#fffde7'); bg.addColorStop(1, '#e0f2f1'); g.fillStyle = bg; g.fillRect(0, 0, sz, sz); drawPack59(g, l.shape, l.color, l.name, l.style, sz / 2, sz * 0.88, sz * 0.74); return (psImgCache59[k] = c.toDataURL()); }
+// ---- wizard ----
+let PSW = null;
+const PS_STEPS = ['Kategori', 'Formula', 'Kemasan', 'Nama', 'Uji Mutu', 'Produksi', 'Peluncuran'];
+function psNew59() { const cats = psCats59(); const cat = cats[0]; const g = PS59.catGroup[cat]; PSW = { step: 0, cat, g, ings: [], shape: PS59.shapes[g][0], color: PS59.colors[5], style: 'klasik', name: '', test: [], q: 0, base: 0, price: 0, batch: 0, promo: 'none', id: '' }; }
+function psStepper59() { return '<div class="psst">' + PS_STEPS.map((s, i) => '<span class="' + (i < PSW.step ? 'ok' : i === PSW.step ? 'on' : '') + '"><i>' + (i < PSW.step ? '✓' : i + 1) + '</i><b>' + s + '</b></span>').join('<em></em>') + '</div>'; }
+function psPrevBox59() { return '<div class="psprev"><canvas id="pscv" width="360" height="380"></canvas><div class="psprevt">' + esc(PSW.name || 'Produk kamu') + '<br><span class="muted">' + esc(catById[PSW.cat] ? catById[PSW.cat].name : '') + '</span></div></div>'; }
+function psDrawPrev59() { const c = $('#pscv'); if (!c) return; const g = c.getContext('2d'), t = performance.now() / 1000; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 360, 380);
+  const bg = g.createRadialGradient(180, 170, 20, 180, 190, 240); bg.addColorStop(0, '#fffde7'); bg.addColorStop(1, '#b2dfdb'); g.fillStyle = bg; g.fillRect(0, 0, 360, 380);
+  g.save(); g.globalAlpha = 0.25; g.translate(180, 170); g.rotate(t * 0.3); for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.fillStyle = i % 2 ? '#fff' : '#ffe082'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-30, -260); g.lineTo(30, -260); g.fill(); } g.restore();
+  rr(g, 70, 318, 220, 22, 11, 'rgba(0,0,0,.12)'); g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(180, 322, 120, 20, 0, 0, 7); g.fill(); g.fillStyle = '#cfd8dc'; g.beginPath(); g.ellipse(180, 326, 120, 16, 0, 0, Math.PI); g.fill();
+  const bob = Math.sin(t * 2) * 4; drawPack59(g, PSW.shape, PSW.color, PSW.name || 'Produk', PSW.style, 180, 318 + bob * 0.3, 230 + bob);
+  for (let i = 0; i < 5; i++) { const a = t * 1.5 + i * 1.3, x = 180 + Math.cos(a) * 140, y = 150 + Math.sin(a * 1.3) * 90; g.fillStyle = 'rgba(255,255,255,' + (0.5 + 0.5 * Math.sin(t * 4 + i)) + ')'; g.font = '16px ' + EMOJI_FONT; g.fillText('✨', x, y); }
+  if ($('#pscv') && !$('#modal').classList.contains('hidden')) PSW.raf = requestAnimationFrame(psDrawPrev59); }
+function psWizard59() {
+  cancelAnimationFrame(PSW.raf || 0);
+  const G = PS59.groups[PSW.g], s = PSW.step, cost = psCost59(PSW.g, PSW.ings, PSW.style, PSW.cat), bq = psBaseQ59(PSW.g, PSW.ings, PSW.style);
+  let body = '', can = true, nextTxt = 'Lanjut ›';
+  if (s === 0) { const cats = psCats59(); body = '<h3>1. Pilih kategori produk</h3><p class="muted">Produk akan dijual di rak kategori ini. Harga acuan dihitung dari produk sejenis di tokomu.</p><div class="pscats">' + cats.map(c => '<button class="pscat ' + (c === PSW.cat ? 'on' : '') + '" data-pc="' + c + '" style="--cc:' + catById[c].color + '"><span>' + (catById[c].emoji || '📦') + '</span><b>' + catById[c].name + '</b><small>acuan ' + rpShort(psRef59(c)) + '</small></button>').join('') + '</div>'; }
+  if (s === 1) { body = '<h3>2. Racik formula <span class="muted" style="font-size:14px">(pilih 2–3 bahan)</span></h3><div class="psings">' + G.ings.map(([id, n, ic, q, ap, c]) => '<button class="psing ' + (PSW.ings.includes(id) ? 'on' : '') + '" data-pi="' + id + '"><span>' + ic + '</span><b>' + n + '</b><small>mutu ' + '●'.repeat(Math.round(q * 2)) + ' · daya tarik ' + '●'.repeat(Math.round(ap * 2)) + ' · biaya +' + Math.round(c * 100) + '%</small></button>').join('') + '</div><div class="pssyn">' + (bq.syn ? '✨ <b>Kombinasi cocok!</b> Bonus mutu +' + (bq.syn * 0.45).toFixed(1) + '★' : '💡 Coba cari pasangan bahan yang cocok untuk bonus mutu.') + ' · Perkiraan mutu awal <b>' + bq.q.toFixed(1) + '★</b> · modal/unit ±' + rp(cost) + '</div>'; can = PSW.ings.length >= 2; }
+  if (s === 2) { body = '<h3>3. Desain kemasan</h3><div class="psrow"><b>Bentuk</b>' + PS59.shapes[PSW.g].map(sh => '<button class="btn small ' + (sh === PSW.shape ? '' : 'sec') + '" data-psh="' + sh + '">' + PS59.shapeName[sh] + '</button>').join('') + '</div><div class="psrow"><b>Warna</b>' + PS59.colors.map(c => '<button class="pssw ' + (c === PSW.color ? 'on' : '') + '" data-pco="' + c + '" style="background:' + c + '"></button>').join('') + '</div><div class="psrow"><b>Gaya label</b>' + PS59.styles.map(([id, n, m, b]) => '<button class="btn small ' + (id === PSW.style ? '' : 'sec') + '" data-pst="' + id + '">' + n + (b ? ' <small>+' + b.toFixed(2).replace(/0$/, '') + '★</small>' : '') + (m > 1 ? ' <small>biaya +' + Math.round((m - 1) * 100) + '%</small>' : '') + '</button>').join('') + '</div>'; }
+  if (s === 3) { const sug = psNameIdeas59(); body = '<h3>4. Beri nama merek <span class="muted" style="font-size:14px">(fiktif, bukan merek asli)</span></h3><input id="psnm" maxlength="22" placeholder="mis. ' + esc(sug[0]) + '" value="' + esc(PSW.name) + '" style="font-size:20px;padding:8px 12px;border-radius:10px;border:2px solid #b2dfdb;width:100%;box-sizing:border-box"><div class="psrow"><b>Ide</b>' + sug.map(n => '<button class="btn small sec" data-pn="' + esc(n) + '">' + esc(n) + '</button>').join('') + '</div><div id="psnmerr" class="muted"></div>'; can = psNameOk59(PSW.name) === ''; }
+  if (s === 4) { body = '<h3>5. Uji mutu di laboratorium</h3><p class="muted">Hentikan jarum tepat di zona hijau. 3 uji: <b>stabilitas</b>, <b>rasa/aroma</b>, <b>keamanan</b>. Makin tepat, makin tinggi bintang mutu.</p><canvas id="psqc" width="560" height="110" style="width:100%;max-width:560px;border-radius:14px"></canvas><div class="row center"><button class="btn gold big59" id="psgo" ' + (PSW.test.length >= 3 ? 'disabled' : '') + '>⏹ Uji ' + ['Stabilitas', 'Rasa/Aroma', 'Keamanan', 'selesai'][Math.min(3, PSW.test.length)] + '</button></div><div class="pssyn">Hasil: ' + (PSW.test.length ? PSW.test.map(v => v >= 0.5 ? '🌟 Sempurna' : v > 0 ? '✅ Lulus' : '⚠️ Meleset').join(' · ') : '—') + (PSW.test.length >= 3 ? ' → Mutu akhir <b>' + PSW.q.toFixed(1) + '★</b>' : '') + '</div>'; can = PSW.test.length >= 3; }
+  if (s === 5) { const fee = psDevFee59(PSW.ings.length); body = '<h3>6. Produksi batch pertama</h3><p class="muted">Biaya pengembangan & izin edar (fiktif) <b>' + rp(fee) + '</b> dibayar sekali. Pilih jumlah produksi:</p><div class="psbat">' + PS59.batches.map(([n, sec], i) => { const tot = cost * n + 50000; return '<button class="psb ' + (i === PSW.batch ? 'on' : '') + '" data-pb="' + i + '"><b>' + n + ' unit</b><span>' + rp(tot) + '</span><small>⏱ ' + sec + ' dtk · modal ' + rp(cost) + '/unit</small></button>'; }).join('') + '</div>'; const tot = psDevFee59(PSW.ings.length) + cost * PS59.batches[PSW.batch][0] + 50000; body += '<div class="pssyn">Total: <b>' + rp(tot) + '</b> · Kas kamu ' + rp(S.cash) + (S.cash < tot ? ' — <b style="color:#d84343">kas kurang</b>' : '') + '</div>'; can = S.cash >= tot; nextTxt = '🏭 Bayar & mulai produksi'; }
+  if (s === 6) { const l = psLine59(PSW.id); if (!l) { PSW = null; return openPS59(); } const sug = psSugg59(l); if (!PSW.price) PSW.price = sug; const m = PSW.price - l.cost;
+    body = '<h3>7. Harga jual & promo peluncuran</h3><div class="psrow"><b>Harga</b><input type="range" id="psprice" min="' + Math.round(sug * 0.6) + '" max="' + Math.round(sug * 1.6) + '" step="500" value="' + PSW.price + '" style="flex:1"><b id="pspv">' + rp(PSW.price) + '</b></div><div class="pssyn">Saran ' + rp(sug) + ' · modal ' + rp(l.cost) + ' · margin <b style="color:' + (m > 0 ? '#0b7a5a' : '#d84343') + '">' + rp(m) + '/unit</b> · minat pembeli <b id="psdm">' + psDemandTxt59(l, PSW.price) + '</b></div>'
+      + '<div class="psbat">' + PS59.promos.map(([id, n, c, mul, d]) => '<button class="psb ' + (id === PSW.promo ? 'on' : '') + '" data-pp="' + id + '"><b>' + n + '</b><span>' + (c ? rp(c) : 'Gratis') + '</span><small>' + (mul > 1 ? 'minat ×' + mul + ' selama ' + d + ' hari' : 'Biasa saja') + '</small></button>').join('') + '</div>' + psBatchHtml59(); nextTxt = '🎉 Luncurkan!'; const pc = PS59.promos.find(p => p[0] === PSW.promo); can = S.cash >= pc[2]; }
+  modal('<div data-ps59="w"><h2>🧪 Produk Sendiri <span class="muted" style="font-size:14px">· kas ' + rp(S.cash) + '</span></h2>' + psStepper59() + '<div class="pswrap"><div class="psmain">' + body + '</div>' + psPrevBox59() + '</div><div class="row between"><button class="btn sec" id="psback">' + (s === 0 ? '← Kantor Pusat' : s === 6 ? '' : '‹ Kembali') + '</button><span class="muted" style="font-size:12px">Merek & produk fiktif · hiburan/edukasi</span><button class="btn ' + (s >= 5 ? 'gold' : '') + '" id="psnext" ' + (can ? '' : 'disabled') + '>' + nextTxt + '</button></div></div>', true);
+  if (s === 6) $('#psback').style.visibility = 'hidden';
+  psDrawPrev59();
+  $('#psback').onclick = () => { if (s === 0) { PSW = null; return openKantor59(); } if (s === 6) return; PSW.step--; if (PSW.step === 4) { PSW.test = []; } psWizard59(); };
+  $('#psnext').onclick = () => psNext59();
+  $$('[data-pc]').forEach(b => b.onclick = () => { PSW.cat = b.dataset.pc; const g = PS59.catGroup[PSW.cat]; if (g !== PSW.g) { PSW.g = g; PSW.ings = []; PSW.shape = PS59.shapes[g][0]; } SFX.click(); psWizard59(); });
+  $$('[data-pi]').forEach(b => b.onclick = () => { const id = b.dataset.pi, i = PSW.ings.indexOf(id); if (i >= 0) PSW.ings.splice(i, 1); else if (PSW.ings.length < 3) PSW.ings.push(id); else return SFX.err(); SFX.pop(); psWizard59(); });
+  $$('[data-psh]').forEach(b => b.onclick = () => { PSW.shape = b.dataset.psh; SFX.click(); psWizard59(); });
+  $$('[data-pco]').forEach(b => b.onclick = () => { PSW.color = b.dataset.pco; SFX.click(); psWizard59(); });
+  $$('[data-pst]').forEach(b => b.onclick = () => { PSW.style = b.dataset.pst; SFX.click(); psWizard59(); });
+  $$('[data-pn]').forEach(b => b.onclick = () => { PSW.name = b.dataset.pn; psWizard59(); });
+  const nm = $('#psnm'); if (nm) { nm.oninput = () => { PSW.name = nm.value; const e = psNameOk59(nm.value); $('#psnmerr').textContent = e; $('#psnext').disabled = !!e; const t = $('.psprevt'); if (t) t.firstChild.textContent = nm.value || 'Produk kamu'; }; }
+  $$('[data-pb]').forEach(b => b.onclick = () => { PSW.batch = +b.dataset.pb; SFX.click(); psWizard59(); });
+  $$('[data-pp]').forEach(b => b.onclick = () => { PSW.promo = b.dataset.pp; SFX.click(); psWizard59(); });
+  const pr = $('#psprice'); if (pr) pr.oninput = () => { PSW.price = +pr.value; const l = psLine59(PSW.id); $('#pspv').textContent = rp(PSW.price); $('#psdm').textContent = psDemandTxt59(l, PSW.price); };
+  if (s === 4) psQc59();
+  bindRush59();
+}
+function psDemandTxt59(l, price) { const o = l.price; l.price = price; const d = psDemand59({ id: l.id }); l.price = o; return d >= 2 ? '🔥 sangat tinggi' : d >= 1.4 ? '😍 tinggi' : d >= 0.9 ? '🙂 normal' : d >= 0.5 ? '😕 rendah' : '🥶 sangat rendah'; }
+function psNameIdeas59() { const G = { sup: ['VitaNusa', 'ImunKu', 'SehatPrima', 'FitHarian'], obat: ['ParaSehat', 'MeriRedam', 'DemamPergi', 'NyamanKu'], kulit: ['GlowDaun', 'KulitCeria', 'LembutKu', 'SegarAloe'], minum: ['SegarIon', 'JahePlus', 'LemonFit', 'MaduSegar'], makan: ['OatBahagia', 'CemilSehat', 'ProteinKu', 'BijiEmas'], bayi: ['BundaLembut', 'TelonCilik', 'BayiNyaman', 'SusuSayang'], gigi: ['GigiCeria', 'MintKilau', 'SenyumKu', 'SiwakFresh'] }[PSW.g] || ['SehatMart']; return G; }
+function psNameOk59(n) { n = String(n || '').trim(); if (n.length < 3) return 'Minimal 3 huruf.'; if (!/^[\p{L}\p{N} .'&-]{3,22}$/u.test(n)) return 'Pakai huruf/angka saja (3–22).'; if (PS59.bad.test(n)) return '⚠️ Mirip merek asli — pakai nama fiktif buatanmu sendiri.'; if (BADRE.test(n)) { BADRE.lastIndex = 0; return 'Nama tidak sopan.'; } BADRE.lastIndex = 0; if (psS59().list.some(l => l.name.toLowerCase() === n.toLowerCase() && l.id !== PSW.id)) return 'Nama sudah dipakai produkmu.'; return ''; }
+function psQc59() {
+  const c = $('#psqc'); if (!c) return; const g = c.getContext('2d'); const round = PSW.test.length; if (round >= 3) { drawQc(1, 0.5, 0.2, true); return; }
+  const zw = [0.24, 0.18, 0.13][round], zc = 0.2 + Math.random() * 0.6, sp = [0.9, 1.15, 1.4][round]; let t0 = performance.now(), stopped = false, pos = 0;
+  function drawQc(p, z, w, done) { g.clearRect(0, 0, 560, 110); const bg = g.createLinearGradient(0, 0, 0, 110); bg.addColorStop(0, '#263238'); bg.addColorStop(1, '#37474f'); g.fillStyle = bg; g.fillRect(0, 0, 560, 110);
+    rr(g, 30, 44, 500, 26, 13, '#eceff1'); const zg = g.createLinearGradient(0, 44, 0, 70); zg.addColorStop(0, '#69f0ae'); zg.addColorStop(1, '#00c853'); rr(g, 30 + (z - w / 2) * 500, 44, w * 500, 26, 8, zg); g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(30 + z * 500 - 1, 44, 2, 26);
+    for (let i = 0; i <= 10; i++) { g.fillStyle = '#90a4ae'; g.fillRect(30 + i * 50, 74, 1.5, 6); }
+    const nx = 30 + p * 500; g.fillStyle = '#ff5252'; g.beginPath(); g.moveTo(nx, 40); g.lineTo(nx - 8, 26); g.lineTo(nx + 8, 26); g.fill(); g.fillRect(nx - 1.5, 40, 3, 34);
+    g.fillStyle = '#fff'; g.font = '800 15px Nunito,sans-serif'; g.textAlign = 'left'; g.fillText('🧪 Uji ' + (round + 1) + '/3 · ' + ['Stabilitas', 'Rasa/Aroma', 'Keamanan'][Math.min(2, round)], 30, 18); if (done) { g.textAlign = 'right'; g.fillText('Selesai ✔', 530, 18); } }
+  function loop(now) { if (stopped || !$('#psqc')) return; const t = (now - t0) / 1000; pos = 0.5 + 0.5 * Math.sin(t * sp * 2.4); drawQc(pos, zc, zw); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+  $('#psgo').onclick = () => { if (stopped) return; stopped = true; const d = Math.abs(pos - zc) / (zw / 2); const v = d <= 0.35 ? 0.5 : d <= 1 ? 0.3 : 0; PSW.test.push(v); v >= 0.5 ? SFX.level() : v ? SFX.ok() : SFX.err();
+    if (PSW.test.length >= 3) { PSW.base = psBaseQ59(PSW.g, PSW.ings, PSW.style).q; PSW.q = Math.max(1, Math.min(5, Math.round((PSW.base + PSW.test.reduce((a, x) => a + x, 0)) * 2) / 2)); }
+    setTimeout(psWizard59, 350); };
+}
+function psNext59() {
+  const s = PSW.step;
+  if (s === 3) { const e = psNameOk59(PSW.name); if (e) return SFX.err(); PSW.name = PSW.name.trim(); }
+  if (s === 5) { // bayar & produksi
+    const cost = psCost59(PSW.g, PSW.ings, PSW.style, PSW.cat), [n, sec] = PS59.batches[PSW.batch], tot = psDevFee59(PSW.ings.length) + cost * n + 50000;
+    if (S.cash < tot || psS59().list.length >= psMax59()) return SFX.err();
+    if (psS59().batch) { toast56('🏭 Pabrik sedang memproduksi batch lain — tunggu selesai dulu.', 4000); return SFX.err(); }
+    S.cash -= tot; day.capex = (day.capex || 0) + tot;
+    const G = PS59.groups[PSW.g], id = 'ps_' + Date.now().toString(36);
+    const l = { id, cat: PSW.cat, g: PSW.g, name: PSW.name, ings: PSW.ings.slice(), ingsN: PSW.ings.map(i => (G.ings.find(x => x[0] === i) || [0, i])[1]), shape: PSW.shape, color: PSW.color, style: PSW.style, q: PSW.q, cost, price: 0, lv: 1, sold: 0, rev: 0, margin: 0, made: 0, day: S.day, unit: PS59.shapeName[PSW.shape].toLowerCase(), promoUntil: 0, promoMul: 1, launched: false };
+    l.price = psSugg59(l); psS59().list.push(l); psRegister59(S); psS59().batch = { id, n, readyAt: Date.now() + sec * 1000, total: sec * 1000 };
+    PSW.id = id; PSW.price = l.price; PSW.step = 6; SFX.level(); addXP(30); save(); if (session && session.kind === 'user') cloudSave(true); return psWizard59();
+  }
+  if (s === 6) { const l = psLine59(PSW.id), pc = PS59.promos.find(p => p[0] === PSW.promo); if (!l || S.cash < pc[2]) return SFX.err();
+    S.cash -= pc[2]; l.price = PSW.price; if (pc[3] > 1) { l.promoUntil = S.day + pc[4] - 1; l.promoMul = pc[3]; if (PSW.promo === 'sampling') changeRep(1); } l.launched = true; psSync59(l); save();
+    const l2 = l; PSW = null; return psLaunchShow59(l2); }
+  PSW.step++; if (PSW.step === 4) PSW.test = []; SFX.click(); psWizard59();
+}
+function psLaunchShow59(l) {
+  confetti56(); SFX.level();
+  modal('<div class="pslaunch"><h2>🎉 ' + esc(l.name) + ' resmi diluncurkan!</h2><div class="pslimg"><img src="' + psImg59(l, 160) + '" alt=""><span class="psribbon">✂️ GUNTING PITA</span></div><p>Produk akan tampil di rak <b>' + esc(catById[l.cat].name) + '</b> ' + (psS59().batch && psS59().batch.id === l.id ? 'begitu produksi selesai (⏱ ' + Math.max(0, Math.ceil((psS59().batch.readyAt - Date.now()) / 1000)) + ' dtk)' : 'sekarang') + '. Mutu <b>' + l.q.toFixed(1) + '★</b> · harga ' + rp(l.price) + ' · margin ' + rp(l.price - l.cost) + '/unit.</p><div class="row center"><button class="btn gold" id="psdash">📊 Lihat Produk Sendiri</button><button class="btn sec" id="x">Kembali main</button></div></div>');
+  $('#psdash').onclick = () => openPS59(); bindClose();
+}
+function psBatchHtml59() { const b0 = psS59().batch; if (!b0) return ''; const l = psLine59(b0.id); if (!l) return ''; const left = Math.max(0, b0.readyAt - Date.now()), p = 1 - left / (b0.total || 1); const dia = Math.max(1, Math.ceil(left / 40000));
+  return '<div class="psbatch"><span>🏭 Produksi <b>' + b0.n + '× ' + esc(l.name) + '</b></span><span class="rsbar big"><i style="width:' + Math.round(p * 100) + '%;background:#26a69a"></i></span><b id="pstime">' + (left ? Math.ceil(left / 1000) + ' dtk' : '✅ selesai') + '</b>' + (left > 2000 ? '<button class="btn gold small" id="psrush">⚡ Selesaikan · 💎 ' + dia + '</button>' : '') + '</div>'; }
+function bindRush59() { const b = $('#psrush'); if (!b) return; b.onclick = () => { const b0 = psS59().batch; if (!b0) return; const left = Math.max(0, b0.readyAt - Date.now()), dia = Math.max(1, Math.ceil(left / 40000)); if (S.diamonds < dia) { SFX.err(); return openTopup59(); } S.diamonds -= dia; S.stats.diaSpent += dia; b0.readyAt = Date.now(); psTick59(); save(); cloudSave(true); if (PSW) psWizard59(); else openPS59(); }; }
+// ---- dasbor Produk Sendiri ----
+function openPS59() {
+  tut59Mark('ps');
+  if (S.level < PS59.lv && !S.ul56all) { SFX.err(); modal('<h2>🧪 Produk Sendiri</h2><div class="card center"><div style="font-size:54px">🔒</div>Terbuka di <b>Level ' + PS59.lv + '</b>. Layani pelanggan & resep untuk naik level, lalu ciptakan merek apotekmu sendiri!</div><div class="row end"><button class="btn sec" id="psb">← Kantor Pusat</button>' + closeBtn() + '</div>'); $('#psb').onclick = () => openKantor59(); bindClose(); return; }
+  const s = psS59(), list = s.list, full = list.length >= psMax59();
+  const cards = list.map(l => { const st = S.stock[l.id] ? qty(l.id) : 0, sugg = psSugg59(l), up = l.lv < 5, upc = Math.round(400000 * Math.pow(l.lv, 1.4) / 1000) * 1000, dm = psDemand59({ id: l.id }), promo = (l.promoUntil || 0) >= S.day;
+    return '<div class="pscard"><img src="' + psImg59(l, 96) + '" alt=""><div class="psinfo"><b>' + esc(l.name) + '</b> <span class="ptag">v' + l.lv + '</span> ' + (promo ? '<span class="ptag ok">promo ×' + l.promoMul + '</span>' : '') + '<br><span class="muted" style="font-size:12px">' + esc(catById[l.cat].name) + ' · mutu ' + '★'.repeat(Math.floor(l.q)) + (l.q % 1 ? '½' : '') + ' · ' + esc((l.ingsN || []).join(', ')) + '</span>'
+      + '<div class="psstat"><span>🗄️ Stok <b>' + st + '</b></span><span>🛒 Terjual <b>' + (l.sold || 0) + '</b></span><span>💰 Omset <b>' + rpShort(l.rev || 0) + '</b></span><span>📈 Laba <b>' + rpShort(l.margin || 0) + '</b></span></div>'
+      + '<div class="psstat"><span>Harga <b>' + rp(l.price) + '</b></span><span>Modal ' + rp(l.cost) + '</span><span>Minat <b>' + psDemandTxt59(l, l.price) + '</b></span></div>'
+      + '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-psprod="' + l.id + '">🏭 Produksi lagi</button>' + (up ? '<button class="btn small gold" data-psup="' + l.id + '" ' + (S.cash < upc ? 'disabled' : '') + '>⬆️ Formula v' + (l.lv + 1) + ' · ' + rpShort(upc) + '</button>' : '<span class="ptag ok">Formula maksimal</span>') + '<button class="btn small sec" data-psprice="' + l.id + '">🏷️ Harga</button><button class="btn small sec" data-pspromo="' + l.id + '">📣 Promo</button></div></div></div>'; }).join('');
+  modal('<div data-ps59="d"><h2>🧪 Produk Sendiri <span class="muted" style="font-size:14px">· kas ' + rp(S.cash) + '</span></h2><div class="pshero"><div><b>Merek rumah apotekmu</b><br><span class="muted">Margin lebih besar dari produk biasa, dijual di rak kategori pilihanmu, bisa di-upgrade. Total terjual <b>' + s.sold + '</b> · omset <b>' + rpShort(s.rev) + '</b></span></div><button class="btn gold big59" id="psnew" ' + (full || s.batch ? 'disabled' : '') + '>➕ Buat produk baru</button></div>'
+    + (full ? '<div class="muted" style="font-size:13px">Slot produk ' + list.length + '/' + psMax59() + ' — slot bertambah tiap 5 level.</div>' : '') + (s.batch ? '<div class="muted" style="font-size:13px">Satu batch produksi berjalan dalam satu waktu.</div>' : '')
+    + psBatchHtml59() + (cards || '<div class="card center muted" style="padding:20px">Belum ada produk. Tekan <b>➕ Buat produk baru</b> — 7 langkah seru dari meracik formula sampai gunting pita! ✂️</div>')
+    + '<div class="row between"><button class="btn sec" id="psb">← Kantor Pusat</button>' + closeBtn() + '</div></div>', true);
+  $('#psb').onclick = () => openKantor59(); bindClose(); bindRush59();
+  const nb = $('#psnew'); if (nb) nb.onclick = () => { psNew59(); if (!PSW.cat) { SFX.err(); return toast56('Buka rak kategori yang cocok dulu (vitamin, obat bebas, minuman, dll).', 4000); } psWizard59(); };
+  $$('[data-psprod]').forEach(b => b.onclick = () => psProduce59(b.dataset.psprod));
+  $$('[data-psup]').forEach(b => b.onclick = () => { const l = psLine59(b.dataset.psup), upc = Math.round(400000 * Math.pow(l.lv, 1.4) / 1000) * 1000; if (S.cash < upc || l.lv >= 5) return SFX.err(); S.cash -= upc; day.capex = (day.capex || 0) + upc; l.lv++; l.q = Math.min(5, l.q + 0.5); l.cost = Math.max(500, Math.round(l.cost * 0.97 / 100) * 100); psSync59(l); SFX.level(); confetti56(); addXP(20); save(); openPS59(); });
+  $$('[data-psprice]').forEach(b => b.onclick = () => psPriceModal59(b.dataset.psprice));
+  $$('[data-pspromo]').forEach(b => b.onclick = () => psPromoModal59(b.dataset.pspromo));
+  clearInterval(PSW_T59); PSW_T59 = setInterval(() => { if (!$('#mbox [data-ps59="d"]')) return clearInterval(PSW_T59); const t = $('#mbox .psbatch'); const b0 = psS59().batch; if (t && b0) { const left = Math.max(0, b0.readyAt - Date.now()); const p = 1 - left / (b0.total || 1); const i = t.querySelector('.rsbar i'); if (i) i.style.width = Math.round(p * 100) + '%'; const tm = $('#pstime'); if (tm) tm.textContent = left ? Math.ceil(left / 1000) + ' dtk' : '✅ selesai'; } }, 500);
+}
+let PSW_T59 = 0;
+function psProduce59(id) { const l = psLine59(id); if (!l) return; if (psS59().batch) { SFX.err(); return toast56('🏭 Pabrik masih memproduksi batch lain.', 3500); }
+  modal('<h2>🏭 Produksi ' + esc(l.name) + '</h2><div class="psbat">' + PS59.batches.map(([n, sec], i) => { const tot = l.cost * n + 50000; return '<button class="psb" data-pb="' + i + '" ' + (S.cash < tot ? 'disabled' : '') + '><b>' + n + ' unit</b><span>' + rp(tot) + '</span><small>⏱ ' + sec + ' dtk</small></button>'; }).join('') + '</div><p class="muted">Kas ' + rp(S.cash) + ' · modal ' + rp(l.cost) + '/unit + biaya setup ' + rp(50000) + '.</p><div class="row end"><button class="btn sec" id="psb">‹ Kembali</button></div>');
+  $('#psb').onclick = () => openPS59();
+  $$('[data-pb]').forEach(b => b.onclick = () => { const [n, sec] = PS59.batches[+b.dataset.pb], tot = l.cost * n + 50000; if (S.cash < tot || psS59().batch) return SFX.err(); S.cash -= tot; day.spent += tot; psS59().batch = { id: l.id, n, readyAt: Date.now() + sec * 1000, total: sec * 1000 }; SFX.ok(); save(); openPS59(); });
+}
+function psPriceModal59(id) { const l = psLine59(id), sug = psSugg59(l); let v = l.price;
+  modal('<h2>🏷️ Harga ' + esc(l.name) + '</h2><div class="psrow"><input type="range" id="psprice" min="' + Math.round(sug * 0.6) + '" max="' + Math.round(sug * 1.6) + '" step="500" value="' + v + '" style="flex:1"><b id="pspv">' + rp(v) + '</b></div><div class="pssyn">Saran ' + rp(sug) + ' · modal ' + rp(l.cost) + ' · minat <b id="psdm">' + psDemandTxt59(l, v) + '</b></div><div class="row end"><button class="btn sec" id="psb">Batal</button><button class="btn" id="psok">Simpan harga</button></div>');
+  $('#psprice').oninput = e => { v = +e.target.value; $('#pspv').textContent = rp(v); $('#psdm').textContent = psDemandTxt59(l, v); };
+  $('#psb').onclick = () => openPS59(); $('#psok').onclick = () => { l.price = v; psSync59(l); SFX.ok(); save(); openPS59(); };
+}
+function psPromoModal59(id) { const l = psLine59(id);
+  modal('<h2>📣 Promo ' + esc(l.name) + '</h2><div class="psbat">' + PS59.promos.filter(p => p[2]).map(([pid, n, c, mul, d]) => '<button class="psb" data-pp="' + pid + '" ' + (S.cash < c ? 'disabled' : '') + '><b>' + n + '</b><span>' + rp(c) + '</span><small>minat ×' + mul + ' · ' + d + ' hari</small></button>').join('') + '</div><div class="row end"><button class="btn sec" id="psb">‹ Kembali</button></div>');
+  $('#psb').onclick = () => openPS59();
+  $$('[data-pp]').forEach(b => b.onclick = () => { const p = PS59.promos.find(x => x[0] === b.dataset.pp); if (S.cash < p[2]) return SFX.err(); S.cash -= p[2]; day.spent += p[2]; l.promoUntil = S.day + p[4] - 1; l.promoMul = p[3]; if (p[0] === 'sampling') changeRep(1); SFX.ok(); confetti56(); save(); openPS59(); });
+}
+
+// ---------- 4. KANTOR PUSAT: hub hidup (banner animasi, ubin fitur berwarna, Produk Sendiri) ----------
+const HQ59 = { raf: 0, t0: 0, sparks: [] };
+function openKantor59() {
+  tut59Mark('hq'); cancelAnimationFrame(HQ59.raf);
+  const H0 = HQ(), nOpen = Object.keys(H0.br).filter(id => H0.br[id].open !== false).length, om = allOmset(), ps = psS59();
+  const L = (k) => !unlocked56(k), lvOf = k => LV56[k] || 1;
+  const tiles = [
+    ['ps', '🧪', 'Produk Sendiri', ps.list.length ? ps.list.length + ' produk · terjual ' + ps.sold : 'Ciptakan merek apotekmu', '#ff8f00', '#ff5252', S.level < PS59.lv && !S.ul56all ? PS59.lv : 0, psReadyN59() ? '✅ Siap' : 'BARU'],
+    ['kantor', '🏢', 'Kantor & Rapat', 'Rapat pagi, piala, dekorasi', '#26a69a', '#00796b', 0, hq57().meet !== wibDate() ? 'Rapat!' : ''],
+    ['cabang', '🗺️', 'Cabang', nOpen + ' toko · buka kota baru', '#42a5f5', '#1565c0', L('hq_cabang') ? lvOf('hq_cabang') : 0, ''],
+    ['ringkas', '📊', 'Laporan', 'Omset & laba semua toko', '#7e57c2', '#4527a0', L('hq_ringkas') ? lvOf('hq_ringkas') : 0, ''],
+    ['event', '🎪', 'Event & Tender', H0.evt.pending || H0.tOffer ? 'Ada yang menunggu!' : 'Kontrak besar', '#ec407a', '#ad1457', L('hq_event') ? lvOf('hq_event') : 0, H0.evt.pending || H0.tOffer ? '!' : ''],
+    ['keuangan', '💰', 'Keuangan', 'Investasi & pinjaman', '#66bb6a', '#2e7d32', L('hq_keuangan') ? lvOf('hq_keuangan') : 0, ''],
+    ['usaha', '🏭', 'Usaha & Program', 'R&D, CSR, marketing', '#8d6e63', '#4e342e', L('hq_usaha') ? lvOf('hq_usaha') : 0, ''],
+    ['auto', '👔', 'Manajer & Auto', 'Cabang jalan sendiri', '#5c6bc0', '#283593', L('auto') ? lvOf('auto') : 0, ''],
+    ['lux', '🏎️', 'Aset Mewah', 'Motor, mobil, villa', '#ffca28', '#ff8f00', L('lux') ? lvOf('lux') : 0, ''],
+    ['ipo', '📈', 'IPO & Saham', 'Go public (fiktif)', '#26c6da', '#00838f', L('hq_ipo') ? lvOf('hq_ipo') : 0, '']
+  ];
+  modal('<div data-hq59="1"><h2>🏛️ Kantor Pusat</h2><div class="hq59ban"><canvas id="hq59cv" width="1100" height="230"></canvas></div>'
+    + '<div class="hq59stats"><span>💰<b>' + rpShort(S.cash) + '</b><small>Kas</small></span><span>💎<b>' + S.diamonds.toLocaleString('id-ID') + '</b><small>Permata</small></span><span>🏬<b>' + nOpen + '</b><small>Toko</small></span><span>📈<b>' + rpShort(om.today) + '</b><small>Omset hari ini</small></span><span>⭐<b>' + ps.list.length + '</b><small>Produk Sendiri</small></span><span>🎖️<b>Lv ' + S.level + '</b><small>' + esc(prestigeTitle()) + '</small></span></div>'
+    + '<div class="hq59tiles">' + tiles.map(([k, i, n, d, c1, c2, lk, bd], ix) => '<button class="hqt59 ' + (lk ? 'lk' : '') + (k === 'ps' ? ' big' : '') + '" data-hq59="' + k + '" style="--c1:' + c1 + ';--c2:' + c2 + ';--d:' + (ix * 0.05) + 's"><span class="ic">' + i + '</span><b>' + n + '</b><small>' + (lk ? '🔒 Terbuka di Lv ' + lk : d) + '</small>' + (bd && !lk ? '<em>' + bd + '</em>' : '') + '</button>').join('') + '</div>'
+    + '<div class="row end">' + closeBtn() + '</div></div>', true);
+  const go = { ps: () => openPS59(), kantor: () => openHQ('kantor'), cabang: () => openHQ('cabang'), ringkas: () => openHQ('ringkas'), event: () => openHQ('event'), keuangan: () => openHQ('keuangan'), usaha: () => openHQ('usaha'), auto: () => openAuto(), lux: () => openLux(), ipo: () => openHQ('ipo') };
+  $$('[data-hq59]').forEach(b => { if (b.tagName === 'BUTTON') b.onclick = () => { SFX.click(); if (b.classList.contains('lk')) { SFX.err(); return toast56('🔒 ' + b.querySelector('b').textContent + ' terbuka di level ' + (tiles.find(t => t[0] === b.dataset.hq59) || [])[6] + '. Terus layani pelanggan!', 3500); } go[b.dataset.hq59](); }; });
+  bindClose(); HQ59.t0 = performance.now(); HQ59.sparks = [];
+  const cvh = $('#hq59cv'); if (cvh) cvh.onpointerdown = e => { const r = cvh.getBoundingClientRect(), x = (e.clientX - r.left) * 1100 / r.width, y = (e.clientY - r.top) * 230 / r.height; for (let i = 0; i < 14; i++) HQ59.sparks.push({ x, y, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 260, t: 0, c: ['#ffd54f', '#fff', '#69f0ae', '#ff8a80'][i % 4] }); SFX.pop(); };
+  hqBanner59();
+}
+function hqBanner59() {
+  const c = $('#hq59cv'); if (!c || $('#modal').classList.contains('hidden')) return; const g = c.getContext('2d'), t = (performance.now() - HQ59.t0) / 1000, Wb = 1100, Hb = 230;
+  const f = day ? Math.min(1, day.t / day.len) : 0.3, night = f > 0.82;
+  const sk = g.createLinearGradient(0, 0, 0, Hb); if (night) { sk.addColorStop(0, '#0d1b3e'); sk.addColorStop(1, '#3f51b5'); } else { sk.addColorStop(0, '#4fc3f7'); sk.addColorStop(0.7, '#b3e5fc'); sk.addColorStop(1, '#fff3e0'); } g.fillStyle = sk; g.fillRect(0, 0, Wb, Hb);
+  // matahari/bulan & awan
+  const sx = 120 + f * 860, sy = 60 + Math.pow(f - 0.5, 2) * 220; const sg = g.createRadialGradient(sx, sy, 4, sx, sy, 60); sg.addColorStop(0, night ? '#fffde7' : '#fff59d'); sg.addColorStop(0.3, night ? 'rgba(255,253,231,.6)' : 'rgba(255,235,59,.6)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sg; g.beginPath(); g.arc(sx, sy, 60, 0, 7); g.fill();
+  for (let i = 0; i < 5; i++) { const cx = ((i * 260 + t * (12 + i * 4)) % (Wb + 200)) - 100, cy = 30 + i * 13; g.fillStyle = night ? 'rgba(200,210,255,.25)' : 'rgba(255,255,255,.9)'; [[0, 0, 22], [20, -8, 26], [44, 0, 20], [22, 6, 22]].forEach(([dx, dy, r]) => { g.beginPath(); g.arc(cx + dx, cy + dy, r, 0, 7); g.fill(); }); }
+  // gedung latar
+  const R = lcg(77); for (let i = 0; i < 16; i++) { const bw = 40 + R() * 50, bh = 50 + R() * 90, bx = i * 72 - 20; g.fillStyle = night ? '#1a237e' : '#90a4ae'; g.fillRect(bx, Hb - 40 - bh, bw, bh); g.fillStyle = night ? 'rgba(255,241,118,.8)' : 'rgba(255,255,255,.45)'; for (let wy = Hb - 34 - bh; wy < Hb - 46; wy += 12) for (let wx = bx + 5; wx < bx + bw - 6; wx += 10) if (R() > (night ? 0.45 : 0.3) || (night && Math.sin(t * 2 + wx + wy) > 0.96)) g.fillRect(wx, wy, 5, 6); }
+  // menara kantor pusat
+  const tx = 470, tw = 160, th = 175, ty = Hb - 40 - th; const tg = g.createLinearGradient(tx, 0, tx + tw, 0); tg.addColorStop(0, '#26a69a'); tg.addColorStop(0.5, '#4db6ac'); tg.addColorStop(1, '#00695c'); g.fillStyle = tg; g.fillRect(tx, ty, tw, th);
+  for (let wy = ty + 34; wy < Hb - 50; wy += 16) for (let wx = tx + 10; wx < tx + tw - 10; wx += 18) { const on = night ? Math.sin(wx * 3 + wy + t * 0.7) > -0.2 : true; g.fillStyle = on ? (night ? '#fff59d' : 'rgba(225,245,254,.9)') : '#004d40'; g.fillRect(wx, wy, 12, 10); }
+  const shine = ((t * 120) % (tw + 160)) - 80; g.save(); g.beginPath(); g.rect(tx, ty, tw, th); g.clip(); g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.moveTo(tx + shine, ty); g.lineTo(tx + shine + 40, ty); g.lineTo(tx + shine - 40, ty + th); g.lineTo(tx + shine - 80, ty + th); g.fill(); g.restore();
+  rr(g, tx - 14, ty - 2, tw + 28, 28, 8, '#ffffff'); g.fillStyle = '#0b7a5a'; g.font = '900 16px Nunito,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; let nm = ('✚ ' + (S.apotekName || 'Apotek Sehat Mart')).toUpperCase(); while (g.measureText(nm).width > tw + 16 && nm.length > 4) nm = nm.slice(0, -1); g.fillText(nm, tx + tw / 2, ty + 12);
+  g.strokeStyle = '#455a64'; g.lineWidth = 3; g.beginPath(); g.moveTo(tx + tw - 20, ty - 2); g.lineTo(tx + tw - 20, ty - 40); g.stroke(); g.fillStyle = '#e53935'; g.beginPath(); g.moveTo(tx + tw - 20, ty - 40); for (let k = 0; k <= 10; k++) g.lineTo(tx + tw - 20 + k * 3, ty - 40 + Math.sin(t * 6 + k * 0.6) * 2.5); g.lineTo(tx + tw + 10, ty - 28); for (let k = 10; k >= 0; k--) g.lineTo(tx + tw - 20 + k * 3, ty - 28 + Math.sin(t * 6 + k * 0.6) * 2.5); g.fill(); g.fillStyle = '#fff'; g.fillRect(tx + tw - 20, ty - 34, 30, 3);
+  // jalan & mobil
+  g.fillStyle = '#455a64'; g.fillRect(0, Hb - 40, Wb, 40); g.fillStyle = '#eceff1'; for (let x = -((t * 80) % 60); x < Wb; x += 60) g.fillRect(x, Hb - 21, 30, 3);
+  ['#e53935', '#fdd835', '#1e88e5', '#43a047'].forEach((col, i) => { const dir = i % 2 ? -1 : 1, cx = ((i * 300 + t * (90 + i * 25) * dir) % (Wb + 120) + Wb + 120) % (Wb + 120) - 60, cy = Hb - (dir > 0 ? 14 : 30); rr(g, cx - 22, cy - 12, 44, 12, 4, col); rr(g, cx - 12, cy - 20, 24, 9, 4, shade(col, 1.2)); g.fillStyle = '#212121'; g.beginPath(); g.arc(cx - 13, cy, 4, 0, 7); g.arc(cx + 13, cy, 4, 0, 7); g.fill(); g.fillStyle = night ? '#fff59d' : 'rgba(255,255,255,.7)'; g.fillRect(dir > 0 ? cx + 20 : cx - 23, cy - 9, 3, 3); });
+  // maskot Punai terbang
+  if (typeof drawPetBird === 'function' && S.pet) { const bx = ((t * 70) % (Wb + 100)) - 50, by = 70 + Math.sin(t * 2) * 14; try { drawPetBird(g, bx, by, t, S.pet, true); } catch (e) {} }
+  // koin & percikan
+  HQ59.sparks.forEach(p => { p.t += 1 / 60; p.vy += 420 / 60; p.x += p.vx / 60; p.y += p.vy / 60; g.globalAlpha = Math.max(0, 1 - p.t / 1.1); g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, 4, 0, 7); g.fill(); g.globalAlpha = 1; }); HQ59.sparks = HQ59.sparks.filter(p => p.t < 1.1);
+  g.fillStyle = 'rgba(0,0,0,.35)'; rr(g, 14, 12, 250, 26, 13, 'rgba(0,0,0,.35)'); g.fillStyle = '#fff'; g.font = '800 13px Nunito,sans-serif'; g.textAlign = 'left'; g.fillText('👆 Ketuk langit untuk kembang api · Hari ' + S.day, 26, 25);
+  HQ59.raf = requestAnimationFrame(hqBanner59);
+}
+// kantor (rapat, piala, dekorasi) bisa dibuka sejak awal
+LV56.hq_kantor = 1;
+// ---------- 8. TUTORIAL PEMAIN BARU (sorotan + panah, bisa dilewati & diulang) ----------
+const TUT59 = [
+  { k: 'kasir', t: '🧾 Pembeli memilih barang lalu <b>antre di KASIR</b>. Ketuk kasir untuk scan barang & menagih.', w: () => ({ x: KASIR.x - 14, y: KASIR.y0 - KASIR.h - 44, w: KASIR.w + 36, h: KASIR.h + 80 }), done: () => S.totalServed > TT59.served },
+  { k: 'desk', t: '📄 Pasien <b>pembawa resep</b> antre di <b>MEJA APOTEKER ℞</b>. Ketuk mejanya → ambil obat sesuai resep → pilih etiket aturan pakai yang benar. Keluhan ringan dilayani di meja 💬 Konsultasi (kiri).', w: () => ({ x: DESK59.k.x - 8, y: 60, w: DESK59.a.x + DESK59.a.w - DESK59.k.x + 24, h: 250 }), start: () => { if (!customers.some(c => c.type === 'rx')) spawnCustomer('rx'); }, done: () => TT59.desk },
+  { k: 'restok', t: '📦 Rak mulai kosong? Satu ketukan <b>Restok Semua</b> mengisi semua rak. Bayar 💎 = langsung penuh, atau pakai kas = dikirim supplier.', el: '[data-d59="restok"]', done: () => TT59.restok },
+  { k: 'hq', t: '🏛️ <b>Kantor Pusat</b>: ciptakan <b>🧪 Produk Sendiri</b> (merek apotekmu), rapat pagi, buka cabang & banyak lagi.', el: '[data-d59="hq"]', done: () => TT59.hq || TT59.ps },
+  { k: 'topup', t: '💎 <b>Top Up</b> permata lewat DOKU (perlu akun email). Permata masuk otomatis setelah pembayaran terverifikasi server.', el: '[data-d59="topup"]', done: () => TT59.topup },
+  { k: 'menu', t: '☰ Fitur lain — Tim, Toko & Upgrade rak, Peringkat, Profil, Misi — ada di <b>Menu</b>. Tutorial ini bisa diulang dari sana. Selamat bertugas, Apoteker! 💚', el: '[data-d59="menu"]', done: () => TT59.menu, last: true }
+];
+const TT59 = { served: 0, desk: false, restok: false, hq: false, ps: false, topup: false, menu: false, step: -1 };
+function tut59Mark(k) { if (k in TT59) TT59[k] = true; }
+function tutStart59(restart) {
+  if (!S) return; if (restart) S.tut59 = 0; if ((S.tut59 | 0) >= TUT59.length) return;
+  Object.assign(TT59, { served: S.totalServed, desk: false, restok: false, hq: false, ps: false, topup: false, menu: false });
+  TT59.step = S.tut59 | 0; const st = TUT59[TT59.step]; if (st.start) st.start(); save(); tutRender59();
+}
+function tutEnd59(skip) {
+  const first = !S.tut59done; S.tut59 = 99; S.tut59done = true; TT59.step = -1; try { localStorage.setItem('asm_tut59', '1'); } catch (e) {}
+  const el = $('#tut59'); if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+  if (!skip && first) { S.cash += 250000; confetti56(); SFX.level(); float(640, 260, '🎓 Tutorial selesai! +Rp250.000', '#7b1fa2'); toast56('🎓 Mantap! Kamu siap mengelola apotek.', 5000); }
+  save();
+}
+function tutNext59() { if (TT59.step < 0) return; S.tut59 = TT59.step + 1; if (S.tut59 >= TUT59.length) return tutEnd59(false); Object.assign(TT59, { served: S.totalServed, desk: false, restok: false, hq: false, ps: false, topup: false, menu: false }); TT59.step = S.tut59; const st = TUT59[TT59.step]; if (st.start) st.start(); SFX.pop(); save(); tutRender59(); }
+function tutRender59() {
+  const el = $('#tut59'), st = TUT59[TT59.step]; if (!el || !st) return;
+  el.innerHTML = '<div class="hole59"></div><div class="arr59">👇</div><div class="tip59"><div class="st59">Langkah ' + (TT59.step + 1) + ' / ' + TUT59.length + '</div><div class="tx59">' + st.t + '</div><div class="row end"><button class="btn sec small" id="tq59">Lewati tutorial</button><button class="btn small" id="tn59">' + (st.last ? 'Selesai 🎉' : 'Lanjut ›') + '</button></div></div>';
+  $('#tq59').onclick = () => tutEnd59(true); $('#tn59').onclick = () => tutNext59(); el.classList.remove('hidden'); tutPos59();
+}
+function tutRect59(st) {
+  if (st.el) { const e = $(st.el); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left - 6, y: r.top - 6, w: r.width + 12, h: r.height + 12 }; }
+  const w = st.w(), a = w2v59(w.x, w.y), b2 = w2v59(w.x + w.w, w.y + w.h); return { x: a.x, y: a.y, w: b2.x - a.x, h: b2.y - a.y };
+}
+function tutPos59() {
+  const el = $('#tut59'), st = TUT59[TT59.step]; if (!el || !st || TT59.step < 0) return;
+  const open = !$('#modal').classList.contains('hidden'); el.classList.toggle('hid59', open); if (open) return;
+  const r = tutRect59(st); if (!r) return; const hole = el.querySelector('.hole59'), tip = el.querySelector('.tip59'), arr = el.querySelector('.arr59');
+  Object.assign(hole.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+  const vw = innerWidth, vh = innerHeight, tw = Math.min(360, vw - 20), th = tip.offsetHeight || 140;
+  // tempatkan tip di sisi yang paling lapang & tidak menutupi sorotan
+  const spaces = [['left', r.x], ['right', vw - r.x - r.w], ['top', r.y], ['bottom', vh - r.y - r.h]];
+  let side = spaces.filter(([s, v]) => (s === 'left' || s === 'right') ? v >= tw + 30 : v >= th + 30).sort((a1, b1) => b1[1] - a1[1])[0]; side = side ? side[0] : 'top';
+  let tx, ty, ax, ay, ar;
+  if (side === 'left') { tx = r.x - tw - 30; ty = r.y + r.h / 2 - th / 2; ax = r.x - 28; ay = r.y + r.h / 2 - 14; ar = '👉'; }
+  else if (side === 'right') { tx = r.x + r.w + 30; ty = r.y + r.h / 2 - th / 2; ax = r.x + r.w + 2; ay = r.y + r.h / 2 - 14; ar = '👈'; }
+  else if (side === 'top') { tx = r.x + r.w / 2 - tw / 2; ty = r.y - th - 34; ax = r.x + r.w / 2 - 14; ay = r.y - 32; ar = '👇'; }
+  else { tx = r.x + r.w / 2 - tw / 2; ty = r.y + r.h + 34; ax = r.x + r.w / 2 - 14; ay = r.y + r.h + 2; ar = '👆'; }
+  tx = Math.max(8, Math.min(vw - tw - 8, tx)); ty = Math.max(8, Math.min(vh - th - 8, ty));
+  Object.assign(tip.style, { left: tx + 'px', top: ty + 'px', width: tw + 'px' }); Object.assign(arr.style, { left: ax + 'px', top: ay + 'px' }); arr.textContent = ar; arr.dataset.side = side;
+}
+function tutTick59() { if (TT59.step < 0 || !S || (S.tut59 | 0) >= TUT59.length) return; const st = TUT59[TT59.step]; if (!st) return; if (st.done() && $('#modal').classList.contains('hidden')) return tutNext59(); tutPos59(); }
+// matikan tutorial & tur lama (diganti tutorial v5.9)
+tutStart56 = function () {}; startTour = function () {};
+const showResultOld59 = showResult; showResult = function (r) { TT59.desk = true; return showResultOld59(r); };
+tutorial = function (next) {
+  modal('<div class="wel59"><h2>🏪 Selamat datang di ' + esc(S.apotekName || 'apotekmu') + '!</h2><div class="wel59c"><div class="big59i">🧾 ℞ 📦 🏛️</div>Layani pembeli di <b>Kasir</b>, pasien resep di <b>Meja Apoteker</b>, isi rak dengan <b>Restok Semua</b>, lalu kembangkan usaha di <b>Kantor Pusat</b>.<br><span class="muted">Tutorial singkat 6 langkah — bisa dilewati & diulang dari Menu.</span></div><div class="disc">Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.</div><div class="row end"><button class="btn sec" id="tskip56">Lewati tutorial</button><button class="btn" id="st">Mulai main ▶</button></div></div>');
+  const go = skip => { S.tutorialDone = true; S.notice = null; S.tut56 = 99; audio(); SFX.chime(); closeModal(); if (skip) { S.tut59 = 99; S.tut59done = true; save(); } else setTimeout(() => tutStart59(true), 700); if (next) next(); };
+  $('#st').onclick = () => go(false); $('#tskip56').onclick = () => go(true);
+};
+function whatsNew59(n) {
+  if (S.seen59) return n(); S.seen59 = true; save();
+  const newbie = (S.totalServed | 0) < 30 && !S.tut59done;
+  modal('<h2>🆕 v5.9 — Lebih rapi, lebih seru!</h2><ul class="wn"><li>⛶ Layar penuh tanpa gambar tambahan di kiri-kanan; tombol tidak saling tindih lagi.</li><li>🧭 HUD simpel: <b>📦 Restok Semua</b>, <b>🏛️ Kantor Pusat</b>, <b>💎 Top Up</b>, <b>☰ Menu</b>.</li><li>℞ <b>Meja Apoteker</b> kini khusus resep; keluhan ringan di meja 💬 Konsultasi.</li><li>🧪 <b>Produk Sendiri</b> di Kantor Pusat: racik, desain kemasan, uji mutu, produksi & luncurkan mereknya!</li><li>🎨 Rak, kulkas, booth promo & dekor lebih detail.</li><li>🎓 Tutorial baru (bisa diulang dari Menu).</li></ul><div class="row end">' + (newbie ? '' : '<button class="btn sec" id="wntut">🎓 Lihat tutorial</button>') + '<button class="btn" id="wnok">Gas!</button></div>');
+  $('#wnok').onclick = () => { closeModal(); if (newbie) setTimeout(() => tutStart59(true), 500); n(); };
+  if ($('#wntut')) $('#wntut').onclick = () => { closeModal(); setTimeout(() => tutStart59(true), 400); n(); };
+}
+whatsNew57 = (function (old) { return function (n) { if (!S.seen59) { S.seen57 = true; return whatsNew59(n); } return old(n); }; })(whatsNew57);
+// ---------- migrasi simpanan ----------
+const sanitizeOld59 = sanitize;
+sanitize = function (m, ...rest) {
+  m = sanitizeOld59(m, ...rest);
+  m.ps59 = m.ps59 && typeof m.ps59 === 'object' ? m.ps59 : { list: [], batch: null, made: 0, sold: 0, rev: 0 };
+  m.ps59.list = Array.isArray(m.ps59.list) ? m.ps59.list.filter(l => l && l.id && /^ps_[a-z0-9]+$/.test(l.id) && catById[l.cat]).slice(0, 6) : [];
+  m.ps59.list.forEach(l => { l.q = Math.max(1, Math.min(5, +l.q || 2)); l.lv = Math.max(1, Math.min(5, l.lv | 0 || 1)); l.cost = Math.max(500, +l.cost || 10000); l.price = Math.max(500, +l.price || l.cost * 2); ['sold', 'rev', 'margin', 'made'].forEach(k => l[k] = Math.max(0, +l[k] || 0)); if (!PS59.colors.includes(l.color)) l.color = PS59.colors[0]; if (!PS59.shapeName[l.shape]) l.shape = 'box'; l.name = String(l.name || 'Produk').slice(0, 22); });
+  ['made', 'sold', 'rev'].forEach(k => m.ps59[k] = Math.max(0, +m.ps59[k] || 0));
+  if (m.ps59.batch && !(m.ps59.batch.id && m.ps59.list.some(l => l.id === m.ps59.batch.id))) m.ps59.batch = null;
+  psRegister59(m);
+  m.tour53 = true; m.tut56 = 99; // tur/tutorial lama dimatikan
+  if (m.tut59done) m.tut59 = 99;
+  return m;
+};
+// ---------- loop UI v5.9 ----------
+function ui59() { if (!S || !day) return; try { initUi59(); badges59(); tutTick59(); psTick59(); } catch (e) { loopErr(e); } }
+setInterval(ui59, 400);
+initUi59();
+window.__v59 = { rsPlan59, rsApply59, openRestock59, openKantor59, openPS59, psS59, psLine59, psDemand59, psTick59, psRegister59, get PSW() { return PSW; }, set PSW(v) { PSW = v; }, psNew59, psWizard59, psNext59, tutStart59, tutNext59, tutEnd59, get TT59() { return TT59; }, TUT59, openMenu59, openCounter: p => openCounter(p), deskOf59, DESK59, V59, w2v59, openTopup59, storeSwitch59, pickProd59, PS59 };
+
+// ===== V59 END =====
 })();
