@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.6.0';
+const GAME_VERSION = '5.7.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -1155,7 +1155,7 @@ function openLux(cat = 'Semua') {
         ${has ? '<span class="price">✅ Dimiliki</span>' : `<div class="row"><span class="price">${rp(c)} + 💎 ${d}</span><button class="btn gold small" data-lux="${x.id}" ${ok ? '' : 'disabled'}>Beli</button></div>${ok ? '' : `<span class="muted" style="font-size:12px">${S.cash < c ? 'Kas kurang ' + rpShort(c - S.cash) : ''}${S.cash < c && S.diamonds < d ? ' · ' : ''}${S.diamonds < d ? '💎 kurang ' + (d - S.diamonds) : ''}</span>`}`}</div></div>`; }).join('')}</div>
     <div class="row between"><a class="muted" style="font-size:12px" href="assets/luxury/CREDITS.txt" target="_blank" rel="noopener">📷 Kredit foto (Wikimedia Commons, CC — latar studio diedit, tanpa orang)</a><div class="row"><button class="btn sec" id="hq">🏛️ HQ</button>${closeBtn()}</div></div></div>`, true); $('#mbox').classList.add('lux');
   $$('[data-lc]').forEach(b => b.onclick = () => openLux(b.dataset.lc)); $('#garage').onclick = openGarage; $('#hq').onclick = () => openHQ('ringkas');
-  $$('[data-lux]').forEach(b => b.onclick = () => { const x = D.luxury.find(l => l.id === b.dataset.lux); if (!confirm(`Beli ${x.name} seharga ${rp(cashCost(x.cash))} + ${diaDisc(x.dia)} 💎?`)) return; if (buyLux(x.id)) openGarage(x.id); }); bindClose();
+  $$('[data-lux]').forEach(b => b.onclick = () => { const x = D.luxury.find(l => l.id === b.dataset.lux); if (!confirm(`Beli ${x.name} seharga ${rp(cashCost(x.cash))} + ${diaDisc(x.dia)} 💎?`)) return; if (buyLux(x.id)) openLux(cat); }); bindClose(); // v5.7: tetap di daftar toko (posisi scroll dipertahankan)
 }
 function openGarage(fresh) {
   const own = luxOwned().map(id => D.luxury.find(x => x.id === id)).filter(Boolean), val = own.reduce((a, x) => a + x.cash * D.luxValue, 0);
@@ -1545,7 +1545,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('focus', () => devRecheck());
 
 function defaultState() {
-  return { v: 5, sv: '5.6', seen55: true, seen56: true, tut56: 0, ul56all: false, recent56: [], newf56: [], wseed: Math.floor(Math.random() * 1e9) + 1, cash: 1500000, diamonds: D.startDiamonds ?? 5, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
+  return { v: 5, sv: '5.7', seen55: true, seen56: true, seen57: true, tut56: 0, ul56all: false, recent56: [], newf56: [], wseed: Math.floor(Math.random() * 1e9) + 1, cash: 1500000, diamonds: D.startDiamonds ?? 5, xp: 0, level: 1, rep: 50, day: 1, shelves: 4,
     theme: 'standar', ownedThemes: ['standar'], vehicle: null, ownedVehicles: [],
     stock: freshStock(1), ratings: [], reviews: [], members: 0, muted: false,
     starterBought: false, tutorialDone: false, totalServed: 0, notice: null,
@@ -1585,10 +1585,10 @@ function sanitize(m) {
   D.companions.forEach(d => { m.comp.own[d.id] = Math.max(0, Math.min(d.maxLv, Math.floor(+m.comp.own[d.id] || 0))); });
   if (!(m.comp.own[m.comp.active] > 0)) { const best = [...D.companions].reverse().find(d => m.comp.own[d.id] > 0); m.comp.active = best ? best.id : ''; }
   m.comp.skins = (m.comp.skins || []).filter(id => D.compSkins.some(x => x.id === id)); if (!m.comp.skins.includes(m.comp.skin)) m.comp.skin = '';
-  m.vipUntil = Math.max(0, +m.vipUntil || 0); m.vipClaim = m.vipClaim || ''; m.freeDia = Object.assign({ d: '', n: 0 }, m.freeDia || {}); const osv55 = m.sv; m.sv = '5.6'; sanitize53(m); if (osv55 !== '5.5' && osv55 !== '5.6') m.seen55 = false; sanitize55(m); sanitize56(m, osv55); m.coin = coinSan(m.coin); m.pet = petSan(m.pet); m.racik = racikSan(m.racik); m.langka = langkaSan(m.langka); m.celeb = celebSan(m.celeb); m.rival = rivalSan(m.rival); m.wseed = (m.wseed | 0) || Math.floor(Math.random() * 1e9) + 1; m.seen54 = !!m.seen54; m.mp = mpSan(m.mp); m.kas = kasSan(m.kas); m.social = Object.assign({ readAt: {}, lastPub: 0 }, m.social || {}); Object.values(m.hq.stores).forEach(st => { st.mp = mpSan(st.mp); st.kas = kasSan(st.kas); }); m.hq.ipo = ipoSan(m.hq.ipo); ensureAllStocks(m);
+  m.vipUntil = Math.max(0, +m.vipUntil || 0); m.vipClaim = m.vipClaim || ''; m.freeDia = Object.assign({ d: '', n: 0 }, m.freeDia || {}); const osv55 = m.sv; const osv57 = osv55; m.sv = '5.7'; sanitize53(m); if (osv55 !== '5.5' && osv55 !== '5.6') m.seen55 = false; sanitize55(m); sanitize56(m, osv55); if (osv57 && osv57 !== '5.7') m.seen57 = false; sanitize57(m); m.coin = coinSan(m.coin); m.pet = petSan(m.pet); m.racik = racikSan(m.racik); m.langka = langkaSan(m.langka); m.celeb = celebSan(m.celeb); m.rival = rivalSan(m.rival); m.wseed = (m.wseed | 0) || Math.floor(Math.random() * 1e9) + 1; m.seen54 = !!m.seen54; m.mp = mpSan(m.mp); m.kas = kasSan(m.kas); m.social = Object.assign({ readAt: {}, lastPub: 0 }, m.social || {}); Object.values(m.hq.stores).forEach(st => { st.mp = mpSan(st.mp); st.kas = kasSan(st.kas); }); m.hq.ipo = ipoSan(m.hq.ipo); ensureAllStocks(m);
   m.v = 5; return m;
 }
-function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && (s.v === 5 || s.v === 4)) { const old = !['5.4', '5.5', '5.6'].includes(s.sv), m = sanitize(Object.assign(defaultState(), s)); if (old) m.notice = noticeFor(s.sv); return m; } } catch (e) {} return null; }
+function readKey(k) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && (s.v === 5 || s.v === 4)) { const old = !['5.4', '5.5', '5.6', '5.7'].includes(s.sv), m = sanitize(Object.assign(defaultState(), s)); if (old) m.notice = noticeFor(s.sv); return m; } } catch (e) {} return null; }
 const V52_NOTICE = 'Update v5.2! 🏛️ Kantor Pusat baru (tombol HQ): buka cabang di Bandung, Surabaya, Bali & lainnya, kelola omset lewat investasi, bisnis sampingan, marketing, CSR, R&D, pinjaman & aset, plus event acak dan tender. Progresmu tetap aman.';
 const V51_NOTICE = 'Game diperbarui ke v5.1! Baru: 🧑‍⚕️ Apoteker Pendamping yang menangani kasir sendiri (menu 👥 Tim), 👑 Prime Pass, Koleksi Premium eksklusif, dan 💎 kini 3× lebih bernilai (tukar ke kas hanya 1 💎 = Rp12.500). Top-up sementara "Segera hadir" dan tidak ada permata gratis lagi. Progresmu tetap aman.';
 function readLegacy() { // simpanan versi lama di perangkat ini → { state, key } (tidak dihapus di sini)
@@ -2124,7 +2124,19 @@ function alertAbbr(back) {
 }
 
 // ---------- MODAL ----------
-function modal(html, wide) { paused = true; tourHide(); $('#mbox').className = 'box' + (wide ? ' wide' : ''); $('#mbox').innerHTML = html; $('#mbox').scrollTop = 0; $('#modal').classList.remove('hidden'); }
+// v5.7: render ulang modal yang sama (mis. setelah beli) → posisi scroll dipertahankan
+const SCROLLSEL57 = '.luxg,.garage,.lb,.klist,.mpl,.flist,.autog,.basket,.chatl,.cfeed,.brl';
+const modalKey57 = box => { const h = box.querySelector('h2'); return (h ? h.textContent : box.textContent.slice(0, 40)).replace(/[\d.,]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60); };
+function modal(html, wide) {
+  paused = true; tourHide(); const box = $('#mbox'), wasOpen = !$('#modal').classList.contains('hidden');
+  const prevTop = box.scrollTop, prevKey = wasOpen ? modalKey57(box) : null, prevIn = wasOpen ? [...box.querySelectorAll(SCROLLSEL57)].map(e => [e.className, e.scrollTop]) : [];
+  box.className = 'box' + (wide ? ' wide' : ''); box.innerHTML = html;
+  $('#modal').classList.remove('hidden'); // tampilkan dulu: scrollTop saat tersembunyi tidak berlaku
+  if (wasOpen && prevKey !== null && modalKey57(box) === prevKey) {
+    box.scrollTop = prevTop;
+    [...box.querySelectorAll(SCROLLSEL57)].forEach((e, i) => { if (prevIn[i] && prevIn[i][0] === e.className) e.scrollTop = prevIn[i][1]; });
+  } else box.scrollTop = 0;
+}
 function closeModal() { $('#modal').classList.add('hidden'); paused = false; save(); if (pendingNext) { const f = pendingNext; pendingNext = null; f(); } }
 const closeBtn = () => `<button class="btn sec" id="x">Tutup</button>`;
 function bindClose() { const x = $('#x'); if (x) x.onclick = closeModal; }
@@ -2413,7 +2425,7 @@ function endDayReport() {
 }
 
 // ---------- INPUT ----------
-function toGame(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
+function toGame(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * LW / r.width - PADX, y: (e.clientY - r.top) * LH / r.height - PADY }; }
 cv.addEventListener('pointerdown', e => {
   audio(); if (paused) return;
   const p = toGame(e), inR = (x, y, w, h, pad = 0) => p.x >= x - pad && p.x <= x + w + pad && p.y >= y - pad && p.y <= y + h + pad;
@@ -3080,7 +3092,7 @@ async function startUser(u) {
   let cloud = null, failed = false;
   try { cloud = await Promise.race([BK.loadPlayer(u.uid), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))]); } catch (e) { failed = true; console.warn('loadPlayer gagal', e && (e.code || e.message)); }
   const cache = readKey(KEY_USER(u.uid)); let st = null;
-  if (cloud && cloud.stateJson) { try { const raw = JSON.parse(cloud.stateJson), old = !['5.4', '5.5', '5.6'].includes(raw.sv); st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = noticeFor(raw.sv); } catch (e) {} }
+  if (cloud && cloud.stateJson) { try { const raw = JSON.parse(cloud.stateJson), old = !['5.4', '5.5', '5.6', '5.7'].includes(raw.sv); st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = noticeFor(raw.sv); } catch (e) {} }
   if (cache && (!st || (cache.savedAt || 0) > (st.savedAt || 0))) st = cache;
   if (st && cloud && cloud.devGrant1M) st.devGrant1M = true; // jangan pernah beri hadiah DEV dua kali
   walletDoc = cloud;
@@ -3104,7 +3116,7 @@ function begin(st) {
   if (session.kind === 'user') { cloudSave(true); submitLB(); }
   closeModal();
   if (session.kind === 'user' && walletDoc) { applyWallet(walletDoc); walletDoc = null; }
-  const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward, n => offR ? offlineModal(offR, n) : n(), vipDaily, whatsNew55, whatsNew56, installReminder, n => { if (!S.tour53) { S.tour53 = true; save(); setTimeout(() => startTour(0), 600); } n(); }, n => { if (session.kind === 'user') registerCode().then(refreshInbox).then(() => pollSocial(true)).then(() => { hudCache = ''; }); n(); }, n => { if (!devCheck()) n(); else pendingNext = n; }];
+  const steps = [n => (!S.tutorialDone || S.notice) ? tutorial(n) : n(), rewardCheck, loginReward, n => offR ? offlineModal(offR, n) : n(), vipDaily, whatsNew55, whatsNew56, whatsNew57, installReminder, n => { if (!S.tour53) { S.tour53 = true; save(); setTimeout(() => startTour(0), 600); } n(); }, n => { if (session.kind === 'user') registerCode().then(refreshInbox).then(() => pollSocial(true)).then(() => { hudCache = ''; }); n(); }, n => { if (!devCheck()) n(); else pendingNext = n; }];
   const go = () => { const f = steps.shift(); if (f) f(go); }; go();
 }
 async function logout() {
@@ -3208,7 +3220,7 @@ function tickBody(now) {
   }
   if (session && now - lastAuto > 60000) { lastAuto = now; save(); if (session.kind === 'user') { cloudSave(); submitLB(); } } // autosave 60 dtk (+ saat event penting)
   syncChip();
-  ctx.setTransform(K, 0, 0, K, 0, 0);
+  ctx.setTransform(K, 0, 0, K, 0, 0); drawPad57(); ctx.setTransform(K, 0, 0, K, PADX * K, PADY * K);
   drawStatic(); drawDynamicWall(now); drawScene(); { const tc = tintColor(); if (tc) { ctx.fillStyle = tc.replace(/,([\d.]+)\)$/, (m, a) => ',' + (+a * 0.35).toFixed(3) + ')'); ctx.fillRect(0, TOP, W, BOTTOM - TOP); } } drawWeatherFx(now); drawOverlay(); drawFloats(paused ? 0 : dt); updateHUD();
 }
 function tick(now) { requestAnimationFrame(tick); try { tickBody(now); } catch (e) { loopErr(e); } } // v5.5: frame berikutnya SELALU dijadwalkan dulu
@@ -3784,7 +3796,7 @@ function openAuto() {
 let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; installUi(); });
 window.addEventListener('appinstalled', () => { deferredInstall = null; localStorage.setItem('asm_installed', '1'); installUi(); float(640, 300, '📲 Aplikasi terpasang!', '#0b7a5a'); });
-const canInstallUi = () => !isStandalone() && !localStorage.getItem('asm_installed');
+let canInstallUi = () => !isStandalone();
 function installUi() { const b = $('#h-inst'); if (b) b.classList.toggle('hidden', !canInstallUi()); }
 async function doInstall() {
   if (deferredInstall) { const ev = deferredInstall; deferredInstall = null; try { ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === 'accepted') { localStorage.setItem('asm_installed', '1'); closeModal(); } } catch (e) {} installUi(); return true; }
@@ -4020,6 +4032,437 @@ let t56 = 0;
 function ui56() { if (!S) return; try { applyToolbar56(); tutTick56(); hintTick56(); const t = $('#toast56'); if (t) t.classList.toggle('dim', !$('#modal').classList.contains('hidden')); if (J56.combo && performance.now() - J56.t > 45000) { J56.combo = 0; comboHud56(); } } catch (e) { loopErr(e); } }
 setInterval(ui56, 500);
 
+
+// ================= v5.7: layar penuh, tombol instal jelas, saran & keluhan, HQ hidup, mekanik seru =================
+const isDev57 = () => { try { const u = session && session.kind === 'user' && BK && BK.currentUser && BK.currentUser(); return !!(u && (u.email || '').toLowerCase() === D.devEmail && u.emailVerified); } catch (e) { return false; } };
+const F57 = () => (S.f57 = S.f57 || {});
+// ---------- 1. LAYAR PENUH ----------
+let PADX = 0, PADY = 0, LW = W, LH = H, fsAuto57 = false;
+const isFs57 = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+fit = function () {
+  if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const g = $('#game'), vv = window.visualViewport;
+  let vw = Math.max(innerWidth, document.documentElement.clientWidth || 0), vh = Math.max(innerHeight, document.documentElement.clientHeight || 0);
+  if (vv && vv.scale === 1) { vw = Math.max(vw, vv.width); vh = Math.max(vh, vv.height); }
+  const cs = getComputedStyle(probe), ins = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+  const aw = vw - ins.l - ins.r, ah = vh - ins.t - ins.b, sc = Math.min(aw / W, ah / H);
+  // v5.7: kanvas diperluas ke samping/atas-bawah sampai memenuhi layar (tanpa bilah kosong, tanpa gepeng)
+  LW = Math.max(W, Math.min(1900, aw / sc)); LH = Math.max(H, Math.min(1100, ah / sc)); PADX = (LW - W) / 2; PADY = (LH - H) / 2;
+  g.style.width = LW + 'px'; g.style.height = LH + 'px'; cv.style.width = LW + 'px'; cv.style.height = LH + 'px';
+  g.style.transform = `scale(${sc})`; g.style.left = (ins.l + (aw - LW * sc) / 2) + 'px'; g.style.top = (ins.t + (ah - LH * sc) / 2) + 'px';
+  g.dataset.scale = sc;
+  const k = Math.max(0.6, Math.min(2, sc * Math.min(2, window.devicePixelRatio || 1)));
+  if (Math.abs(k - K) > 0.01 || cv.width !== Math.round(LW * k) || cv.height !== Math.round(LH * k)) { K = k; cv.width = Math.round(LW * K); cv.height = Math.round(LH * K); spriteCache.clear(); staticKey = ''; }
+  window.scrollTo(0, 0);
+};
+const lockLand57 = () => { try { if (screen.orientation && screen.orientation.lock) { const r = screen.orientation.lock('landscape'); if (r && r.catch) r.catch(() => {}); } } catch (e) {} };
+async function enterFs57() {
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!isFs57() && req) { try { const r = req.call(el, { navigationUI: 'hide' }); if (r && r.then) await r; } catch (e) {} }
+  lockLand57(); setTimeout(fit, 150); setTimeout(fit, 600); fsUi57();
+}
+toggleFullscreen = async function () {
+  if (isFs57()) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) {} setTimeout(fit, 200); return; }
+  const el = document.documentElement;
+  if (!(el.requestFullscreen || el.webkitRequestFullscreen)) { toast56(isIOS() ? '📱 iPhone: pasang ke Layar Utama (📲 Instal) agar tampil penuh.' : '📱 Browser ini tidak mendukung layar penuh — coba instal aplikasinya.', 5000); return; }
+  await enterFs57();
+};
+function fsUi57() { const b = $('#h-fs'); if (b) { b.textContent = isFs57() ? '🡼' : '⛶'; b.title = isFs57() ? 'Keluar layar penuh' : 'Layar penuh'; } }
+document.addEventListener('fullscreenchange', fsUi57); document.addEventListener('webkitfullscreenchange', fsUi57);
+// PWA terinstal: minta layar penuh pada ketukan pertama (diizinkan browser karena ada gestur pengguna)
+document.addEventListener('pointerdown', () => { if (fsAuto57) return; fsAuto57 = true; if (isStandalone() && !isFs57()) enterFs57(); else if (isStandalone()) lockLand57(); }, true);
+addEventListener('resize', () => setTimeout(fit, 60));
+// gambar area tambahan di kiri/kanan (atau atas/bawah) dengan pemandangan yang serasi
+function drawPad57() {
+  if (PADX < 1 && PADY < 1) return;
+  ctx.save(); ctx.setTransform(K, 0, 0, K, 0, 0);
+  const th = theme(), night = false;
+  if (PADX >= 1) {
+    for (const [x0, w] of [[0, PADX], [PADX + W, PADX]]) {
+      const grd = ctx.createLinearGradient(0, 0, 0, LH); grd.addColorStop(0, shade(th.wall, 1.02)); grd.addColorStop(0.42, shade(th.wall, 0.92)); grd.addColorStop(0.43, shade(th.floor1 || '#eef3f3', 0.98)); grd.addColorStop(1, shade(th.floor2 || '#e0e8e8', 0.92));
+      ctx.fillStyle = grd; ctx.fillRect(x0, 0, w, LH);
+      ctx.fillStyle = shade(th.wall, 0.7); ctx.fillRect(x0, 300, w, 8);
+      const cx = x0 + w / 2;
+      if (w > 46) { // tanaman hias + poster
+        rr(ctx, cx - 34, 96, 68, 84, 6, '#fff'); ctx.strokeStyle = th.accent || '#0b7a5a'; ctx.lineWidth = 4; ctx.strokeRect(cx - 34, 96, 68, 84);
+        emoji(ctx, ['🌿', '💚', '🧴'][Math.floor(PADX) % 3], cx, 128, 34); ctx.fillStyle = th.accent || '#0b7a5a'; ctx.font = '800 11px Nunito,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('SEHAT', cx, 166);
+        ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.beginPath(); ctx.ellipse(cx, 612, 34, 8, 0, 0, 7); ctx.fill();
+        rr(ctx, cx - 22, 566, 44, 44, 8, '#a1887f'); emoji(ctx, '🪴', cx, 540, 64);
+        if (PADX > 110) { rr(ctx, cx - 48, 380, 96, 40, 8, '#ffffffcc'); ctx.fillStyle = '#0b5a43'; ctx.font = '800 13px Nunito,sans-serif'; ctx.fillText(x0 === 0 ? '💊 Sehat itu seru!' : '😊 Senyum dulu!', cx, 401); }
+      }
+    }
+  }
+  if (PADY >= 1) {
+    ctx.fillStyle = shade(th.wall, 1.02); ctx.fillRect(0, 0, LW, PADY);
+    ctx.fillStyle = shade(th.floor2 || '#e0e8e8', 0.9); ctx.fillRect(0, PADY + H, LW, PADY);
+  }
+  ctx.restore();
+}
+// ---------- 2. TOMBOL INSTAL selalu terlihat bila belum terinstal ----------
+let installedNow57 = false;
+canInstallUi = () => !isStandalone() && !installedNow57;
+installUi = function () {
+  const b = $('#h-inst'); if (!b) return; const show = canInstallUi();
+  b.classList.toggle('hidden', !show); b.classList.toggle('pulse57', show);
+  if (show && b.textContent.indexOf('Instal Aplikasi') < 0) b.innerHTML = '📲 Instal Aplikasi';
+  let f = $('#instfab57');
+  if (!f) { f = document.createElement('button'); f.id = 'instfab57'; f.innerHTML = '📲 <b>Instal Aplikasi</b><small>Main layar penuh & offline</small>'; $('#game').appendChild(f); f.onclick = () => { SFX.click(); installPrompt(true); }; }
+  const modalOpen = !$('#modal').classList.contains('hidden');
+  f.classList.toggle('on', show && !modalOpen && !!S);
+};
+const doInstallOld57 = doInstall;
+doInstall = async function () { const had = !!deferredInstall; const r = await doInstallOld57(); if (had) installUi(); return r; };
+window.addEventListener('appinstalled', () => { installedNow57 = true; try { localStorage.setItem('asm_installed', '1'); } catch (e) {} installUi(); });
+installPrompt = function (force, next) { // v5.7: tanpa "jangan ingatkan" — tombol instal selalu ada; popup hanya lewat tombol/menu
+  if (!canInstallUi()) { if (force) { modal(`<h2>📲 Aplikasi sudah terpasang</h2><p>Kamu sedang memainkan Apotek Sehat Mart sebagai aplikasi. 👍</p><div class="row end"><button class="btn" id="x">OK</button></div>`); bindClose(); return true; } return false; }
+  const ios = isIOS(), native = !!deferredInstall;
+  modal(`<div class="instw"><h2>📲 Instal Aplikasi Apotek Sehat Mart</h2><div class="card center"><img src="icons/icon-192.png" width="84" height="84" alt="" style="border-radius:20px"><br>Main <b>layar penuh</b>, buka lebih cepat dari ikon di layar utama, & tetap bisa main <b>offline</b>. Gratis, tanpa Play Store.</div>
+    ${native ? '<div class="row center"><button class="btn gold" id="instgo">📲 Instal sekarang</button></div>' : ios ? '<div class="card"><b>iPhone / iPad (Safari):</b><ol><li>Ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas ⬆️) di bilah Safari.</li><li>Pilih <b>Tambahkan ke Layar Utama</b>.</li><li>Ketuk <b>Tambah</b>, lalu buka game dari ikon <b>Apotek Mart</b>.</li></ol></div>'
+      : '<div class="card"><b>Android (Chrome):</b> ketuk menu <b>⋮</b> → <b>Instal aplikasi</b> / <b>Tambahkan ke layar utama</b>.<br><b>Laptop (Chrome/Edge):</b> klik ikon instal ⊕ di ujung kanan bilah alamat.<br><span class="muted">Kalau sudah pernah instal tapi aplikasinya terhapus, menu ⋮ tetap menampilkan "Instal aplikasi".</span></div>'}
+    <div class="row end"><button class="btn sec" id="instlater">Nanti</button></div></div>`);
+  const fin = () => { closeModal(); if (next) next(); };
+  if ($('#instgo')) $('#instgo').onclick = async () => { await doInstall(); if (!$('#modal').classList.contains('hidden')) fin(); else if (next) next(); };
+  $('#instlater').onclick = fin; return true;
+};
+installReminder = function (n) { installUi(); n(); };
+// ---------- 3. SARAN & KELUHAN ----------
+const FB57 = { cats: [['saran', '💡', 'Saran'], ['keluhan', '😣', 'Keluhan / bug'], ['pujian', '💚', 'Pujian'], ['lainnya', '📝', 'Lainnya']], q: [], busy: false };
+try { FB57.q = JSON.parse(localStorage.getItem('asm_fb_queue') || '[]') || []; } catch (e) { FB57.q = []; }
+const fbSaveQ57 = () => { try { localStorage.setItem('asm_fb_queue', JSON.stringify(FB57.q.slice(-30))); } catch (e) {} };
+function device57() {
+  const ua = navigator.userAgent || '', pick1 = re => (ua.match(re) || [])[1] || '';
+  const dev = /Android/.test(ua) ? 'Android ' + pick1(/Android ([\d.]+)/) + ' ' + pick1(/Android [\d.]+; ([^;)]+?)(?: Build|\)|;)/) : /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'Lain';
+  const br = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung' : /Firefox/.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome ' + pick1(/Chrome\/(\d+)/) : /Safari/.test(ua) ? 'Safari' : '?';
+  return `${dev.trim()} · ${br} · ${screen.width}x${screen.height} · ${isStandalone() ? 'PWA' : 'browser'}`.slice(0, 90);
+}
+function fbDoc57(m) { // bentuk dokumen reports sesuai rules: from, target, reason, text<=300, chatId<=80, createdAt
+  const tag = `[v${m.v} ${m.dev}]`;
+  const body = `${m.cat.toUpperCase()}${m.contact ? ' <' + m.contact + '>' : ''}: ${m.text}`;
+  return { from: m.from, target: 'GAME', reason: 'lainnya', text: (body.slice(0, Math.max(20, 299 - tag.length)) + ' ' + tag).slice(0, 300), chatId: 'feedback57', createdAt: null };
+}
+async function fbSend57(m) {
+  if (!BK || !BK.social || !BK.social.report) return false;
+  const u = BK.currentUser && BK.currentUser(); if (!u) return false;
+  m.from = u.uid; await BK.social.report(fbDoc57(m)); return true;
+}
+async function fbFlush57() {
+  if (FB57.busy || !FB57.q.length || !navigator.onLine) return; FB57.busy = true;
+  try { while (FB57.q.length) { const m = FB57.q[0]; let ok = false; try { ok = await fbSend57(m); } catch (e) { ok = false; } if (!ok) break; FB57.q.shift(); fbSaveQ57(); } } finally { FB57.busy = false; }
+}
+addEventListener('online', () => fbFlush57()); setInterval(() => fbFlush57(), 60000);
+function openFeedback57() {
+  const logged = !!(BK && BK.currentUser && BK.currentUser());
+  modal(`<h2>💬 Saran & Keluhan</h2><p class="muted">Ceritakan idenya atau masalah yang kamu temui. Versi game & jenis perangkat ikut terkirim otomatis.</p>
+    <div class="row fbcats57">${FB57.cats.map(([k, i, n], j) => `<button class="btn small ${j ? 'sec' : ''}" data-fb="${k}">${i} ${n}</button>`).join('')}</div>
+    <textarea id="fbtxt" maxlength="220" rows="4" placeholder="Tulis di sini… (maks 220 huruf)" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:2px solid #cfe9e0"></textarea>
+    <input id="fbcon" maxlength="40" placeholder="Kontak (opsional, mis. email/IG)" style="width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px;border:2px solid #cfe9e0;margin-top:6px">
+    <div class="muted" style="font-size:12px;margin-top:4px">📎 ${esc(GAME_VERSION)} · ${esc(device57())}${logged ? '' : ' · <b>Mode tamu:</b> disimpan dulu & terkirim setelah masuk akun email.'}</div>
+    <div id="fbmsg" class="muted"></div>
+    <div class="row end">${isDev57() ? '<button class="btn gold" id="fbdev">🛠️ Kotak masuk (dev)</button>' : ''}<button class="btn sec" id="x">Tutup</button><button class="btn" id="fbsend">📨 Kirim</button></div>`);
+  let cat = 'saran';
+  $$('[data-fb]').forEach(b => b.onclick = () => { cat = b.dataset.fb; $$('[data-fb]').forEach(x => x.classList.toggle('sec', x !== b)); SFX.click(); });
+  bindClose(); if ($('#fbdev')) $('#fbdev').onclick = openFeedbackDev57;
+  $('#fbsend').onclick = async () => {
+    const text = ($('#fbtxt').value || '').trim().slice(0, 220), contact = ($('#fbcon').value || '').trim().slice(0, 40);
+    if (text.length < 3) { $('#fbmsg').textContent = '✍️ Tulis dulu minimal 3 huruf ya.'; return; }
+    const last = +localStorage.getItem('asm_fb_last') || 0; if (Date.now() - last < 20000) { $('#fbmsg').textContent = '⏳ Tunggu sebentar sebelum kirim lagi.'; return; }
+    localStorage.setItem('asm_fb_last', String(Date.now()));
+    const m = { cat, text, contact, v: GAME_VERSION, dev: device57(), at: Date.now() };
+    $('#fbsend').disabled = true; let ok = false; try { ok = await fbSend57(m); } catch (e) { ok = false; }
+    if (!ok) { FB57.q.push(m); fbSaveQ57(); }
+    try { const mine = JSON.parse(localStorage.getItem('asm_fb_mine') || '[]'); mine.unshift({ ...m, sent: ok }); localStorage.setItem('asm_fb_mine', JSON.stringify(mine.slice(0, 20))); } catch (e) {}
+    SFX.ok(); modal(`<h2>${ok ? '✅ Terima kasih!' : '📥 Tersimpan'}</h2><p>${ok ? 'Saran/keluhanmu sudah terkirim ke pengembang.' : 'Pesanmu disimpan di HP dan akan dikirim otomatis saat online & masuk akun email.'}</p><div class="row end"><button class="btn" id="x">Oke</button></div>`); bindClose();
+  };
+}
+function openFeedbackDev57() {
+  modal(`<h2>🛠️ Kotak Masuk Saran (dev)</h2><div class="demo">Aturan Firestore <b>reports</b> saat ini melarang siapa pun membaca laporan dari aplikasi (read: false), termasuk dev. Buka <b>Firebase Console → Firestore → reports</b>, filter <b>chatId == "feedback57"</b>. Kalau mau dibaca di dalam game, rules perlu diubah (izin baca reports untuk dev) — belum dipublikasikan.</div>
+    <h3>Kiriman dari perangkat ini</h3><div id="fbmine" class="muted">memuat…</div><h3>Antrean belum terkirim: ${FB57.q.length}</h3>
+    <div class="row end"><button class="btn sec" id="fbback">← Kembali</button>${closeBtn()}</div>`);
+  let mine = []; try { mine = JSON.parse(localStorage.getItem('asm_fb_mine') || '[]'); } catch (e) {}
+  $('#fbmine').innerHTML = mine.length ? mine.map(m => `<div class="card small"><b>${esc(m.cat)}</b> · ${new Date(m.at).toLocaleString('id-ID')} · ${m.sent ? '✅ terkirim' : '📥 antre'}<br>${esc(m.text)}${m.contact ? ' <span class="muted">(' + esc(m.contact) + ')</span>' : ''}</div>`).join('') : 'Belum ada.';
+  $('#fbback').onclick = openFeedback57; bindClose();
+}
+// ---------- 4. KANTOR PUSAT HIDUP ----------
+const HQ57 = { raf: 0, staff: [], coins: [], parts: [], last: 0, tap: 0 };
+const OFFICE_UPS = [['tanaman', '🪴', 'Tanaman Hias', 300000, 'Suasana kantor lebih adem. Moral +1/hari.'], ['kopi', '☕', 'Mesin Kopi', 800000, 'Staf lebih semangat! Peluang misi kantor naik.'], ['tv', '📺', 'TV Pasar', 1500000, 'Lihat berita pasar fiktif di layar.'], ['sofa', '🛋️', 'Sofa Tamu', 2500000, 'Tamu penting betah, peluang kunjungan naik.'], ['galeri', '🖼️', 'Galeri Prestasi', 5000000, 'Piala tampil lebih megah.'], ['air', '⛲', 'Air Mancur Lobi', 12000000, 'Kantor pusat berkelas!']];
+const hq57 = () => { const H0 = HQ(); return (H0.o57 = Object.assign({ up: [], meet: '', visits: 0 }, H0.o57 || {})); };
+function trophies57() {
+  const H0 = HQ(), br = Object.keys(H0.br).filter(id => H0.br[id].open).length, t = [];
+  t.push({ i: '🌱', n: 'Apotek Pertama', ok: true });
+  t.push({ i: '🏬', n: 'Cabang Pertama', ok: br >= 2 });
+  t.push({ i: '🏙️', n: '3 Cabang', ok: br >= 4 });
+  t.push({ i: '⭐', n: 'Level 10', ok: S.level >= 10 });
+  t.push({ i: '💎', n: 'Level 20', ok: S.level >= 20 });
+  t.push({ i: '😊', n: 'Reputasi 90', ok: S.rep >= 90 });
+  t.push({ i: '🔥', n: 'Combo 10', ok: (S.best56 || 0) >= 10 });
+  t.push({ i: '💊', n: 'Layani 500', ok: (S.totalServed || 0) >= 500 });
+  t.push({ i: '🏎️', n: 'Kolektor Mewah', ok: (H0.lux || []).length >= 1 });
+  t.push({ i: '📚', n: 'Album Lengkap', ok: albumCount57() >= ALBUM57.length });
+  return t;
+}
+const MEET57 = [
+  ['Kopi gratis untuk pelanggan pagi?', [['Setuju (+pelanggan ceria)', 150000, 1], ['Nanti dulu', 0, 0]]],
+  ['Staf minta musik di apotek.', [['Putar lagu santai', -50000, 2], ['Tetap tenang', 0, -1]]],
+  ['Ada tawaran diskon dari pemasok vitamin.', [['Ambil! (+stok vitamin)', 250000, 0], ['Tolak', 0, 0]]],
+  ['Ide: lomba cuci tangan untuk anak-anak.', [['Danai lomba', -100000, 3], ['Lewati', 0, 0]]],
+  ['Kurir langganan minta tambahan armada.', [['Beri bonus kurir', -80000, 1], ['Belum perlu', 0, 0]]]
+];
+function hqOffice57() {
+  const o = hq57(), today = wibDate(), tr = trophies57(), got = tr.filter(t => t.ok).length, meetDone = o.meet === today;
+  const ups = o.up || [];
+  return `<div class="hq57"><canvas id="hqcv57" width="1120" height="300"></canvas>
+    <div class="hq57bar"><span class="ptag">🏆 Piala ${got}/${tr.length}</span><span class="ptag">🏬 ${Object.keys(HQ().br).filter(id => HQ().br[id].open).length} toko</span><span class="ptag">😊 Moral ${HQ().morale}</span><span class="muted" style="font-size:12px">👆 Ketuk koin & staf di kantor!</span></div></div>
+  <div class="hq57acts">
+    <div class="card hq57c"><b>📋 Rapat Pagi</b><br><span class="muted" style="font-size:12px">${meetDone ? 'Sudah rapat hari ini. Besok ada topik baru!' : 'Satu keputusan kecil tiap hari.'}</span><div class="row"><button class="btn small ${meetDone ? 'sec' : 'gold'}" id="hqmeet" ${meetDone ? 'disabled' : ''}>${meetDone ? '✅ Selesai' : 'Mulai rapat'}</button></div></div>
+    <div class="card hq57c"><b>🎡 Roda Harian</b><br><span class="muted" style="font-size:12px">Putar gratis 1× sehari.</span><div class="row"><button class="btn small" id="hqspin">Putar</button></div></div>
+    <div class="card hq57c"><b>🎯 Misi</b><br><span class="muted" style="font-size:12px">Harian & mingguan + streak.</span><div class="row"><button class="btn small" id="hqmis">Lihat misi</button></div></div>
+    <div class="card hq57c"><b>📚 Album Koleksi</b><br><span class="muted" style="font-size:12px">${albumCount57()}/${ALBUM57.length} stiker pelanggan.</span><div class="row"><button class="btn small" id="hqalb">Buka album</button></div></div>
+  </div>
+  <h3 style="margin:8px 0 4px">🏆 Lemari Piala</h3><div class="troph57">${tr.map(t => `<span class="tr57 ${t.ok ? 'ok' : ''}" title="${t.n}">${t.ok ? t.i : '❔'}<small>${t.n}</small></span>`).join('')}</div>
+  <h3 style="margin:8px 0 4px">🛋️ Dekorasi Kantor</h3><div class="grid">${OFFICE_UPS.map(([id, i, n, c, d]) => { const own = ups.includes(id); return `<div class="card row"><span style="font-size:30px">${i}</span><div style="flex:1"><b>${n}</b> ${own ? '<span class="ptag ok">terpasang</span>' : ''}<br><span class="muted" style="font-size:12px">${d}</span></div>${own ? '' : `<button class="btn small" data-hq57="${id}" ${S.cash < c ? 'disabled' : ''}>${rpShort(c)}</button>`}</div>`; }).join('')}</div>`;
+}
+function hqBind57() {
+  if ($('#hqmeet')) $('#hqmeet').onclick = () => hqMeet57();
+  if ($('#hqspin')) $('#hqspin').onclick = () => openSpin57(() => openHQ('kantor'));
+  if ($('#hqmis')) $('#hqmis').onclick = () => openMissions57();
+  if ($('#hqalb')) $('#hqalb').onclick = () => openAlbum57();
+  $$('[data-hq57]').forEach(b => b.onclick = () => { const u = OFFICE_UPS.find(x => x[0] === b.dataset.hq57); if (!u) return; if (S.cash < u[3]) return SFX.err(); S.cash -= u[3]; hq57().up.push(u[0]); save(); SFX.level(); openHQ('kantor'); });
+  hqAnim57();
+}
+function hqMeet57() {
+  const o = hq57(), today = wibDate(); if (o.meet === today) return;
+  const m = MEET57[(S.day + S.level) % MEET57.length];
+  modal(`<h2>📋 Rapat Pagi</h2><div class="card"><b>${m[0]}</b></div><div class="row">${m[1].map((c, i) => `<button class="btn ${i ? 'sec' : ''}" data-meet="${i}">${c[0]}${c[1] ? ` <small>(${c[1] > 0 ? '+' : '−'}${rpShort(Math.abs(c[1]))})</small>` : ''}</button>`).join('')}</div>`);
+  $$('[data-meet]').forEach(b => b.onclick = () => { const c = m[1][+b.dataset.meet]; if (c[1] < 0 && S.cash < -c[1]) return SFX.err(); S.cash += c[1]; HQ().morale = Math.max(0, Math.min(100, HQ().morale + c[2])); const bonus = 50000 + S.level * 5000; S.cash += bonus; o.meet = today; save(); SFX.ok(); confetti56();
+    modal(`<h2>✅ Keputusan dicatat</h2><p>${c[0]}${c[1] ? ` · kas ${c[1] > 0 ? '+' : '−'}${rp(Math.abs(c[1]))}` : ''}${c[2] ? ` · moral ${c[2] > 0 ? '+' : ''}${c[2]}` : ''}<br>Tunjangan rapat: <b>+${rp(bonus)}</b></p><div class="row end"><button class="btn" id="mq">Kembali ke kantor</button></div>`); $('#mq').onclick = () => { closeModal(); openHQ('kantor'); }; });
+}
+function hqAnim57() {
+  cancelAnimationFrame(HQ57.raf); const cvv = $('#hqcv57'); if (!cvv) return; const g = cvv.getContext('2d'), Wd = cvv.width, Hd = cvv.height;
+  if (!HQ57.staff.length) HQ57.staff = [['🧑‍💼', 0.2, 40], ['👩‍⚕️', 0.55, -32], ['🧑‍🔧', 0.8, 26], ['🐦', 0.4, 50]].map(([e, x, v], i) => ({ e, x: x * Wd, v, ph: i }));
+  const o = hq57(), ups = o.up || [], tr = trophies57().filter(t => t.ok).length;
+  const onTap = ev => {
+    const r = cvv.getBoundingClientRect(), x = (ev.clientX - r.left) * Wd / r.width, y = (ev.clientY - r.top) * Hd / r.height;
+    const ci = HQ57.coins.findIndex(c => Math.hypot(c.x - x, c.y - y) < 26);
+    if (ci >= 0) { const c = HQ57.coins.splice(ci, 1)[0]; const amt = 5000 + S.level * 1000; S.cash += amt; SFX.ding(); HQ57.parts.push({ x: c.x, y: c.y, t: 0, txt: '+' + rpShort(amt) }); save(); return; }
+    const s = HQ57.staff.find(s => Math.hypot(s.x - x, s.y - y) < 40);
+    if (s) { SFX.pop(); HQ57.parts.push({ x: s.x, y: s.y - 50, t: 0, txt: pick(['Semangat, Bos! 💪', 'Kopi dulu? ☕', 'Hari ini ramai!', 'Siap, Pak! 🫡', 'Cuit! 🐦']) }); if (s.e !== '🐦' && Math.random() < 0.3) HQ57.coins.push({ x: s.x + 30, y: Hd - 40, t: 0 }); }
+  };
+  cvv.onpointerdown = onTap;
+  HQ57.last = performance.now();
+  const frame = now => {
+    if (!document.body.contains(cvv) || $('#modal').classList.contains('hidden')) return;
+    const dt = Math.min(0.05, (now - HQ57.last) / 1000); HQ57.last = now; const t = now / 1000;
+    // dinding & lantai
+    const wg = g.createLinearGradient(0, 0, 0, Hd); wg.addColorStop(0, '#e8f5ef'); wg.addColorStop(0.7, '#d3ebe1'); g.fillStyle = wg; g.fillRect(0, 0, Wd, Hd);
+    g.fillStyle = '#bcaaa4'; g.fillRect(0, Hd * 0.72, Wd, Hd * 0.28); g.fillStyle = 'rgba(255,255,255,.25)'; for (let x = 0; x < Wd; x += 60) g.fillRect(x, Hd * 0.72, 2, Hd * 0.28);
+    // jendela kota dengan awan & mobil lewat
+    rr(g, 40, 24, 250, 150, 10, '#b3e5fc'); g.save(); g.beginPath(); g.rect(44, 28, 242, 142); g.clip();
+    g.fillStyle = '#fff'; for (let i = 0; i < 3; i++) { const cx = 50 + ((t * 14 + i * 90) % 260); g.beginPath(); g.ellipse(cx, 60 + i * 10, 26, 10, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#90a4ae'; [60, 110, 160, 215, 255].forEach((x, i) => g.fillRect(x, 110 - (i % 3) * 18, 34, 70));
+    g.fillStyle = '#ffd54f'; const carx = 44 + ((t * 60) % 250); g.fillRect(carx, 160, 22, 9); g.restore();
+    g.strokeStyle = '#6d4c41'; g.lineWidth = 6; g.strokeRect(40, 24, 250, 150); g.beginPath(); g.moveTo(165, 24); g.lineTo(165, 174); g.stroke();
+    // logo
+    g.fillStyle = '#0b7a5a'; g.font = '900 26px Nunito,sans-serif'; g.textAlign = 'left'; g.fillText('🏛️ KANTOR PUSAT', 320, 58);
+    g.font = '700 15px Nunito,sans-serif'; g.fillStyle = '#4f6f66'; g.fillText(String(S.apotekName || 'Apotek Sehat Mart').slice(0, 28), 322, 80);
+    // jam dinding
+    const ccx = 640, ccy = 70; g.fillStyle = '#fff'; g.beginPath(); g.arc(ccx, ccy, 30, 0, 7); g.fill(); g.strokeStyle = '#37474f'; g.lineWidth = 4; g.stroke();
+    const d = new Date(), sa = d.getSeconds() / 60 * Math.PI * 2, ma = (d.getMinutes() + d.getSeconds() / 60) / 60 * Math.PI * 2, ha = ((d.getHours() % 12) + d.getMinutes() / 60) / 12 * Math.PI * 2;
+    [[ha, 16, 3], [ma, 23, 2.5], [sa, 26, 1.5]].forEach(([a, l, w]) => { g.strokeStyle = w < 2 ? '#e53935' : '#37474f'; g.lineWidth = w; g.beginPath(); g.moveTo(ccx, ccy); g.lineTo(ccx + Math.sin(a) * l, ccy - Math.cos(a) * l); g.stroke(); });
+    // lemari piala (tumbuh)
+    rr(g, 720, 40, 370, 170, 10, '#5d4037'); rr(g, 728, 48, 354, 154, 8, ups.includes('galeri') ? '#fff8e1' : '#efebe9');
+    g.fillStyle = '#8d6e63'; g.fillRect(728, 124, 354, 5); g.fillRect(728, 196, 354, 5);
+    const icons = trophies57(); for (let i = 0; i < icons.length; i++) { const col = i % 5, row = Math.floor(i / 5), x = 762 + col * 70, y = row ? 190 : 118; if (!icons[i].ok) { g.globalAlpha = 0.18; } const bob = icons[i].ok ? Math.sin(t * 2 + i) * 2 : 0; emoji(g, icons[i].ok ? icons[i].i : '❔', x, y - 18 + bob, 30 + Math.min(10, tr)); if (icons[i].ok) { g.fillStyle = 'rgba(255,213,79,.35)'; g.beginPath(); g.arc(x, y - 18, 22 + Math.sin(t * 3 + i) * 3, 0, 7); g.fill(); } g.globalAlpha = 1; }
+    // dekorasi
+    if (ups.includes('tanaman')) { emoji(g, '🪴', 318, Hd - 52, 54); }
+    if (ups.includes('kopi')) { rr(g, 520, Hd - 110, 60, 60, 8, '#6d4c41'); emoji(g, '☕', 550, Hd - 80, 30); g.fillStyle = 'rgba(255,255,255,.7)'; for (let i = 0; i < 3; i++) { const yy = Hd - 116 - ((t * 18 + i * 12) % 36); g.beginPath(); g.arc(544 + i * 7, yy, 3, 0, 7); g.fill(); } }
+    if (ups.includes('tv')) { rr(g, 330, 100, 170, 96, 8, '#263238'); g.fillStyle = '#a5d6a7'; g.font = '800 13px Nunito,sans-serif'; g.fillText('📈 PASAR FIKTIF', 342, 124); g.strokeStyle = '#69f0ae'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 16; i++) { const x = 340 + i * 10, y = 165 - Math.sin(i * 0.8 + t) * 12 - i; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+    if (ups.includes('sofa')) { emoji(g, '🛋️', 440, Hd - 50, 64); }
+    if (ups.includes('air')) { emoji(g, '⛲', 680, Hd - 46, 56); }
+    // meja kerja
+    rr(g, 380, Hd - 78, 120, 16, 4, '#8d6e63'); g.fillStyle = '#6d4c41'; g.fillRect(388, Hd - 62, 8, 30); g.fillRect(484, Hd - 62, 8, 30); emoji(g, '💻', 440, Hd - 92, 28);
+    // staf berjalan
+    HQ57.staff.forEach(s => {
+      if (s.e === '🐦') { s.x = 300 + ((t * 40) % 760); s.y = 120 + Math.sin(t * 3) * 18; emoji(g, '🐦', s.x, s.y, 30); return; }
+      s.x += s.v * dt; if (s.x > Wd - 30) { s.x = Wd - 30; s.v = -Math.abs(s.v); } if (s.x < 30) { s.x = 30; s.v = Math.abs(s.v); }
+      s.y = Hd - 36; const bob = Math.abs(Math.sin(t * 6 + s.ph)) * 4;
+      g.fillStyle = 'rgba(0,0,0,.15)'; g.beginPath(); g.ellipse(s.x, s.y + 20, 18, 5, 0, 0, 7); g.fill();
+      g.save(); g.globalAlpha = 1; g.fillStyle = "#000"; if (s.v < 0) { g.translate(s.x, 0); g.scale(-1, 1); g.translate(-s.x, 0); } emoji(g, s.e, s.x, s.y - bob, 46); g.restore();
+    });
+    // koin muncul sesekali
+    if (HQ57.coins.length < 3 && Math.random() < dt * 0.35) HQ57.coins.push({ x: 60 + Math.random() * (Wd - 120), y: Hd - 40, t: 0 });
+    HQ57.coins.forEach(c => { c.t += dt; const b = Math.abs(Math.sin(c.t * 4)) * 6; emoji(g, '🪙', c.x, c.y - b, 30); });
+    HQ57.coins = HQ57.coins.filter(c => c.t < 14);
+    HQ57.parts.forEach(p => { p.t += dt; g.globalAlpha = Math.max(0, 1 - p.t / 1.6); g.font = '900 18px Nunito,sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#fff'; g.strokeText(p.txt, p.x, p.y - p.t * 30); g.fillStyle = '#e65100'; g.fillText(p.txt, p.x, p.y - p.t * 30); g.globalAlpha = 1; });
+    HQ57.parts = HQ57.parts.filter(p => p.t < 1.6);
+    HQ57.raf = requestAnimationFrame(frame);
+  };
+  HQ57.raf = requestAnimationFrame(frame);
+}
+const openHQOld57 = openHQ;
+openHQ = function (tab = 'ringkas', sel = null) {
+  if (tab !== 'kantor') { cancelAnimationFrame(HQ57.raf); return openHQOld57(tab, sel); }
+  if (!unlocked56('hq')) return lockMsg56('hq');
+  const H0 = HQ(); if (H0.cer) { const cid = H0.cer; H0.cer = null; save(); return ceremony(cid); }
+  hqTab = 'kantor';
+  const tabs = [['kantor', '🏢 Kantor'], ['ringkas', '📊 Ringkasan'], ['cabang', '🗺️ Cabang'], ['keuangan', '💰 Keuangan'], ['usaha', '🏭 Usaha & Program'], ['event', '🎪 Event & Tender'], ['ipo', '📈 IPO & Saham']].filter(([k]) => k === 'kantor' || unlocked56('hq_' + k));
+  modal(`<h2>🏛️ Kantor Pusat <span class="muted" style="font-size:14px">· 💰 ${rp(S.cash)} · 💎 ${S.diamonds.toLocaleString('id-ID')}</span></h2><div class="tabs wrap">${tabs.map(([k, l]) => `<button class="btn small ${k === 'kantor' ? '' : 'sec'}" data-hq="${k}">${l}</button>`).join('')}</div>${hqOffice57()}<div class="row end">${closeBtn()}</div>`, true);
+  $$('[data-hq]').forEach(b => b.onclick = () => openHQ(b.dataset.hq, null));
+  bindClose(); hqBind57();
+};
+// tombol HQ di toolbar membuka kantor yang hidup
+$$('#toolbar button').forEach(b => { if (b.dataset.act === 'hq') b.onclick = () => { SFX.click(); openHQ('kantor'); }; });
+// ---------- 5. MEKANIK SERU ----------
+// 5a. Roda harian (gratis 1x/hari; 💎 hanya hadiah sangat langka: 0,8%)
+const WHEEL57 = [
+  { l: 'Rp50rb', cash: 50000, c: '#ffcc80' }, { l: 'Rp150rb', cash: 150000, c: '#80cbc4' }, { l: '+30 XP', xp: 30, c: '#90caf9' }, { l: 'Rp300rb', cash: 300000, c: '#a5d6a7' },
+  { l: '🎁 Kotak', box: 1, c: '#ce93d8' }, { l: 'Rp100rb', cash: 100000, c: '#fff59d' }, { l: 'Rp500rb', cash: 500000, c: '#ef9a9a' }, { l: '💎 1', dia: 1, c: '#ffe082' }
+];
+const WHEELW57 = [22, 14, 18, 8, 12, 18, 7.2, 0.8];
+function spinReady57() { return F57().spin !== wibDate(); }
+function openSpin57(back) {
+  const ready = spinReady57();
+  modal(`<h2>🎡 Roda Harian</h2><p class="muted">Gratis 1× sehari. Tanpa uang sungguhan. 💎 sangat langka.</p><div class="wheel57wrap"><div class="pin57">🔻</div><canvas id="wheel57" width="320" height="320"></canvas></div>
+    <div id="spinres" class="center" style="min-height:28px;font-weight:800"></div>
+    <div class="row end">${back ? '<button class="btn sec" id="spback">← Kembali</button>' : ''}<button class="btn sec" id="x">Tutup</button><button class="btn gold" id="spgo" ${ready ? '' : 'disabled'}>${ready ? '🎡 PUTAR!' : 'Sudah diputar hari ini'}</button></div>`);
+  const c = $('#wheel57'), g = c.getContext('2d'); let ang = 0;
+  const draw = () => { g.clearRect(0, 0, 320, 320); const n = WHEEL57.length; g.save(); g.translate(160, 160); g.rotate(ang); for (let i = 0; i < n; i++) { g.beginPath(); g.moveTo(0, 0); g.fillStyle = WHEEL57[i].c; g.arc(0, 0, 150, i * 2 * Math.PI / n - Math.PI / 2, (i + 1) * 2 * Math.PI / n - Math.PI / 2); g.fill(); g.save(); g.rotate((i + 0.5) * 2 * Math.PI / n - Math.PI / 2); g.fillStyle = '#3e2723'; g.font = '900 16px Nunito,sans-serif'; g.textAlign = 'right'; g.fillText(WHEEL57[i].l, 140, 5); g.restore(); } g.beginPath(); g.arc(0, 0, 26, 0, 7); g.fillStyle = '#0b7a5a'; g.fill(); g.restore(); g.lineWidth = 8; g.strokeStyle = '#0b7a5a'; g.beginPath(); g.arc(160, 160, 152, 0, 7); g.stroke(); };
+  draw(); bindClose(); if (back && $('#spback')) $('#spback').onclick = back;
+  $('#spgo').onclick = () => {
+    if (!spinReady57()) return; $('#spgo').disabled = true; F57().spin = wibDate(); save();
+    let r = Math.random() * 100, idx = 0; for (let i = 0; i < WHEELW57.length; i++) { r -= WHEELW57[i]; if (r <= 0) { idx = i; break; } }
+    const n = WHEEL57.length, seg = 2 * Math.PI / n, target = Math.PI * 2 * 6 - (idx + 0.5) * seg, t0 = performance.now(), dur = 3800; let tick = 0;
+    const step = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3); ang = target * e; draw(); if (Math.floor(ang / seg) !== tick) { tick = Math.floor(ang / seg); tone(900, 0.03, 'square', 0.05); } if (p < 1) return requestAnimationFrame(step); prize57(WHEEL57[idx]); };
+    requestAnimationFrame(step);
+  };
+}
+function prize57(pz) {
+  let txt = '';
+  if (pz.cash) { S.cash += pz.cash; txt = '+' + rp(pz.cash); }
+  if (pz.xp) { addXP(pz.xp); txt = '+' + pz.xp + ' XP'; }
+  if (pz.dia) { S.diamonds += pz.dia; txt = '+' + pz.dia + ' 💎 (langka!)'; }
+  if (pz.box) { const b = openBox57(); txt = 'Kotak Misteri: ' + b; }
+  save(); SFX.level(); confetti56(); const r = $('#spinres'); if (r) r.textContent = '🎉 ' + txt; float(640, 260, '🎡 ' + txt, '#7b1fa2');
+  const b = $('#spgo'); if (b) b.textContent = 'Sudah diputar hari ini';
+}
+function openBox57() { const r = Math.random(); if (r < 0.55) { const c = 80000 + Math.round(Math.random() * 12) * 10000; S.cash += c; return '+' + rp(c); } if (r < 0.9) { addXP(40); return '+40 XP'; } if (r < 0.985) { S.cash += 750000; return '+Rp750.000 🤩'; } S.diamonds += 1; return '+1 💎 (super langka!)'; }
+// 5b. Album koleksi stiker pelanggan
+const ALBUM57 = [
+  ['biasa', '🙂', 'Pembeli Biasa'], ['rx', '📄', 'Pasien Resep'], ['sw', '💬', 'Pasien Curhat'], ['rujuk', '🏥', 'Perujuk Bijak'], ['vip', '🌟', 'Pelanggan VIP'], ['sultan', '👑', 'Sultan'],
+  ['boss', '🤑', 'Bos Inspektur Dadakan'], ['ceria', '😄', 'Pelanggan Ceria'], ['lucu', '🤣', 'Pelanggan Ngakak'], ['marah', '😤', 'Pelanggan Geregetan'], ['member', '💳', 'Member Setia'], ['combo5', '🔥', 'Combo x5'], ['combo10', '🌋', 'Combo x10'], ['anak', '🧒', 'Anak Kecil'], ['kakek', '👴', 'Kakek Bijak'], ['nenek', '👵', 'Nenek Ramah'], ['hamil', '🤰', 'Ibu Hamil'], ['bayi', '👶', 'Mama & Bayi'], ['ojol', '🛵', 'Abang Ojol'], ['hujan', '🌧️', 'Pembeli Kehujanan'], ['panas', '🥵', 'Pembeli Kepanasan'], ['malam', '🌙', 'Pembeli Sore'], ['online', '📦', 'Pembeli Online'], ['misi', '🎯', 'Pemburu Misi']
+];
+const ALB57 = () => (F57().alb = F57().alb || {});
+const albumCount57 = () => S && S.f57 ? ALBUM57.filter(a => ALB57()[a[0]]).length : 0;
+function albumGet57(id) {
+  if (!S || !S.f57 && !S) return; const A0 = ALB57(); if (A0[id]) return; const d = ALBUM57.find(a => a[0] === id); if (!d) return; A0[id] = 1;
+  toast56(`📚 Stiker baru: ${d[1]} <b>${d[2]}</b> (${albumCount57()}/${ALBUM57.length})`, 3500); SFX.chime();
+  const n = albumCount57(); if (n % 6 === 0) { const c = n * 50000; S.cash += c; setTimeout(() => { toast56(`📚 ${n} stiker! Hadiah koleksi +${rp(c)}`, 4500); confetti56(); }, 1200); }
+}
+function openAlbum57() {
+  const A0 = ALB57();
+  modal(`<h2>📚 Album Koleksi ${albumCount57()}/${ALBUM57.length}</h2><p class="muted">Kumpulkan stiker dengan melayani berbagai pelanggan & kejadian seru. Tiap 6 stiker = hadiah kas.</p>
+    <div class="alb57">${ALBUM57.map(([id, i, n]) => `<div class="albc ${A0[id] ? 'got' : ''}"><span>${A0[id] ? i : '❔'}</span><small>${A0[id] ? n : '???'}</small></div>`).join('')}</div><div class="row end">${closeBtn()}</div>`); bindClose();
+}
+// 5c. Misi harian & mingguan + streak
+const DM57 = [['serve', '🧾 Layani 15 pelanggan', 15, 120000], ['rx', '📄 Resep tepat 3×', 3, 100000], ['combo', '🔥 Capai combo x5', 5, 150000], ['happy', '😄 Buat 8 pelanggan senang', 8, 100000]];
+const WM57 = [['serve', '🧾 Layani 120 pelanggan', 120, 800000], ['rx', '📄 Resep tepat 20×', 20, 600000], ['spin', '🎡 Putar roda 5×', 5, 500000]];
+const MS57 = () => { const f = F57(); f.ms = f.ms || {}; const m = f.ms, today = wibDate(), wk = weekKey57();
+  if (m.d !== today) { const y = prevDate(today); m.streak = m.d === y && m.allDone ? (m.streak || 0) + 1 : (m.d ? 0 : m.streak || 0); m.d = today; m.p = {}; m.claimed = {}; m.allDone = false; m.bonus = false; }
+  if (m.wk !== wk) { m.wk = wk; m.wp = {}; m.wclaimed = {}; }
+  m.p = m.p || {}; m.claimed = m.claimed || {}; m.wp = m.wp || {}; m.wclaimed = m.wclaimed || {}; return m; };
+function weekKey57() { const d = new Date(wibDate() + 'T00:00:00Z'); const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day); return d.toISOString().slice(0, 10); }
+function msAdd57(k, n = 1) { if (!S || !S.f57 && !S) return; const m = MS57(); m.p[k] = (m.p[k] || 0) + n; m.wp[k] = (m.wp[k] || 0) + n; if (k === 'combo') { m.p.combo = Math.max(m.p.combo, n); } }
+function openMissions57() {
+  const m = MS57();
+  const row = (arr, prog, cl, pre) => arr.map(([k, t, n, r]) => { const p = Math.min(n, prog[k] || 0), done = p >= n, got = cl[k]; return `<div class="card row"><div style="flex:1"><b>${got ? '✅' : done ? '🎁' : '⬜'} ${t}</b><div class="hbar wide"><div style="width:${p / n * 100}%"></div></div><span class="muted" style="font-size:12px">${p}/${n} · hadiah ${rp(r)}</span></div><button class="btn small ${done && !got ? 'gold' : 'sec'}" data-ms="${pre}${k}" ${done && !got ? '' : 'disabled'}>${got ? 'Diambil' : 'Ambil'}</button></div>`; }).join('');
+  const allDone = DM57.every(([k, , n]) => (m.p[k] || 0) >= n);
+  modal(`<h2>🎯 Misi</h2><div class="row"><span class="ptag">🔥 Streak ${m.streak || 0} hari</span><span class="muted" style="font-size:12px">Selesaikan semua misi harian berturut-turut untuk bonus streak.</span></div>
+    <h3>📅 Harian</h3>${row(DM57, m.p, m.claimed, 'd:')}
+    ${allDone && !m.bonus ? `<div class="card row"><div style="flex:1"><b>🌟 Bonus semua misi harian</b> +${rp(200000 + (m.streak || 0) * 50000)} (streak ${(m.streak || 0) + 1})</div><button class="btn gold small" id="msbonus">Ambil</button></div>` : ''}
+    <h3>🗓️ Mingguan</h3>${row(WM57, m.wp, m.wclaimed, 'w:')}<div class="row end">${closeBtn()}</div>`);
+  $$('[data-ms]').forEach(b => b.onclick = () => { const [pre, k] = b.dataset.ms.split(':'); const arr = pre === 'd' ? DM57 : WM57, prog = pre === 'd' ? m.p : m.wp, cl = pre === 'd' ? m.claimed : m.wclaimed; const it = arr.find(x => x[0] === k); if (!it || cl[k] || (prog[k] || 0) < it[2]) return; cl[k] = 1; S.cash += it[3]; SFX.level(); confetti56(); albumGet57('misi'); save(); openMissions57(); });
+  if ($('#msbonus')) $('#msbonus').onclick = () => { m.bonus = true; m.allDone = true; const c = 200000 + (m.streak || 0) * 50000; S.cash += c; m.streak = (m.streak || 0) + 1; SFX.level(); confetti56(); save(); openMissions57(); };
+  bindClose();
+}
+function missionsReady57() { if (!S || !S.f57 && !S) return 0; const m = MS57(); return DM57.filter(([k, , n]) => (m.p[k] || 0) >= n && !m.claimed[k]).length + WM57.filter(([k, , n]) => (m.wp[k] || 0) >= n && !m.wclaimed[k]).length + (DM57.every(([k, , n]) => (m.p[k] || 0) >= n) && !m.bonus ? 1 : 0); }
+// 5d. Event waktu terbatas (akhir pekan) — bonus omset kecil
+function weekend57() { const d = new Date(wibDate() + 'T00:00:00Z').getUTCDay(); return d === 0 || d === 6; }
+const earnOld57 = earn;
+earn = function (n, x, y) { if (weekend57() && n > 0) n = Math.round(n * 1.1); return earnOld57(n, x, y); };
+// 5e. Emote pelanggan + bos pelanggan
+const EMO_OK = ['😍', '🥰', '😄', '🤩', '👍', '💚'], EMO_BAD = ['😤', '😠', '🙄', '😒'];
+const spawnOld57 = spawnCustomer;
+spawnCustomer = function (...a) { const n0 = customers ? customers.length : 0; const r = spawnOld57.apply(this, a); try { if (customers && customers.length > n0) { const c = customers[customers.length - 1]; if (S.level >= 3 && !c.sultan && Math.random() < 0.05) { c.boss57 = true; c.maxPatience = (c.maxPatience || 30) * 1.3; float(640, 200, '🤑 BOS INSPEKTUR DADAKAN datang! Layani sempurna = bonus besar', '#6a1b9a'); } } } catch (e) {} return r; };
+const rateOld57 = rate;
+rate = function (stars, c, tag) {
+  rateOld57(stars, c, tag);
+  try {
+    if (!c) return; c.emo57 = { e: stars >= 4 ? pick(EMO_OK) : stars <= 2 ? pick(EMO_BAD) : pick(['🙂', '😐']), t: performance.now() };
+    if (stars >= 4) { msAdd57('happy'); albumGet57('ceria'); if (c.emo57.e === '😄') albumGet57('lucu'); } else if (stars <= 2) albumGet57('marah');
+    albumGet57(c.type === 'rx' ? 'rx' : c.type === 'sw' ? 'sw' : 'biasa'); if (tag === 'rujuk_ok') albumGet57('rujuk');
+    if (c.vip) albumGet57('vip'); if (c.sultan) albumGet57('sultan'); if (c.member) albumGet57('member');
+    const lt = c.look && c.look.type; if (['anak', 'kakek', 'nenek', 'hamil'].includes(lt)) albumGet57(lt); if (lt === 'ibu_bayi') albumGet57('bayi');
+    if (day && day.weather && /hujan|badai/.test(day.weather)) albumGet57('hujan'); if (day && day.weather === 'panas') albumGet57('panas'); if (day && day.t > (day.len || 600) * 0.7) albumGet57('malam');
+    msAdd57('serve'); if (tag === 'rx_ok') msAdd57('rx');
+    const cb = J56.combo; if (cb > 0) msAdd57('combo', cb); if (cb >= 5) albumGet57('combo5'); if (cb >= 10) albumGet57('combo10');
+    if (c.boss57 && stars >= 4) { const b = 150000 + S.level * 20000; S.cash += b; albumGet57('boss'); confetti56(); SFX.level(); float(c.x, c.y - 190, `🤑 Bos puas! Bonus +${rp(b)}`, '#6a1b9a'); }
+    else if (c.boss57) float(c.x, c.y - 190, '🤑 Bos kurang puas… lain kali!', '#6a1b9a');
+  } catch (e) {}
+};
+const drawCustomerOld57 = drawCustomer;
+drawCustomer = function (c) {
+  drawCustomerOld57(c);
+  try {
+    if (c.boss57) { emoji(ctx, '🤑', c.x, c.y - 118, 26); ctx.fillStyle = '#6a1b9a'; ctx.font = '900 11px Nunito,sans-serif'; ctx.textAlign = 'center'; ctx.fillText('BOS', c.x, c.y - 136); }
+    if (c.emo57) { const age = (performance.now() - c.emo57.t) / 1800; if (age < 1) { ctx.save(); ctx.globalAlpha = 1 - age * age; const y = c.y - 100 - age * 30; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x + 26, y, 18, 0, 7); ctx.fill(); ctx.strokeStyle = '#cfd8dc'; ctx.lineWidth = 2; ctx.stroke(); emoji(ctx, c.emo57.e, c.x + 26, y + 1, 22); ctx.restore(); } }
+  } catch (e) {}
+};
+// 5f. Maskot Punai menyapa & popup hasil offline dibuat meriah
+let mascot57T = 40;
+function mascot57(dt) {
+  mascot57T -= dt; if (mascot57T > 0 || !$('#modal').classList.contains('hidden') || !S) return; mascot57T = 150 + Math.random() * 90;
+  const lines = ['🐦 Punai: Semangat terus, Bos!', '🐦 Punai: Jangan lupa isi stok ya~', '🐦 Punai: Senyum itu gratis, lho!', '🐦 Punai: Combo terus, biar cuan!', '🐦 Punai: Cuit! Ada misi yang bisa diambil?'];
+  const ready = missionsReady57(); toast56(ready ? `🐦 Punai: Ada ${ready} hadiah misi menunggu! Buka ☰ Lainnya → 🎯 Misi` : pick(lines), 5000);
+}
+const offlineOld57 = offlineModal;
+offlineModal = function (o, next) {
+  offlineOld57(o, next); try { const box = $('#mbox .card.center'); if (box && o.gain > 0) { box.insertAdjacentHTML('afterbegin', '<div class="off57">🐦💰✨</div>'); confetti56(); SFX.level(); } const ok = $('#ok'); if (ok && o.gain > 0) ok.textContent = '💰 Ambil hasil!'; } catch (e) {}
+};
+// ---------- menu & tombol terapung fun ----------
+menuGrid56 = function () {
+  const T = [['seru', '🎪', 'Seru'], ['coin', '🪙', 'Meme Coin Lab'], ['lux', '🏎️', 'Aset Mewah'], ['profil', '👤', 'Profil & Prestasi'], ['rank', '🏆', 'Peringkat Bulanan'], ['auto', '👔', 'Manajer & Auto'], ['hq', '🏢', 'Kantor Pusat'], ['online', '🛒', 'Pesanan Online'], ['kasir', '🧾', 'Slot Kasir'], ['diamond', '💎', 'Toko 💎'], ['spin', '🎡', 'Roda Harian'], ['misi57', '🎯', 'Misi & Streak'], ['album', '📚', 'Album Koleksi'], ['fb', '💬', 'Saran & Keluhan'], ['fs', '⛶', 'Layar Penuh'], ['tut', '🎓', 'Ulangi tutorial'], ['help', '❓', 'Bantuan']];
+  if (canInstallUi()) T.push(['inst', '📲', 'Instal Aplikasi']);
+  return `<div class="m56grid">${T.map(([k, i, n]) => { const lk = LV56[k] && !unlocked56(k); const badge = k === 'spin' && spinReady57() ? '<small class="bdg57">GRATIS</small>' : k === 'misi57' && missionsReady57() ? `<small class="bdg57">${missionsReady57()}</small>` : ''; return `<button class="m56 ${lk ? 'lk' : ''}" data-m56="${k}"><span>${i}</span><b>${n}</b>${lk ? `<small>🔒 Lv ${LV56[k]}</small>` : badge}</button>`; }).join('')}</div>
+    <label class="row" style="gap:6px;margin:2px 0 8px;justify-content:flex-start"><input type="checkbox" id="ul56" ${S.ul56all ? 'checked' : ''}> 🔓 Tampilkan semua fitur sekarang (untuk pemain berpengalaman)</label>`;
+};
+bindMenuGrid56 = function () {
+  $$('[data-m56]').forEach(b => b.onclick = () => { SFX.click(); const k = b.dataset.m56, tb = k === 'hq' ? null : $(`#toolbar [data-act="${k}"]`);
+    if (tb) return tb.onclick();
+    ({ hq: () => openHQ('kantor'), lux: () => openLux(), profil: () => openProfilHub(), auto: () => openAuto(), coin: () => openCoinLab('pasar', null), tut: () => { closeModal(); tutStart56(true); }, help: () => openHelp(), inst: () => installPrompt(true), spin: () => openSpin57(), misi57: () => openMissions57(), album: () => openAlbum57(), fb: () => openFeedback57(), fs: () => { closeModal(); toggleFullscreen(); } })[k]();
+  });
+  const u = $('#ul56'); if (u) u.onchange = () => { S.ul56all = u.checked; S.newf56 = []; save(); applyToolbar56(); openMenu(); };
+};
+function funUi57() {
+  let f = $('#funfab57'); if (!f) { f = document.createElement('button'); f.id = 'funfab57'; $('#game').appendChild(f); f.onclick = () => { SFX.click(); if (spinReady57()) openSpin57(); else openMissions57(); }; }
+  const show = !!S && S.level >= 2 && $('#modal').classList.contains('hidden');
+  f.classList.toggle('on', show); const n = missionsReady57(), sp = spinReady57();
+  f.innerHTML = sp ? '🎡<small>Roda!</small>' : `🎯${n ? `<i>${n}</i>` : ''}`;
+  f.classList.toggle('pulse57', sp || n > 0);
+  let ev = $('#ev57'); if (!ev) { ev = document.createElement('div'); ev.id = 'ev57'; $('#game').appendChild(ev); }
+  ev.textContent = weekend57() ? '🎉 Event Akhir Pekan: omset +10%' : ''; ev.classList.toggle('on', weekend57() && show);
+}
+function sanitize57(m) { m.f57 = m.f57 && typeof m.f57 === 'object' ? m.f57 : {}; if (m.hq) m.hq.o57 = Object.assign({ up: [], meet: '', visits: 0 }, m.hq.o57 || {}); return m; }
+function whatsNew57(n) {
+  if (S.seen57 !== false) return n(); S.seen57 = true; save();
+  modal(`<h2>🆕 v5.7 — Lebih penuh, lebih seru!</h2><ul class="wn"><li>⛶ Layar penuh sungguhan: game memenuhi layar HP, tombol ⛶ untuk layar penuh.</li><li>📲 Tombol <b>Instal Aplikasi</b> selalu terlihat kalau belum terinstal.</li><li>💬 <b>Saran & Keluhan</b> di ☰ Lainnya.</li><li>🏢 <b>Kantor Pusat</b> kini hidup: staf berjalan, piala, rapat pagi, dekorasi.</li><li>🎡 Roda harian, 🎁 kotak misteri, 🎯 misi harian/mingguan + streak, 📚 album stiker, 😍 emote pelanggan, 🤑 bos pelanggan, 🎉 event akhir pekan.</li></ul><div class="row end"><button class="btn" id="wnok">Gas!</button></div>`);
+  $('#wnok').onclick = () => { closeModal(); n(); };
+}
+let t57 = 0, fbT57 = 0;
+function ui57() {
+  if (!S) { installUi(); return; }
+  try { installUi(); funUi57(); mascot57(1); if (weekend57()) {} } catch (e) { loopErr(e); }
+}
+setInterval(ui57, 1000); setTimeout(() => { fit(); fbFlush57(); }, 1200);
+
 window.__booted = true;
-window.__game = { applyToolbar56, unlocked56, pickCase56, tutStart56, get J56() { return J56; }, get TB56() { return TB56; }, LV56, juice56, onLevel56, sanitize56, whatsNew56, menuGrid56, confetti56, firstS56: () => first56(), get customers() { return customers; }, rate: (...a) => rate(...a), addXP: (...a) => addXP(...a), openAuto, brAuto, bgTick, buyMgr, buyStaff55, hireMpAdmin, openMpAdmin, apAssign, apWorkers, get AP() { return AP; }, installPrompt, canInstallUi, whatsNew55, sanitize55, storeObj, brWages55, get loopErrs() { return LOOPERR; }, get switching() { return switching; }, spriteCount: () => spriteCache.size, kasSan, checkout, finalizeCheckout, openSeru, openCoinLab, coinLaunch, coinBuy, coinSell, coinPost, coinTickAll, coinTickOne, coinById, coinMake, coinUi, coinPrice, coinMcap, coinNpcSpawn, openPet, petXp, openWeather, weatherFor, wetDay, openRacik, racikPlay, openLangka, addRare, openCelebAlbum, celebSpawn, celebReveal, openRival, rivalNewDay, showRivalResult, rivalGot, passOnline, passiveDay, coinSan, get day() { return day; }, closeModal, isPaused: () => paused, spawnCustomer, openOnline, mpGen, mpPack, mpDispatch, mpUnits, openFleet, openKasirs, buyKasir, kasAssign, openFriends, openChat, openPeek, pollSocial, pushPublic, publicSummary, ipoGo, ipoDaily, ipoTrade, ipoFund, ipoReady, IPO, SOC, devPrompt, unreadN, storeName, crewName, crewLook, storeOmset, allOmset, buyInterior, openInterior, openToko, openProfilHub, startTour, openHelp, openGiftSend, openGiftInbox, registerCode, refreshInbox, playerCode, giftBlock, nextActions, ceremony, firstVisit, rollBranchGoals, goalProg, seasons, usedNames, dedupeCrew, sanitize, runInspection, fixIssues, openLux, buyLux, openGarage, toggleBrpop, impulseGrab, get day() { return day; }, openHQ, HQACT, hqEndDay, hqStartDay, netWorth, storeSim, switchStore, openBranchNow, locCost, branchSlots, hqCatchUp, EVENTS, showEvent, tenderOffer, rollWeekly, passiveDay, investTick, curLoc, locMinLevel, sanitizeHQ, hqRent, bizDaily, get HQ() { return S.hq; }, vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
+window.__game = { openFeedback57, openSpin57, openMissions57, openAlbum57, fbDoc57, fbFlush57, FB57, albumGet57, msAdd57, MS57, PADX: () => PADX, PADY: () => PADY, LW: () => LW, LH: () => LH, isDev57, trophies57, applyToolbar56, unlocked56, pickCase56, tutStart56, get J56() { return J56; }, get TB56() { return TB56; }, LV56, juice56, onLevel56, sanitize56, whatsNew56, menuGrid56, confetti56, firstS56: () => first56(), get customers() { return customers; }, rate: (...a) => rate(...a), addXP: (...a) => addXP(...a), openAuto, brAuto, bgTick, buyMgr, buyStaff55, hireMpAdmin, openMpAdmin, apAssign, apWorkers, get AP() { return AP; }, installPrompt, canInstallUi, whatsNew55, sanitize55, storeObj, brWages55, get loopErrs() { return LOOPERR; }, get switching() { return switching; }, spriteCount: () => spriteCache.size, kasSan, checkout, finalizeCheckout, openSeru, openCoinLab, coinLaunch, coinBuy, coinSell, coinPost, coinTickAll, coinTickOne, coinById, coinMake, coinUi, coinPrice, coinMcap, coinNpcSpawn, openPet, petXp, openWeather, weatherFor, wetDay, openRacik, racikPlay, openLangka, addRare, openCelebAlbum, celebSpawn, celebReveal, openRival, rivalNewDay, showRivalResult, rivalGot, passOnline, passiveDay, coinSan, get day() { return day; }, closeModal, isPaused: () => paused, spawnCustomer, openOnline, mpGen, mpPack, mpDispatch, mpUnits, openFleet, openKasirs, buyKasir, kasAssign, openFriends, openChat, openPeek, pollSocial, pushPublic, publicSummary, ipoGo, ipoDaily, ipoTrade, ipoFund, ipoReady, IPO, SOC, devPrompt, unreadN, storeName, crewName, crewLook, storeOmset, allOmset, buyInterior, openInterior, openToko, openProfilHub, startTour, openHelp, openGiftSend, openGiftInbox, registerCode, refreshInbox, playerCode, giftBlock, nextActions, ceremony, firstVisit, rollBranchGoals, goalProg, seasons, usedNames, dedupeCrew, sanitize, runInspection, fixIssues, openLux, buyLux, openGarage, toggleBrpop, impulseGrab, get day() { return day; }, openHQ, HQACT, hqEndDay, hqStartDay, netWorth, storeSim, switchStore, openBranchNow, locCost, branchSlots, hqCatchUp, EVENTS, showEvent, tenderOffer, rollWeekly, passiveDay, investTick, curLoc, locMinLevel, sanitizeHQ, hqRent, bizDaily, get HQ() { return S.hq; }, vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
 })();
