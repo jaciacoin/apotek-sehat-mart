@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.9.0';
+const GAME_VERSION = '5.10.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -3118,7 +3118,7 @@ async function cloudSave(force) {
   try {
     // masuk antrean tulis (WAL) di backend.js — dikirim dgn retry & failover; paling sering tiap 20 dtk kecuali force
     let sj = JSON.stringify(S); if (sj.length > 360000) { compactStocks(); sj = JSON.stringify(S); } if (sj.length > 398000) { console.warn('simpanan terlalu besar', sj.length); float(640, 300, '⚠️ Simpanan cloud terlalu besar — kurangi jumlah cabang', '#d84343'); }
-    await BK.savePlayer(session.uid, { stateJson: sj, apotekName: S.apotekName, name: S.playerName || 'Apoteker', level: S.level, clientSavedAt: S.savedAt, version: GAME_VERSION, claimed: S.claimed, devGrant1M: !!S.devGrant1M }, !!force);
+    await BK.savePlayer(session.uid, { stateJson: sj, apotekName: S.apotekName, name: S.playerName || 'Apoteker', level: S.level, clientSavedAt: S.savedAt, version: GAME_VERSION, claimed: S.claimed, devGrant1M: !!S.devGrant1M && devVerified() }, !!force);
     syncState = 'ok'; return true;
   } catch (e) { cloudDirty = true; syncState = 'err'; console.warn('Sinkron gagal', e && (e.code || e.message)); return false; }
 }
@@ -4612,12 +4612,8 @@ function drawExt59() {
     const lg = ctx.createRadialGradient(520, 360, 60, 520, 360, 760); lg.addColorStop(0, 'rgba(255,255,255,.38)'); lg.addColorStop(1, 'rgba(0,0,0,.10)'); ctx.fillStyle = lg; ctx.fillRect(x0, WALL_B, x1 - x0, BOTTOM - WALL_B);
     const fg = ctx.createLinearGradient(0, WALL_B, 0, WALL_B + 40); fg.addColorStop(0, 'rgba(0,0,0,.14)'); fg.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = fg; ctx.fillRect(x0, WALL_B, x1 - x0, 40);
     ctx.restore();
-    // dinding (dicerminkan dari tepi dinding asli → menyambung mulus)
-    const envOn = !!locStyle().env, sy = envOn ? 0 : TOP, sh = WALL_B - sy, pw = Math.min(PADX + 2, W / 3);
-    if (staticCanvas.width > 4) {
-      ctx.save(); ctx.scale(-1, 1); ctx.drawImage(staticCanvas, 0, sy * K, pw * K, sh * K, 0, sy, pw, sh); ctx.restore();
-      ctx.save(); ctx.translate(2 * W, 0); ctx.scale(-1, 1); ctx.drawImage(staticCanvas, (W - pw) * K, sy * K, pw * K, sh * K, W - pw, sy, pw, sh); ctx.restore();
-    }
+    // dinding & jendela samping digambar sendiri (v5.10: tidak lagi dicerminkan → teks tidak terbalik) + dekor berdiri
+    { const envOn = !!locStyle().env, sy = envOn ? 0 : TOP; sideWall510(sy, x0, x1); decoDraw510(); }
     // bayangan halus sudut ruangan
     const sl = ctx.createLinearGradient(x0, 0, 0, 0); sl.addColorStop(0, 'rgba(0,0,0,.10)'); sl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = sl; ctx.fillRect(x0, TOP, -x0, BOTTOM - TOP);
     const sr = ctx.createLinearGradient(W, 0, x1, 0); sr.addColorStop(0, 'rgba(0,0,0,0)'); sr.addColorStop(1, 'rgba(0,0,0,.10)'); ctx.fillStyle = sr; ctx.fillRect(W, TOP, x1 - W, BOTTOM - TOP);
@@ -5332,6 +5328,269 @@ function ui59() { if (!S || !day) return; try { initUi59(); badges59(); tutTick5
 setInterval(ui59, 400);
 initUi59();
 window.__v59 = { rsPlan59, rsApply59, openRestock59, openKantor59, openPS59, psS59, psLine59, psDemand59, psTick59, psRegister59, get PSW() { return PSW; }, set PSW(v) { PSW = v; }, psNew59, psWizard59, psNext59, tutStart59, tutNext59, tutEnd59, get TT59() { return TT59; }, TUT59, openMenu59, openCounter: p => openCounter(p), deskOf59, DESK59, V59, w2v59, openTopup59, storeSwitch59, pickProd59, PS59 };
+
+// ================= v5.10: rak lebih banyak, dekor, kirim 💎 tanpa batas, cari pemain instan, hadiah DEV =================
+// ---------- 0. SATU PINTU perubahan permata (siap dipindah ke server) ----------
+// Semua perubahan S.diamonds (kode lama maupun baru) lewat setter ini → dicatat di S.diaLog510.
+// Kode v5.10 memakai diaAdd510(n, alasan). Untuk pindah ke server cukup ganti isi diaAdd510/diaCommit510.
+const DIA510 = { reason: '' };
+function diaCommit510(st, delta, reason) { const l = Array.isArray(st.diaLog510) ? st.diaLog510 : (st.diaLog510 = []); l.unshift([Date.now(), delta, String(reason || 'game').slice(0, 48)]); if (l.length > 40) l.length = 40; }
+function diaHook510(st) {
+  if (!st || typeof st !== 'object') return st; const d0 = Object.getOwnPropertyDescriptor(st, 'diamonds'); if (d0 && d0.get) return st;
+  let v = Math.floor(+st.diamonds || 0); if (!(v >= 0)) v = 0;
+  Object.defineProperty(st, 'diamonds', { enumerable: true, configurable: true, get: () => v, set: n => { n = Math.floor(+n || 0); if (n === v) return; const old = v; v = n; try { diaCommit510(st, n - old, DIA510.reason || 'game'); } catch (e) {} } });
+  return st;
+}
+function diaAdd510(n, reason) { n = Math.floor(+n || 0); DIA510.reason = reason || 'game'; try { S.diamonds = S.diamonds + n; } finally { DIA510.reason = ''; } return S.diamonds; }
+const sanOld510 = sanitize;
+sanitize = function (m) { pad510(m); const r = sanOld510(m); pad510(r); try { if (r && r.gift) { r.gift.pend510 = r.gift.pend510 || null; } } catch (e) {} return diaHook510(r); };
+// ---------- 1. RAK LEBIH BANYAK (7 kolom × 2 baris = 14) ----------
+D.maxShelves = 14;
+D.shelfOrder = [...D.shelfOrder.slice(0, 12), 'gigi', 'herbal'];
+SH.w = 96; // + sisi 3D 14 = 110 < jarak 112 → tidak bertumpuk
+function pad510(st) { try { const fix = o => { if (o && Array.isArray(o.shelfCats)) while (o.shelfCats.length < D.maxShelves) o.shelfCats.push(D.shelfOrder[o.shelfCats.length] || 'obat'); }; st = st || S; if (!st) return; fix(st); Object.values((st.hq && st.hq.stores) || {}).forEach(fix); } catch (e) {} }
+pad510();
+const ssOld510 = switchStore; switchStore = function (...a) { pad510(); const r = ssOld510.apply(this, a); pad510(); if (r && r.then) r.then(() => pad510()); return r; };
+shelfRect = function (i) { const row = i < 7 ? 0 : 1, col = i % 7, y0 = row ? 385 : 215; return { x: 90 + col * 112, y0, y1: y0 + SH.depth, w: SH.w, h: SH.h, row }; };
+// dekor & tata letak: semua dekor di dalam toko berupa stiker lantai (tidak menghalangi), dekor berdiri hanya di area samping
+const WALK510 = [ // jalur pelanggan (dipakai uji otomatis: dekor berdiri tidak boleh menimpa)
+  { x: 30, y: 290, w: 32, h: 330 }, { x: 30, y: 286, w: 890, h: 24 }, { x: 30, y: 466, w: 890, h: 24 }, { x: 890, y: 286, w: 30, h: 330 }, { x: 30, y: 594, w: 890, h: 26 },
+  { x: 960, y: 240, w: 110, h: 150 }, { x: 1120, y: 240, w: 110, h: 150 }, { x: 1070, y: 495, w: 110, h: 150 }];
+function deco510() { // dekor berdiri di area samping (koordinat dunia; hanya tampil bila layar lebih lebar dari 16:9)
+  const out = []; if (PADX < 60) return out; const L = -PADX, R = W + PADX;
+  out.push({ k: 'etalase', x: L + 14, y: 455, w: Math.min(118, PADX - 26), h: 120 });
+  out.push({ k: 'tensi', x: L + 16, y: 600, w: 58, h: 92 });
+  if (PADX > 120) out.push({ k: 'timbang', x: L + 82, y: 600, w: 40, h: 60 });
+  out.push({ k: 'vending', x: R - Math.min(112, PADX - 22) - 12, y: 340, w: Math.min(112, PADX - 22), h: 150 });
+  out.push({ k: 'galon', x: R - 64, y: 480, w: 44, h: 86 });
+  if (PADX > 120) out.push({ k: 'atm', x: W + 14, y: 480, w: 52, h: 96 });
+  out.push({ k: 'plant', x: R - 64, y: 640, w: 50, h: 76 });
+  return out;
+}
+function sideWall510(sy, x0, x1) { // menggantikan dinding cermin (teks terbalik) — dinding & jendela digambar sendiri
+  const th = theme(), pads = [[x0, 0], [W, x1]];
+  pads.forEach(([a, b], side) => { const w = b - a; if (w < 4) return;
+    const wg = ctx.createLinearGradient(0, sy, 0, WALL_B); wg.addColorStop(0, shade(th.wall, 1.04)); wg.addColorStop(1, shade(th.wall, 0.9)); ctx.fillStyle = wg; ctx.fillRect(a, sy, w, WALL_B - sy);
+    // jendela besar dengan pemandangan luar
+    const wx = a + 10, ww = w - 20, wy = sy + 10, wh = WALL_B - sy - 26; if (ww > 30 && wh > 20) {
+      const sk = ctx.createLinearGradient(0, wy, 0, wy + wh); sk.addColorStop(0, '#81d4fa'); sk.addColorStop(1, '#e1f5fe'); ctx.fillStyle = sk; ctx.fillRect(wx, wy, ww, wh);
+      for (let k = 0; k < 5; k++) { const bx = wx + (k * 37 + side * 19) % Math.max(20, ww - 16), bh = 18 + ((k * 23 + side * 11) % 26); ctx.fillStyle = ['#90a4ae', '#b0bec5', '#a1887f', '#9fa8da', '#80cbc4'][k]; ctx.fillRect(bx, wy + wh - bh, 22, bh); ctx.fillStyle = 'rgba(255,255,255,.55)'; for (let yy = wy + wh - bh + 4; yy < wy + wh - 4; yy += 7) { ctx.fillRect(bx + 4, yy, 4, 3); ctx.fillRect(bx + 13, yy, 4, 3); } }
+      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(wx + ww * 0.3, wy + 14, 14, 6, 0, 0, 7); ctx.ellipse(wx + ww * 0.3 + 12, wy + 11, 10, 6, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#558b2f'; ctx.beginPath(); ctx.arc(wx + ww - 18, wy + wh - 14, 12, 0, 7); ctx.fill(); ctx.fillStyle = '#6d4c41'; ctx.fillRect(wx + ww - 20, wy + wh - 6, 4, 6);
+      const gl = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh); gl.addColorStop(0, 'rgba(255,255,255,.35)'); gl.addColorStop(0.4, 'rgba(255,255,255,0)'); gl.addColorStop(0.55, 'rgba(255,255,255,.18)'); gl.addColorStop(0.7, 'rgba(255,255,255,0)'); ctx.fillStyle = gl; ctx.fillRect(wx, wy, ww, wh);
+      ctx.strokeStyle = shade(th.wall, 0.55); ctx.lineWidth = 4; ctx.strokeRect(wx, wy, ww, wh); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(wx + ww / 2, wy); ctx.lineTo(wx + ww / 2, wy + wh); ctx.stroke();
+      rr(ctx, wx - 4, wy + wh, ww + 8, 6, 2, shade(th.wall, 0.7)); }
+    // lis bawah dinding
+    ctx.fillStyle = shade(th.wall, 0.62); ctx.fillRect(a, WALL_B - 6, w, 6);
+  });
+}
+function decoDraw510() { const list = deco510(); list.forEach(o => { ctx.save(); try { DECO510[o.k](o); } catch (e) {} ctx.restore(); }); }
+function shadow510(x, y, w) { const g = ctx.createRadialGradient(x + w / 2, y, 2, x + w / 2, y, w * 0.6); g.addColorStop(0, 'rgba(0,0,0,.28)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x + w / 2, y, w * 0.6, 8, 0, 0, 7); ctx.fill(); }
+const DECO510 = {
+  etalase(o) { const { x, y, w, h } = o, t = y - h; shadow510(x, y, w);
+    const b = ctx.createLinearGradient(x, 0, x + w, 0); b.addColorStop(0, '#6d4c41'); b.addColorStop(0.5, '#8d6e63'); b.addColorStop(1, '#5d4037'); rr(ctx, x, y - 34, w, 34, 4, b);
+    const gl = ctx.createLinearGradient(0, t, 0, y - 34); gl.addColorStop(0, 'rgba(225,245,254,.75)'); gl.addColorStop(1, 'rgba(179,229,252,.55)'); rr(ctx, x + 3, t, w - 6, h - 34, 4, gl, '#b0bec5', 2);
+    const cols = ['#e53935', '#43a047', '#1e88e5', '#fb8c00', '#8e24aa', '#00897b']; for (let s = 0; s < 3; s++) { const sy = t + 8 + s * ((h - 44) / 3); ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(x + 6, sy + 22, w - 12, 2); for (let k = 0; k < Math.floor((w - 16) / 15); k++) { const c = cols[(k + s * 2) % 6]; const px = x + 9 + k * 15; rr(ctx, px, sy + 6, 11, 16, 2, c); ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(px + 2, sy + 11, 7, 4); } }
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.moveTo(x + 8, t + 4); ctx.lineTo(x + 22, t + 4); ctx.lineTo(x + 10, y - 38); ctx.lineTo(x + 6, y - 38); ctx.fill();
+    rr(ctx, x + w / 2 - 34, y - 26, 68, 16, 4, '#fff8e1', '#ffb300', 1.5); txt(ctx, '🩺 ETALASE ALKES', x + w / 2, y - 18, 8, '#5d4037'); },
+  tensi(o) { const { x, y, w, h } = o, t = y - h; shadow510(x, y, w);
+    const b = ctx.createLinearGradient(x, 0, x + w, 0); b.addColorStop(0, '#00897b'); b.addColorStop(1, '#00695c'); rr(ctx, x, t + 26, w, h - 26, 6, b); rr(ctx, x + 6, t, w - 12, 30, 6, '#eceff1', '#90a4ae', 1.5);
+    const sc = ctx.createLinearGradient(0, t + 4, 0, t + 24); sc.addColorStop(0, '#263238'); sc.addColorStop(1, '#37474f'); rr(ctx, x + 10, t + 4, w - 20, 20, 3, sc); txt(ctx, '120/80', x + w / 2, t + 14, 9, '#69f0ae');
+    ctx.fillStyle = '#fff'; ctx.fillRect(x + 8, t + 40, w - 16, 18); txt(ctx, 'CEK TENSI', x + w / 2, t + 46, 8, '#00695c'); txt(ctx, 'GRATIS', x + w / 2, t + 54, 8, '#e53935');
+    ctx.strokeStyle = '#37474f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + w - 6, t + 64); ctx.quadraticCurveTo(x + w + 10, t + 72, x + w - 2, t + 84); ctx.stroke(); rr(ctx, x + w - 12, t + 80, 14, 9, 3, '#5c6bc0'); },
+  timbang(o) { const { x, y, w, h } = o, t = y - h; shadow510(x, y, w); rr(ctx, x + w / 2 - 3, t + 14, 6, h - 22, 2, '#b0bec5'); const p = ctx.createLinearGradient(0, y - 10, 0, y); p.addColorStop(0, '#eceff1'); p.addColorStop(1, '#90a4ae'); rr(ctx, x, y - 10, w, 10, 3, p); rr(ctx, x + 2, t, w - 4, 18, 9, '#fafafa', '#78909c', 1.5); txt(ctx, '⚖️', x + w / 2, t + 9, 10, '#455a64'); },
+  plant(o) { plant59(ctx, o.x + o.w / 2, o.y, o.w / 46, 1); },
+  vending(o) { const { x, y, w, h } = o, t = y - h; shadow510(x, y, w);
+    const b = ctx.createLinearGradient(x, 0, x + w, 0); b.addColorStop(0, '#c62828'); b.addColorStop(0.5, '#e53935'); b.addColorStop(1, '#b71c1c'); rr(ctx, x, t, w, h, 8, b);
+    rr(ctx, x + 6, t + 6, w - 32, h - 40, 4, 'rgba(225,245,254,.9)', '#263238', 2);
+    const cc = ['#29b6f6', '#66bb6a', '#ffca28', '#ff7043', '#ab47bc', '#26a69a']; const cols = Math.max(2, Math.floor((w - 40) / 14)); for (let r = 0; r < 4; r++) { ctx.fillStyle = '#90a4ae'; ctx.fillRect(x + 8, t + 30 + r * ((h - 50) / 4.2), w - 36, 2); for (let k = 0; k < cols; k++) { const px = x + 10 + k * 14, py = t + 12 + r * ((h - 50) / 4.2); rr(ctx, px, py, 10, 17, 3, cc[(k + r) % 6]); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(px + 2, py + 3, 3, 9); } }
+    for (let k = 0; k < 6; k++) { rr(ctx, x + w - 22, t + 12 + k * 13, 14, 9, 2, k % 2 ? '#ffd54f' : '#eceff1'); }
+    rr(ctx, x + 6, y - 30, w - 32, 22, 3, '#212121'); txt(ctx, 'MINUMAN SEGAR', x + (w - 26) / 2, y - 19, 8, '#fff');
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(x + 8, t + 8, 6, h - 46); },
+  galon(o) { const { x, y, w, h } = o, t = y - h; shadow510(x, y, w);
+    const b = ctx.createLinearGradient(x, 0, x + w, 0); b.addColorStop(0, '#eceff1'); b.addColorStop(1, '#b0bec5'); rr(ctx, x, t + 34, w, h - 34, 5, b, '#90a4ae', 1);
+    const gw = ctx.createLinearGradient(x, 0, x + w, 0); gw.addColorStop(0, 'rgba(129,212,250,.85)'); gw.addColorStop(0.5, 'rgba(225,245,254,.9)'); gw.addColorStop(1, 'rgba(79,195,247,.85)'); rr(ctx, x + 6, t, w - 12, 36, 10, gw, '#4fc3f7', 1.5);
+    rr(ctx, x + 10, t + 50, 8, 8, 2, '#e53935'); rr(ctx, x + w - 18, t + 50, 8, 8, 2, '#1e88e5'); rr(ctx, x + 8, t + 66, w - 16, 4, 2, '#78909c'); },
+  atm(o) { const { x, y, w, h } = o, t = y - h; shadow510(x, y, w);
+    const b = ctx.createLinearGradient(x, 0, x + w, 0); b.addColorStop(0, '#1565c0'); b.addColorStop(1, '#0d47a1'); rr(ctx, x, t, w, h, 6, b); rr(ctx, x + 6, t + 6, w - 12, 14, 3, '#ffca28'); txt(ctx, 'ATM', x + w / 2, t + 13, 9, '#0d47a1');
+    rr(ctx, x + 8, t + 26, w - 16, 26, 3, '#263238'); txt(ctx, 'Rp', x + w / 2, t + 39, 9, '#80deea'); for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) rr(ctx, x + 10 + k * 11, t + 58 + r * 8, 9, 6, 1.5, '#cfd8dc'); rr(ctx, x + 8, t + 86, w - 16, 4, 2, '#000'); }
+};
+// stiker lantai & topper rak (tanpa memakan ruang jalan)
+function floor510(list) {
+  list.push({ y: -5, f: () => { ctx.save(); ctx.globalAlpha = 0.85;
+    const dec = (x, y, w, t, c) => { ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, -SKEW * 0.5, 0.5, 0, 0); rr(ctx, -w / 2, -14, w, 28, 14, c); ctx.restore(); txt(ctx, t, x, y, 10, '#fff'); };
+    dec(905, 430, 120, '➡ KASIR', 'rgba(46,125,50,.78)');
+    ctx.restore(); } });
+  for (let i = 0; i < S.shelves; i++) { const r = shelfRect(i), top = r.y0 - 70, c = (catById[shelfCat(i)] || {}).box || ['#ef5350', '#42a5f5', '#66bb6a', '#ffca28'];
+    list.push({ y: r.y1 + 0.2, f: () => { for (let k = 0; k < 3; k++) { const bx = r.x + r.w - 26 + (k === 2 ? 6 : k * 11), by = top - (k === 2 ? 22 : 11), cc = c[k % c.length]; const g = ctx.createLinearGradient(bx, by, bx + 12, by + 11); g.addColorStop(0, shade(cc, 1.15)); g.addColorStop(1, shade(cc, 0.82)); rr(ctx, bx, by, 12, 11, 2, g, 'rgba(0,0,0,.18)', 1); ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(bx + 2, by + 4, 8, 2.5); } } }); }
+}
+const exOld510 = extraScene59; extraScene59 = function (list) { exOld510(list); try { floor510(list); } catch (e) {} };
+// ---------- 2. KIRIM 💎 TANPA BATAS (batas = saldo sendiri) ----------
+const GS510 = { busy: false };
+function giftBlock510(t) {
+  if (!giftOnline()) return 'Kirim hadiah butuh akun online (Menu → Daftar / Masuk).';
+  const u = BK.currentUser(), G = D.gift; if (!u) return 'Masuk dulu.';
+  if (!u.emailVerified) return 'Verifikasi email dulu (Profil → Kirim ulang verifikasi).';
+  if (S.level < G.minLevel) return 'Butuh Level ' + G.minLevel + ' (kamu Lv ' + S.level + ').';
+  const age = (Date.now() - (u.createdAt || Date.now())) / 864e5; if (age < G.minAgeDays) return 'Akun harus berumur ≥ ' + G.minAgeDays + ' hari (sekarang ' + age.toFixed(1) + ' hari).';
+  giftDayReset(); if (t === 'cash' && S.gift.n >= G.maxPerDay) return 'Batas ' + G.maxPerDay + '× kirim kas per hari tercapai.';
+  return '';
+}
+giftBlock = function () { return giftBlock510(''); };
+const diaFee510 = a => Math.ceil(a * D.gift.fee);
+const diaMaxSend510 = () => { let a = Math.floor(S.diamonds / (1 + D.gift.fee)); while (a > 0 && a + diaFee510(a) > S.diamonds) a--; return Math.max(0, a); };
+async function giftSendDia510(target, a, msg) {
+  if (GS510.busy) throw new Error('Pengiriman sebelumnya masih berjalan.'); if (!(a >= 1)) throw new Error('Jumlah minimal 1 💎.');
+  const fee = diaFee510(a); if (S.diamonds < a + fee) throw new Error('💎 tidak cukup (butuh ' + (a + fee) + ').');
+  GS510.busy = true; const id = 'g' + String(session.uid).slice(0, 10) + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const base = { from: session.uid, to: target.uid, type: 'diamond', msg, fromName: (S.playerName || 'Apoteker').slice(0, 24), fromApotek: (S.apotekName || 'Apotek').slice(0, 24), fromCode: S.gift.code || '' };
+  // potong saldo dulu & simpan tanda "sedang kirim" → aman dari kirim-ganda / reload di tengah jalan
+  diaAdd510(-(a + fee), 'gift-send ' + id); S.gift.pend510 = { id, a, fee, to: target.uid, toName: target.apotekName || '', at: Date.now() }; save(); try { await cloudSave(true); } catch (e) {}
+  try {
+    let parts = 1;
+    try { await BK.gift.send({ ...base, id, amount: a }); }
+    catch (e) { // aturan server lama (maks 50 💎/hadiah) → kirim ATOMIK dalam beberapa paket ≤50 💎 (satu batch)
+      if (!(/permission/i.test(String(e && (e.code || e.message))) && a > 50 && BK.gift.sendBatch)) throw e;
+      const n = Math.ceil(a / 50); if (n > 450) { const er = new Error('Server masih memakai aturan lama (maks ' + (450 * 50) + ' 💎 sekali kirim). Minta admin mempublikasikan firestore.rules v5.10.'); er.code = 'rules-old'; throw er; }
+      const list = []; for (let k = 0, left = a; k < n; k++) { const amt = Math.min(50, left); left -= amt; list.push({ ...base, id: id + '_' + k, amount: amt }); }
+      await BK.gift.sendBatch(list); parts = n; }
+    S.gift.pend510 = null; S.gift.log.unshift({ id, to: target.apotekName, t: 'diamond', a, d: wibDate() }); S.gift.log = S.gift.log.slice(0, 10); save(); cloudSave(true);
+    return { id, fee, parts };
+  } catch (e) {
+    let sent = false; try { sent = !!(await BK.gift.exists(id)) || !!(await BK.gift.exists(id + '_0')); } catch (x) { sent = null; }
+    if (sent === false) { diaAdd510(a + fee, 'gift-refund ' + id); S.gift.pend510 = null; save(); cloudSave(true); throw e; }
+    if (sent === true) { S.gift.pend510 = null; save(); cloudSave(true); return { id, fee, parts: 1 }; }
+    throw e; // status tidak pasti (offline) → pend510 dicek ulang saat online (giftRecover510)
+  } finally { GS510.busy = false; }
+}
+async function giftRecover510() { // kirim yang terputus (tab ditutup/offline) → kembalikan saldo bila hadiah TIDAK pernah tercatat di server
+  const p = S && S.gift && S.gift.pend510; if (!p || !giftOnline() || GS510.busy) return;
+  try { const sent = !!(await BK.gift.exists(p.id)) || !!(await BK.gift.exists(p.id + '_0')); if (S.gift.pend510 !== p) return;
+    if (!sent) { if (Date.now() - p.at < 20000) return; diaAdd510(p.a + p.fee, 'gift-refund ' + p.id); toast56('↩️ Kiriman ' + p.a + ' 💎 tidak tercatat di server — saldo dikembalikan.', 5000); }
+    S.gift.pend510 = null; save(); cloudSave(true); } catch (e) {}
+}
+// ---------- 3. CARI PEMAIN (instan) ----------
+async function emailHash510(email) { try { if (!email || !crypto.subtle) return ''; const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(email).trim().toLowerCase())); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } }
+const REG510 = { ok: false, busy: false, at: 0, sig: '', fails: 0, legacy: false, pub: false };
+async function registerCode510(force) {
+  if (!giftOnline() || REG510.busy || !S) return null; const u = BK.currentUser(); if (!u) return null;
+  const v = { uid: u.uid, apotekName: (S.apotekName || 'Apotek').slice(0, 24), name: (S.playerName || 'Apoteker').slice(0, 24) }, sig = u.uid + '|' + v.apotekName + '|' + v.name;
+  if (!force && REG510.ok && REG510.sig === sig) return S.gift.code;
+  REG510.busy = true; REG510.at = Date.now();
+  try { const eh = await emailHash510(u.email), order = [...new Set([S.gift.salt | 0, 0, 1, 2, 3, 4, 5])];
+    for (const salt of order) { const code = playerCode(u.uid, salt), ex = await BK.gift.getCode(code); if (ex && ex.uid !== u.uid) continue;
+      const need = !ex || ex.apotekName !== v.apotekName || ex.name !== v.name || (!REG510.legacy && (ex.nameLower !== v.name.toLowerCase() || (eh && ex.emailHash !== eh)));
+      if (need) { try { if (REG510.legacy) throw Object.assign(new Error('legacy'), { code: 'permission-denied' }); await BK.gift.setCode(code, { ...v, nameLower: v.name.toLowerCase(), emailHash: eh }); }
+        catch (e) { if (!/permission/i.test(String(e && (e.code || e.message)))) throw e; REG510.legacy = true; await BK.gift.setCode(code, v); } }
+      const back = await BK.gift.getCode(code); if (!back || back.uid !== u.uid) throw new Error('kode belum tercatat');
+      S.gift.code = code; S.gift.salt = salt; REG510.ok = true; REG510.sig = sig; REG510.fails = 0; save();
+      if (!REG510.pub) { REG510.pub = true; try { S.social.lastPub = 0; await pushPublic(true); } catch (e) {} }
+      return code; }
+  } catch (e) { REG510.ok = false; REG510.fails++; console.warn('kode pemain', e && (e.code || e.message)); } finally { REG510.busy = false; }
+  return null;
+}
+registerCode = function () { return registerCode510(true); };
+async function search510(q0) {
+  const q = String(q0 || '').trim().replace(/^#/, '').replace(/\s+/g, ' '); if (!giftOnline()) return { q, list: [], err: 'Butuh akun online.' };
+  if (q.length < 2) return { q, list: [], err: 'Ketik minimal 2 huruf (kode, nama apotek, nama pemain, atau email).' };
+  const me = session.uid, out = new Map(); let self = false; const add = arr => (arr || []).forEach(x => { if (!x || !x.uid) return; if (x.uid === me) { self = true; return; } if (!out.has(x.uid)) out.set(x.uid, x); });
+  const up = q.toUpperCase().replace(/\s/g, ''), jobs = [];
+  if (/^[A-Z0-9]{6}$/.test(up)) jobs.push(BK.gift.getCode(up).then(r => add(r ? [r] : [])));
+  if (/@/.test(q)) { const h = await emailHash510(q); if (h) jobs.push(BK.gift.search('emailHash', h, false).then(add)); }
+  else { const lq = q.toLowerCase(); jobs.push(BK.gift.search('apotekLower', lq, true).then(add)); jobs.push(BK.gift.search('nameLower', lq, true).then(add)); }
+  const rs = await Promise.allSettled(jobs), bad = rs.filter(r => r.status === 'rejected');
+  const list = [...out.values()].sort((a, b) => (a.code === up ? -1 : 0) - (b.code === up ? -1 : 0)).slice(0, 12);
+  return { q, list, self, err: bad.length && bad.length === rs.length ? String((bad[0].reason && (bad[0].reason.code || bad[0].reason.message)) || 'gagal') : '' };
+}
+function searchHtml510(r, btn) {
+  if (!r.list.length) { if (r.err) return '<div class="sr510 no">⚠️ ' + esc(r.err) + '</div>'; return '<div class="sr510 no"><b>❌ Tidak ditemukan</b> untuk “' + esc(r.q) + '”' + (r.self ? ' (itu akunmu sendiri)' : '') + '.<br><span class="muted">Coba kode pemain 6 huruf, awal nama apotek / nama pemain, atau email lengkap. Pemain baru bisa dicari begitu masuk ke game.</span></div>'; }
+  return '<div class="sr510 ok"><b>✅ Ditemukan ' + r.list.length + ' pemain</b></div>' + r.list.map((x, i) => '<div class="card row small sr510i"><div style="flex:1">🏪 <b>' + esc(x.apotekName || 'Apotek') + '</b> · ' + esc(x.name || '') + ' <span class="muted">kode <b>' + esc(x.code || '') + '</b></span></div>' + btn(x, i) + '</div>').join('');
+}
+// tombol cari di Teman & Chat (menggantikan kolom "kode saja")
+const ofOld510 = openFriends;
+openFriends = async function (msg) {
+  const r = await ofOld510(msg); const box = $('#fcode') && $('#fcode').closest('.card'); if (!box || !socOnline()) return r;
+  box.outerHTML = '<div class="card"><div class="row"><input id="fq510" maxlength="60" placeholder="Cari: kode pemain, nama apotek, nama pemain, atau email" style="flex:1"><button class="btn" id="fs510">🔎 Cari pemain</button><button class="btn sec small" id="fref">🔄</button></div><div id="fr510" class="muted" style="margin-top:6px"></div></div>';
+  $('#fref').onclick = async () => { SOC.at = 0; await pollSocial(true); openFriends(); };
+  const me = session.uid, X = BK.social, go = async () => { const el = $('#fr510'); el.innerHTML = '⏳ Mencari…'; const res = await search510($('#fq510').value); if (!$('#fr510')) return;
+    el.innerHTML = searchHtml510(res, x => SOC.friends.some(f => f.uid === x.uid) ? '<span class="ptag ok">✔ Teman</span>' : SOC.reqs.some(q => q.from === me && q.to === x.uid && q.status === 'pending') ? '<span class="ptag">⏳ Menunggu</span>' : '<button class="btn small" data-sr510="' + esc(x.uid) + '">➕ Tambah teman</button>');
+    $$('[data-sr510]').forEach(b => b.onclick = async () => { const t = res.list.find(x => x.uid === b.dataset.sr510); b.disabled = true; b.textContent = '⏳';
+      try { await X.sendReq(t.uid, { fromName: (S.playerName || 'Apoteker').slice(0, 24), fromApotek: (S.apotekName || 'Apotek').slice(0, 24), fromCode: S.gift.code || '' }); SOC.at = 0; await pollSocial(true); openFriends('📨 Permintaan pertemanan terkirim ke ' + (t.apotekName || 'pemain') + '.'); }
+      catch (e) { b.textContent = '⚠️ ' + (e && (e.code || e.message)); SFX.err(); } }); };
+  $('#fs510').onclick = go; $('#fq510').onkeydown = e => { if (e.key === 'Enter') go(); };
+  return r;
+};
+// kirim hadiah (versi v5.10)
+openGiftSend = function (pre = {}) {
+  const G = D.gift; giftDayReset(); const blk = giftBlock510('');
+  modal('<h2>🎁 Kirim Hadiah</h2><div class="card small">Kirim 💎 atau kas ke pemain lain. 💎 <b>tanpa batas maksimal</b> — cukup sesuai saldomu (biaya layanan ' + Math.round(G.fee * 100) + '% ditanggung pengirim). Kas: ' + rpShort(G.minCash) + '–' + rpShort(G.maxCash) + ' per kirim, maks ' + G.maxPerDay + '×/hari. Syarat: Lv ' + G.minLevel + '+, email terverifikasi, akun ≥ ' + G.minAgeDays + ' hari.</div>'
+    + (blk ? '<div class="demo">🔒 ' + esc(blk) + '</div>' : '')
+    + '<div class="card"><div class="row"><input id="gq" maxlength="60" placeholder="Kode pemain, nama apotek, nama pemain, atau email" value="' + esc(pre.q || '') + '" style="flex:1"><button class="btn small" id="gfind">🔎 Cari</button></div><div id="gres" class="muted" style="margin-top:6px"></div></div>'
+    + '<div class="card"><div class="row"><label><input type="radio" name="gt" value="diamond" checked> 💎 Permata</label><label><input type="radio" name="gt" value="cash"> 💰 Kas</label><input id="gamt" type="number" min="1" style="width:150px" placeholder="Jumlah"><button class="btn sec small" id="gmax">Maks</button><span id="gsum" class="muted"></span></div>'
+    + '<input id="gmsg" maxlength="' + G.msgMax + '" placeholder="Pesan singkat (opsional, maks ' + G.msgMax + ' huruf)" style="width:100%;margin-top:6px"></div>'
+    + '<div class="row end"><span id="gerr" class="muted"></span><button class="btn sec" id="back">← Profil</button><button class="btn gold" id="gsend" disabled>🎁 Kirim</button></div>');
+  let target = null; const typeOf = () => ($$('[name=gt]').find(r => r.checked) || {}).value || 'diamond';
+  const calc = () => { const t = typeOf(), a = Math.floor(+$('#gamt').value || 0), fee = t === 'diamond' ? diaFee510(a) : Math.round(a * G.fee);
+    $('#gsum').textContent = a > 0 ? 'Kamu bayar ' + (t === 'diamond' ? (a + fee).toLocaleString('id-ID') + ' 💎' : rp(a + fee)) + ' (biaya ' + (t === 'diamond' ? fee + ' 💎' : rp(fee)) + ') · teman terima ' + (t === 'diamond' ? a.toLocaleString('id-ID') + ' 💎' : rp(a)) : (t === 'diamond' ? 'Saldo ' + S.diamonds.toLocaleString('id-ID') + ' 💎 · bisa kirim s/d ' + diaMaxSend510().toLocaleString('id-ID') + ' 💎' : rpShort(G.minCash) + '–' + rpShort(G.maxCash));
+    $('#gsend').disabled = !!giftBlock510(t) || !target || a <= 0 || GS510.busy; return { t, a, fee }; };
+  $$('[name=gt]').forEach(r => r.onchange = calc); $('#gamt').oninput = calc; calc();
+  $('#gmax').onclick = () => { $('#gamt').value = typeOf() === 'diamond' ? diaMaxSend510() : Math.min(G.maxCash, Math.floor(S.cash / (1 + G.fee))); calc(); };
+  $('#back').onclick = openProfilHub;
+  const find = async () => { $('#gres').textContent = '⏳ Mencari…'; target = null; calc(); const res = await search510($('#gq').value); if (!$('#gres')) return;
+    $('#gres').innerHTML = searchHtml510(res, (x, i) => '<label class="btn small sec"><input type="radio" name="gto" value="' + i + '"> Pilih</label>');
+    if (res.list.length) { target = res.list[0]; const r0 = $('[name=gto]'); if (r0) r0.checked = true; $$('[name=gto]').forEach(r => r.onchange = () => { target = res.list[+r.value]; calc(); }); } calc(); };
+  $('#gfind').onclick = find; $('#gq').onkeydown = e => { if (e.key === 'Enter') find(); }; if (pre.q) find();
+  $('#gsend').onclick = async () => {
+    const { t, a, fee } = calc(), err = m => { $('#gerr').textContent = '⚠️ ' + m; SFX.err(); };
+    const b2 = giftBlock510(t); if (b2) return err(b2); if (!target || target.uid === session.uid) return err('Pilih penerima lain.');
+    const msg = $('#gmsg').value.replace(/\s+/g, ' ').trim().slice(0, G.msgMax);
+    $('#gsend').disabled = true; $('#gerr').textContent = '⏳ Mengirim…';
+    try {
+      if (t === 'diamond') { if (a < G.minDia) return err('Minimal ' + G.minDia + ' 💎.'); if (S.diamonds < a + fee) return err('💎 tidak cukup (butuh ' + (a + fee) + ').'); await giftSendDia510(target, a, msg); }
+      else { if (a < G.minCash || a > G.maxCash) return err('Jumlah ' + rpShort(G.minCash) + '–' + rpShort(G.maxCash) + '.'); if (S.gift.cash + a > G.maxCashDay) return err('Sisa batas kas hari ini ' + rp(G.maxCashDay - S.gift.cash) + '.'); if (S.cash < a + fee) return err('Kas tidak cukup.');
+        S.cash -= a + fee; S.gift.n++; S.gift.cash += a; save();
+        try { const id = await BK.gift.send({ from: session.uid, to: target.uid, type: 'cash', amount: a, msg, fromName: (S.playerName || 'Apoteker').slice(0, 24), fromApotek: (S.apotekName || 'Apotek').slice(0, 24), fromCode: S.gift.code || '' }); S.gift.log.unshift({ id, to: target.apotekName, t, a, d: wibDate() }); S.gift.log = S.gift.log.slice(0, 10); save(); cloudSave(true); }
+        catch (e) { S.cash += a + fee; S.gift.n--; S.gift.cash -= a; save(); throw e; } }
+      SFX.level();
+      modal('<h2>🎁 Hadiah terkirim!</h2><div class="card center"><div style="font-size:54px">' + (t === 'diamond' ? '💎' : '💰') + '</div><b>' + (t === 'diamond' ? a.toLocaleString('id-ID') + ' 💎' : rp(a)) + '</b> untuk <b>' + esc(target.apotekName || '') + '</b>' + (msg ? '<br>“' + esc(msg) + '”' : '') + '<br><span class="muted">Biaya layanan ' + (t === 'diamond' ? fee + ' 💎' : rp(fee)) + '. Penerima mengklaim dari Kotak Hadiah.</span></div><div class="row end"><button class="btn" id="x">OK</button></div>'); bindClose();
+    } catch (e) { err('Gagal mengirim (saldo dikembalikan bila belum terkirim): ' + (e && (e.message || e.code))); if ($('#gsend')) $('#gsend').disabled = false; }
+  };
+};
+// kotak hadiah tanpa batas terima harian
+async function claim510(g) { const d = await BK.gift.claim(g.id), amt = Math.max(0, Math.floor(+d.amount || 0));
+  if (d.type === 'diamond') diaAdd510(amt, 'gift-claim ' + g.id); else if (d.type === 'cash') S.cash += Math.min(amt, D.gift.maxCash); return { type: d.type, amt, from: d.fromApotek }; }
+openGiftInbox = async function () {
+  if (!giftOnline()) { modal('<h2>📬 Kotak Hadiah</h2><div class="demo">Butuh akun online (Menu → Daftar / Masuk).</div><div class="row end">' + closeBtn() + '</div>'); return bindClose(); }
+  modal('<h2>📬 Kotak Hadiah</h2><div class="muted">⏳ Memuat…</div>'); const list = await refreshInbox();
+  const totD = list.filter(g => g.type === 'diamond').reduce((a, g) => a + (+g.amount || 0), 0);
+  modal('<h2>📬 Kotak Hadiah <span class="muted" style="font-size:14px">· kodemu <b>' + esc(S.gift.code || '…') + '</b></span></h2>'
+    + (list.length > 1 ? '<div class="row between card small"><span>' + list.length + ' hadiah' + (totD ? ' · total <b>' + totD.toLocaleString('id-ID') + ' 💎</b>' : '') + '</span><button class="btn gold small" id="gall">🎁 Klaim semua</button></div>' : '')
+    + (list.length ? '<div class="grid">' + list.map((g, i) => '<div class="card row"><span style="font-size:34px">' + (g.type === 'diamond' ? '💎' : '💰') + '</span><div style="flex:1"><b>' + (g.type === 'diamond' ? (+g.amount).toLocaleString('id-ID') + ' 💎' : rp(g.amount)) + '</b> dari 🏪 <b>' + esc(g.fromApotek || '?') + '</b> (' + esc(g.fromName || '') + (g.fromCode ? ' · ' + esc(g.fromCode) : '') + ')<br><span class="muted">' + (g.msg ? '“' + esc(g.msg) + '”' : 'tanpa pesan') + (g.createdAt ? ' · ' + new Date(g.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB' : '') + '</span></div><button class="btn gold small" data-claim="' + i + '">🎁 Klaim</button></div>').join('') + '</div>' : '<div class="card center muted">Belum ada hadiah. Bagikan kode pemainmu ke teman!</div>')
+    + '<div class="row end"><button class="btn sec" id="back">← Profil</button>' + closeBtn() + '</div>');
+  $('#back').onclick = openProfilHub; bindClose();
+  const done = (sum, n) => { save(); cloudSave(true); SFX.level(); float(640, 300, '🎁 +' + (sum.d ? sum.d.toLocaleString('id-ID') + ' 💎 ' : '') + (sum.c ? rp(sum.c) : '') + ' (' + n + ' hadiah)', '#7b1fa2'); openGiftInbox(); };
+  $$('[data-claim]').forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = '⏳'; try { const r = await claim510(list[+b.dataset.claim]); done({ d: r.type === 'diamond' ? r.amt : 0, c: r.type === 'cash' ? r.amt : 0 }, 1); } catch (e) { b.textContent = '⚠️'; console.warn('klaim', e && (e.code || e.message)); setTimeout(openGiftInbox, 900); } });
+  if ($('#gall')) $('#gall').onclick = async () => { $('#gall').disabled = true; $('#gall').textContent = '⏳'; const sum = { d: 0, c: 0 }; let n = 0; for (const g of list) { try { const r = await claim510(g); n++; if (r.type === 'diamond') sum.d += r.amt; else sum.c += r.amt; } catch (e) {} } done(sum, n); };
+};
+// ---------- 4. HADIAH DEV 1.000.000 💎 (sekali) ----------
+const DEV510 = 'dekasaputra1197@gmail.com';
+function devGrant510() {
+  if (!S || !session || session.kind !== 'user' || !BK || !BK.currentUser) return false; const u = BK.currentUser(); if (!u) return false;
+  if (String(u.email || '').trim().toLowerCase() !== DEV510) return false;
+  const lk = 'asm_dg510_' + u.uid; let mark = ''; try { mark = localStorage.getItem(lk) || ''; } catch (e) {}
+  if (S.devGrant1M || mark) { if (!S.devGrant1M) { S.devGrant1M = true; save(); } return false; }
+  diaAdd510(1000000, 'dev-grant'); S.devGrant1M = true; S.devGrant510At = Date.now(); try { localStorage.setItem(lk, String(Date.now())); } catch (e) {} save(); cloudSave(true); SFX.level();
+  if ($('#modal').classList.contains('hidden')) { modal('<h2>🛠️ Akun DEV</h2><div class="card center"><div style="font-size:54px">💎</div><b>+1.000.000 permata</b> ditambahkan (sekali saja).</div><div class="row end"><button class="btn gold" id="x">Mantap!</button></div>'); bindClose(); return true; }
+  toast56('🛠️ Akun DEV: +1.000.000 💎 ditambahkan (sekali saja).', 6000); float(640, 260, '💎 +1.000.000 (DEV)', '#7b1fa2'); return false;
+}
+devCheck = function () { return devGrant510(); };
+// ---------- jalankan saat mulai & berkala ----------
+const beginOld510 = begin;
+begin = function (st) { const r = beginOld510(st); REG510.ok = false; REG510.pub = false; setTimeout(() => { if (session && session.kind === 'user') { devGrant510(); registerCode510(true); giftRecover510(); } }, 200); return r; };
+setInterval(() => { try { if (!S || !session || session.kind !== 'user') return; const sig = (BK.currentUser() || {}).uid + '|' + (S.apotekName || 'Apotek').slice(0, 24) + '|' + (S.playerName || 'Apoteker').slice(0, 24);
+  if ((!REG510.ok || REG510.sig !== sig) && Date.now() - REG510.at > Math.min(60000, 4000 * 2 ** Math.min(REG510.fails, 4))) registerCode510(true);
+  if (S.gift && S.gift.pend510) giftRecover510(); } catch (e) {} }, 1500);
+window.__v510 = { openGiftSend: p => openGiftSend(p), openGiftInbox: () => openGiftInbox(), openFriends: m => openFriends(m), diaAdd510, diaHook510, diaMaxSend510, giftSendDia510, giftRecover510, registerCode510, search510, emailHash510, REG510, GS510, devGrant510, deco510, WALK510, shelfRect: i => shelfRect(i) };
 
 // ===== V59 END =====
 })();

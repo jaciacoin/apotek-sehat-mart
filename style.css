@@ -571,4 +571,11 @@ body[data-m59=port] #ui59 #combo56{bottom:calc(90px*var(--k))}
 #hud59, #dock59 { transition: opacity .15s; }
 body.mo59 #hud59, body.mo59 #dock59 { opacity: 0; pointer-events: none; visibility: hidden; }
 
+/* v5.10 hasil cari pemain */
+.sr510 { padding: 8px 12px; border-radius: 12px; margin: 4px 0; font-size: 15px; }
+.sr510.ok { background: linear-gradient(135deg,#e8f5e9,#c8e6c9); color: #1b5e20; border: 1.5px solid #81c784; }
+.sr510.no { background: linear-gradient(135deg,#fff3e0,#ffe0b2); color: #8d4a00; border: 1.5px solid #ffb74d; }
+.sr510i { align-items: center; }
+.ptag.ok { background: #c8e6c9; color: #1b5e20; }
+
 /* ===== V59 CSS END ===== */

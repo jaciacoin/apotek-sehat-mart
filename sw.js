@@ -1,9 +1,9 @@
 // Service worker v5.6: tahan banting — instal tidak gagal karena 1 file, navigasi network-first + timeout, fallback cache/offline.
-const VERSION = '5.9.0';
+const VERSION = '5.10.0';
 const CACHE = 'asm-' + VERSION;
 const V = '?v=' + VERSION;
 const CORE = ['./', './index.html', './manifest.json', './version.json', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
-  './style.css' + V, './data.js' + V, './data4.js' + V, './data5.js' + V, './data51.js' + V, './data52.js' + V, './data53.js' + V, './data54.js' + V, './data55.js' + V, './data56.js' + V, './data57.js' + V, './data58.js' + V,
+  './style.css' + V, './data.js' + V, './data4.js' + V, './data5.js' + V, './data51.js' + V, './data52.js' + V, './data53.js' + V, './data54.js' + V, './data55.js' + V, './data56.js' + V, './data57.js' + V, './data58.js' + V, './data510.js' + V,
   './supabase-config.js' + V, './payment-config.js' + V, './backend.js' + V, './firebase-config.js' + V, './art.js' + V, './people.js' + V, './payment.js' + V, './game.js' + V];
 const OFFLINE_HTML = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apotek Sehat Mart</title><body style="font-family:sans-serif;background:#0b7a5a;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center"><div><h2>📴 Belum bisa dimuat</h2><p>Sambungkan internet sekali untuk mengunduh game, lalu buka lagi.</p><button onclick="location.reload()" style="font-size:18px;padding:10px 18px;border-radius:10px;border:0">Coba lagi</button></div></body>';
 self.addEventListener('install', e => {

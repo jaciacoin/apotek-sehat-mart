@@ -1,5 +1,6 @@
 rules_version = '2';
-// Aturan keamanan Firestore — Apotek Sehat Mart v5.3 (v5.3 menambah playerCodes & gifts — perlu dipublikasikan ulang).
+// Aturan keamanan Firestore — Apotek Sehat Mart v5.10 (v5.10: kirim 💎 tanpa batas atas, playerCodes + nameLower/emailHash untuk cari pemain).
+// v5.3 (v5.3 menambah playerCodes & gifts — perlu dipublikasikan ulang).
 // Fase sekarang (top-up masih DEMO). Untuk fase pembayaran asli pakai server/firestore.rules.payments.
 // Tempel di Firebase Console → Firestore Database → Rules → Publish.
 service cloud.firestore {
@@ -49,7 +50,9 @@ service cloud.firestore {
     }
     function codeFields() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['uid', 'apotekName', 'apotekLower', 'name', 'updatedAt'])
+      return d.keys().hasOnly(['uid', 'apotekName', 'apotekLower', 'name', 'nameLower', 'emailHash', 'updatedAt'])
+        && d.get('nameLower', d.name.lower()) == d.name.lower()
+        && d.get('emailHash', '') is string && d.get('emailHash', '').size() <= 64
         && d.apotekName is string && d.apotekName.size() >= 1 && d.apotekName.size() <= 24
         && d.apotekLower == d.apotekName.lower()
         && d.name is string && d.name.size() <= 24
@@ -70,7 +73,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/players/$(request.resource.data.to))
         && get(/databases/$(database)/documents/players/$(request.auth.uid)).data.get('level', 0) >= 8
         && request.resource.data.amount is int
-        && ((request.resource.data.type == 'diamond' && request.resource.data.amount >= 1 && request.resource.data.amount <= 50)
+        && ((request.resource.data.type == 'diamond' && request.resource.data.amount >= 1)
           || (request.resource.data.type == 'cash' && request.resource.data.amount >= 100000 && request.resource.data.amount <= 5000000))
         && request.resource.data.get('msg', '') is string && request.resource.data.get('msg', '').size() <= 60
         && request.resource.data.get('fromName', '') is string && request.resource.data.get('fromName', '').size() <= 24
