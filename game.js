@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.14.1';
+const GAME_VERSION = '5.15.0';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -6044,207 +6044,34 @@ let t513 = performance.now();
 setInterval(() => { const now = performance.now(), dt = Math.min(1, (now - t513) / 1000); t513 = now; if (!S || !day) return; try { instBtn513(); msChip513(); ev513Tick(dt); } catch (e) { loopErr(e); } }, 250);
 window.__v513 = { msAdd: (...a) => msAdd57(...a), addStock: (...a) => addStock(...a), redraw: () => { staticKey = ''; }, sanitize: (...a) => sanitize(...a), E513, EV513, ev513Start, ev513End, ev513Tick, instBtn513, msChip513, inApp513, dedupeLocked513, whatsNew513, get deferred() { return deferredInstall; } };
 
-// ===================== v5.13b: 🌴 GAYA HIDUP — belanjakan omset: Liburan, Memancing, Berkebun, Shopping (kas saja, tanpa 💎) =====================
-const LF = {
-  trips: [ // buff memakai sistem efek hari-game yang sudah ada (fxAdd)
-    { id: 'puncak', name: 'Puncak, Bogor', icon: '🌄', cost: 1500000, lv: 1, fx: [['patience', 0.08]], days: 2, souv: '🍓', sname: 'Stroberi Puncak', post: 'Udara sejuk, teh hangat, kabut tipis. Tim pulang segar!' },
-    { id: 'bali', name: 'Bali', icon: '🏝️', cost: 6000000, lv: 3, fx: [['traffic', 0.10]], days: 3, souv: '🗿', sname: 'Patung Kayu Mini', post: 'Sunset di pantai bikin semangat baru. Pelanggan ikut ketularan ceria!' },
-    { id: 'lombok', name: 'Lombok', icon: '🏖️', cost: 8000000, lv: 4, fx: [['patience', 0.12]], days: 3, souv: '🧺', sname: 'Kain Tenun Mini', post: 'Pantai pasir putih, sambal pedas, hati tenang.' },
-    { id: 'bajo', name: 'Labuan Bajo', icon: '🦎', cost: 15000000, lv: 6, fx: [['traffic', 0.12]], days: 4, souv: '🦎', sname: 'Boneka Komodo', post: 'Ketemu komodo (dari jauh ya!). Cerita liburanmu viral di grup WA pelanggan.' },
-    { id: 'raja', name: 'Raja Ampat', icon: '🐠', cost: 25000000, lv: 8, fx: [['patience', 0.15], ['traffic', 0.08]], days: 4, souv: '🐚', sname: 'Kerang Raja Ampat', post: 'Snorkeling di surga bawah laut. Pulang-pulang auto sabar maksimal.' },
-    { id: 'jepang', name: 'Jepang', icon: '🗻', cost: 40000000, lv: 10, fx: [['traffic', 0.15]], days: 5, souv: '🎎', sname: 'Boneka Kayu Jepang', post: 'Belajar pelayanan super rapi ala toko Jepang. Antrean makin lancar!' }
-  ],
-  bait: 50000,
-  rods: [ { id: 'bambu', name: 'Joran Bambu', icon: '🎋', cost: 0, zone: 0.16, luck: 0 }, { id: 'karbon', name: 'Joran Karbon', icon: '🎣', cost: 3000000, zone: 0.22, luck: 0.5 }, { id: 'pro', name: 'Joran Pro Laut Dalam', icon: '🔱', cost: 12000000, zone: 0.28, luck: 1 } ],
-  fish: [ // w = bobot peluang; val = harga jual ke pasar ikan
-    { id: 'sepatu', name: 'Sepatu Bot Bekas', icon: '👢', w: 10, val: 0, junk: true },
-    { id: 'kaleng', name: 'Kaleng Kosong', icon: '🥫', w: 8, val: 0, junk: true },
-    { id: 'nila', name: 'Ikan Nila', icon: '🐟', w: 22, val: 25000 },
-    { id: 'lele', name: 'Ikan Lele', icon: '🐟', w: 20, val: 22000 },
-    { id: 'mas', name: 'Ikan Mas', icon: '🐠', w: 16, val: 35000 },
-    { id: 'bandeng', name: 'Bandeng', icon: '🐟', w: 12, val: 45000 },
-    { id: 'gurame', name: 'Gurame', icon: '🐠', w: 9, val: 70000 },
-    { id: 'kakap', name: 'Kakap Merah', icon: '🐠', w: 6, val: 120000, r: 1 },
-    { id: 'buntal', name: 'Ikan Buntal Gemas', icon: '🐡', w: 4, val: 90000, r: 1 },
-    { id: 'kerapu', name: 'Kerapu', icon: '🐟', w: 3, val: 250000, r: 2 },
-    { id: 'pari', name: 'Ikan Pari', icon: '🦈', w: 1.6, val: 400000, r: 2 },
-    { id: 'arwana', name: 'Arwana Emas', icon: '✨', w: 0.6, val: 1500000, r: 3 }
-  ],
-  plots: 6, plotFree: 3, plotCost: 1500000,
-  plants: [ // min = menit dunia nyata
-    { id: 'kangkung', name: 'Kangkung', icon: '🥬', seed: 50000, min: 2, sell: 70000, lv: 1 },
-    { id: 'cabai', name: 'Cabai Rawit', icon: '🌶️', seed: 120000, min: 5, sell: 175000, lv: 1 },
-    { id: 'tomat', name: 'Tomat Ceri', icon: '🍅', seed: 150000, min: 8, sell: 230000, lv: 2 },
-    { id: 'lidah', name: 'Lidah Buaya', icon: '🌵', seed: 250000, min: 15, sell: 400000, lv: 3 },
-    { id: 'stroberi', name: 'Stroberi', icon: '🍓', seed: 300000, min: 20, sell: 480000, lv: 4 },
-    { id: 'jahe', name: 'Jahe Merah', icon: '🫚', seed: 400000, min: 30, sell: 650000, lv: 5 },
-    { id: 'anggrek', name: 'Anggrek Bulan', icon: '🌸', seed: 1000000, min: 60, sell: 1600000, lv: 6 }
-  ],
-  items: [ // Shopping: foto katalog = ikon produk di latar studio (tanpa orang, tanpa merek)
-    { id: 'kacamata', name: 'Kacamata Hitam Klasik', icon: '🕶️', cost: 900000, bg: '#fff8e1' },
-    { id: 'sepatu', name: 'Sepatu Lari Ringan', icon: '👟', cost: 1200000, bg: '#e3f2fd' },
-    { id: 'parfum', name: 'Parfum Aroma Kayu', icon: '🧴', cost: 1800000, bg: '#efebe9' },
-    { id: 'headphone', name: 'Headphone Peredam Bising', icon: '🎧', cost: 2800000, bg: '#ede7f6' },
-    { id: 'tas', name: 'Tas Kerja Kulit', icon: '💼', cost: 3500000, bg: '#fbe9e7' },
-    { id: 'jampintar', name: 'Jam Pintar Sport', icon: '⌚', cost: 4000000, bg: '#e0f2f1' },
-    { id: 'kopi', name: 'Mesin Kopi Espresso', icon: '☕', cost: 6000000, bg: '#fff3e0' },
-    { id: 'konsol', name: 'Konsol Game Rumah', icon: '🎮', cost: 7000000, bg: '#e8eaf6' },
-    { id: 'sepeda', name: 'Sepeda Lipat', icon: '🚲', cost: 8000000, bg: '#f1f8e9' },
-    { id: 'drone', name: 'Drone Kamera Mini', icon: '🛸', cost: 9000000, bg: '#e1f5fe' },
-    { id: 'kamera', name: 'Kamera Mirrorless', icon: '📷', cost: 15000000, bg: '#fafafa' },
-    { id: 'laptop', name: 'Laptop Tipis', icon: '💻', cost: 20000000, bg: '#eceff1' }
-  ],
-  ach: [ // hadiah XP saja (tanpa 💎)
-    { id: 'trip1', icon: '🧳', name: 'Liburan Pertama', d: 'Liburan 1×', ok: L => lfTripN(L) >= 1, xp: 30 },
-    { id: 'trip3', icon: '🗺️', name: 'Penjelajah Nusantara', d: '3 destinasi berbeda', ok: L => Object.keys(L.trips).length >= 3, xp: 80 },
-    { id: 'tripall', icon: '🌏', name: 'Keliling Dunia', d: 'Semua destinasi', ok: L => LF.trips.every(t => L.trips[t.id]), xp: 250 },
-    { id: 'fish1', icon: '🎣', name: 'Strike Pertama', d: 'Dapat ikan pertama', ok: L => lfFishSp(L) >= 1, xp: 20 },
-    { id: 'fish6', icon: '🐠', name: 'Pemancing Andal', d: '6 jenis ikan', ok: L => lfFishSp(L) >= 6, xp: 80 },
-    { id: 'arwana', icon: '✨', name: 'Legenda Arwana Emas', d: 'Tangkap Arwana Emas', ok: L => (L.fish.arwana || 0) > 0, xp: 200 },
-    { id: 'harv1', icon: '🌱', name: 'Petani Pemula', d: 'Panen pertama', ok: L => L.harvN >= 1, xp: 20 },
-    { id: 'harv20', icon: '🧑‍🌾', name: 'Juragan Kebun', d: 'Panen 20×', ok: L => L.harvN >= 20, xp: 120 },
-    { id: 'anggrek', icon: '🌸', name: 'Kolektor Anggrek', d: 'Panen Anggrek Bulan', ok: L => (L.harv.anggrek || 0) > 0, xp: 120 },
-    { id: 'shop3', icon: '🛍️', name: 'Gaya Kekinian', d: 'Punya 3 barang', ok: L => L.items.length >= 3, xp: 50 },
-    { id: 'shopall', icon: '👑', name: 'Sultan Gaya Hidup', d: 'Semua barang Shopping', ok: L => LF.items.every(i => L.items.includes(i.id)), xp: 300 }
-  ]
+// ===================== v5.15: 📖 KARIER BOS APOTEK + 🌴 Gaya Hidup v2 — logika lengkap di life515.js; di sini hanya jembatan aman =====================
+// S.life513 (save v5.13/v5.14) disimpan apa adanya; life515.js memigrasikannya ke S.life515. Kas & XP saja, tanpa 💎.
+const J515 = {
+  get S() { return S; }, get day() { return day; }, get paused() { return paused; }, get switching() { return switching; }, get V59() { return V59; }, D, prodById, catById,
+  save: () => save(), modal: (h, w) => modal(h, w), closeModal: () => closeModal(), bindClose: () => bindClose(), closeBtn: () => closeBtn(),
+  rp, rpShort, esc, SFX, tone: (...a) => tone(...a), toast: (h, ms) => toast56(h, ms), confetti: () => { try { confetti56(); } catch (e) {} },
+  addXP: n => addXP(n), fxAdd: (...a) => fxAdd(...a), fxSum: k => fxSum(k), HQ: () => HQ(), float: (...a) => float(...a), plAdd: (...a) => { try { plAdd(...a); } catch (e) {} },
+  addStock: (id, n) => { if (!Array.isArray(S.stock[id])) S.stock[id] = []; addStock(id, n); staticKey = ''; }, qty: id => { try { return qty(id); } catch (e) { return 0; } },
+  openLux: () => openLux(), openKantor: () => openKantor59(), wibDate: () => wibDate(), weekKey: () => weekKey57(), avgRating: () => avgRating(),
+  stores: () => 1 + branchesOpen().length, audio: () => audio(), redraw: () => { staticKey = ''; }, loopErr: e => loopErr(e),
+  shelfHas: cat => { try { return unlockedCats().includes(cat); } catch (e) { return false; } },
+  reg(list, m) { // jamu kebun = produk sendiri (own): tidak ikut restok supplier, stok hanya dari Dapur Jamu
+    const T = m || S; let ch = false;
+    list.forEach(p => { if (!prodById[p.id]) { const q = { id: p.id, cat: p.cat, name: p.name, gen: p.gen, unit: p.unit, emoji: p.emoji, sell: p.sell, buy: p.buy, own: true, jamu515: true }; D.products.push(q); prodById[q.id] = q; D.looks[q.id] = p.look; ch = true; } });
+    if (T) { const fix = st => { if (st) list.forEach(p => { if (!Array.isArray(st[p.id])) st[p.id] = []; }); }; fix(T.stock); try { Object.values((T.hq && T.hq.br) || {}).forEach(b => b && fix(b.stock)); } catch (e) {} }
+    if (ch) staticKey = '';
+  }
 };
-const lfTripN = L => Object.values(L.trips).reduce((a, n) => a + n, 0);
-const lfFishSp = L => Object.keys(L.fish).filter(id => !(LF.fish.find(f => f.id === id) || {}).junk).length;
-function lfSan(m) {
-  const L = m.life513 && typeof m.life513 === 'object' ? m.life513 : {};
-  const obj = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
-  L.trips = obj(L.trips); L.fish = obj(L.fish); L.harv = obj(L.harv); L.aq = obj(L.aq); L.pajang = obj(L.pajang);
-  L.items = Array.isArray(L.items) ? L.items.filter(id => LF.items.some(i => i.id === id)) : [];
-  L.rod = LF.rods.some(r => r.id === L.rod) ? L.rod : 'bambu'; L.rods = Array.isArray(L.rods) ? L.rods.filter(id => LF.rods.some(r => r.id === id)) : ['bambu']; if (!L.rods.includes('bambu')) L.rods.unshift('bambu');
-  L.plotsOpen = Math.max(LF.plotFree, Math.min(LF.plots, L.plotsOpen | 0));
-  L.plots = Array.isArray(L.plots) ? L.plots.slice(0, LF.plots) : []; while (L.plots.length < LF.plots) L.plots.push(null);
-  L.plots = L.plots.map(p => p && LF.plants.some(x => x.id === p.id) && +p.at > 0 ? { id: p.id, at: +p.at } : null);
-  L.ach = Array.isArray(L.ach) ? L.ach.filter(id => LF.ach.some(a => a.id === id)) : [];
-  L.harvN = Math.max(0, L.harvN | 0); L.casts = Math.max(0, L.casts | 0); L.spent = Math.max(0, +L.spent || 0); L.tab = L.tab || 'liburan';
-  m.life513 = L; return m;
-}
-const LS = () => (S.life513 || lfSan(S).life513);
-function lfPay(c, what) { if (S.cash < c) { SFX.err(); toast56('💸 Kas kurang ' + rpShort(c - S.cash) + ' untuk ' + what, 3000); return false; } S.cash -= c; LS().spent += c; try { plAdd('exp', 'Gaya hidup', c); } catch (e) {} return true; }
-function lfAch() { const L = LS(), got = []; LF.ach.forEach(a => { if (!L.ach.includes(a.id) && a.ok(L)) { L.ach.push(a.id); addXP(a.xp); got.push(a); } }); if (got.length) { SFX.level(); try { confetti56(); } catch (e) {} got.forEach(a => toast56('🏅 Prestasi Gaya Hidup: <b>' + esc(a.name) + '</b> (+' + a.xp + ' XP)', 4500)); } save(); }
-const LFTABS = [['liburan', '🏖️', 'Liburan'], ['mancing', '🎣', 'Memancing'], ['kebun', '🌱', 'Berkebun'], ['shop', '🛍️', 'Shopping'], ['koleksi', '🏅', 'Koleksi']];
-function openLife513(tab) {
-  const L = LS(); tab = tab || L.tab || 'liburan'; L.tab = tab; cancelAnimationFrame(FI513.raf);
-  const body = ({ liburan: lfTrip, mancing: lfFishHtml, kebun: lfGarden, shop: lfShop, koleksi: lfColl })[tab]();
-  modal('<div class="lf513"><h2>🌴 Gaya Hidup <span class="muted" style="font-size:14px">· 💰 ' + rp(S.cash) + '</span></h2><div class="lftabs">' + LFTABS.map(([k, i, n]) => '<button class="btn small ' + (k === tab ? '' : 'sec') + '" data-lft="' + k + '">' + i + ' ' + n + '</button>').join('') + '</div><div class="lfbody">' + body + '</div><div class="row end">' + closeBtn() + '</div></div>', true);
-  $$('[data-lft]').forEach(b => b.onclick = () => { SFX.click(); openLife513(b.dataset.lft); });
-  ({ liburan: lfTripBind, mancing: lfFishBind, kebun: lfGardenBind, shop: lfShopBind, koleksi: () => {} })[tab]();
-  bindClose(); const x = $('#x'); if (x) x.onclick = () => { cancelAnimationFrame(FI513.raf); closeModal(); };
-}
-// ---------- Liburan ----------
-const fxTxt513 = (fx, days) => fx.map(([k, v]) => (k === 'traffic' ? '🚶 Pengunjung +' : '😌 Pelanggan lebih sabar +') + Math.round(v * 100) + '%').join(' · ') + ' selama ' + days + ' hari';
-const tripActive513 = () => { try { const f = HQ().fx; return ['traffic', 'patience'].some(k => (f[k] || []).some(x => x.tag === 'lib513' && x.left > 0)); } catch (e) { return false; } };
-function lfTrip() {
-  const L = LS(), act = tripActive513();
-  return '<div class="card small">Ajak tim liburan → <b>bonus sementara</b> di toko + <b>oleh-oleh</b> dipajang di Kantor Pusat. Satu liburan aktif dalam satu waktu.' + (act ? ' <b>🧳 Efek liburan sedang aktif!</b>' : '') + '</div><div class="lfgrid">'
-    + LF.trips.map(t => { const lk = S.level < t.lv, n = L.trips[t.id] || 0, ok = !lk && !act && S.cash >= t.cost;
-      return '<div class="lfc trip ' + (lk ? 'lk' : '') + '"><div class="lfimg" style="background:linear-gradient(160deg,#b3e5fc,#fff8e1)"><span>' + t.icon + '</span></div><b>' + t.name + '</b><small>' + fxTxt513(t.fx, t.days) + '</small><small>Oleh-oleh: ' + t.souv + ' ' + t.sname + (n ? ' · dikunjungi ' + n + '×' : '') + '</small>'
-        + (lk ? '<span class="muted">🔒 Lv ' + t.lv + '</span>' : '<button class="btn gold small" data-trip="' + t.id + '" ' + (ok ? '' : 'disabled') + '>✈️ Berangkat ' + rpShort(t.cost) + '</button>') + '</div>'; }).join('') + '</div>';
-}
-function lfTripBind() { $$('[data-trip]').forEach(b => b.onclick = () => { const t = LF.trips.find(x => x.id === b.dataset.trip); if (!t || tripActive513() || S.level < t.lv || !lfPay(t.cost, 'liburan')) return;
-  const L = LS(); L.trips[t.id] = (L.trips[t.id] || 0) + 1; L.pajang[t.id] = 1; t.fx.forEach(([k, v]) => fxAdd(k, v, t.days, 'lib513')); SFX.level(); save();
-  modal('<div class="lf513 post"><h2>📮 Kartu pos dari ' + t.name + '</h2><div class="postcard"><span class="pbig">' + t.icon + '</span><div><p>' + t.post + '</p><p><b>' + fxTxt513(t.fx, t.days) + '</b></p><p>Oleh-oleh baru: <b>' + t.souv + ' ' + t.sname + '</b> (dipajang di Kantor Pusat)</p></div><span class="stamp">' + t.souv + '</span></div><div class="row end"><button class="btn" id="lfback">Mantap! 🌴</button></div></div>', true);
-  try { confetti56(); } catch (e) {} $('#lfback').onclick = () => { lfAch(); openLife513('liburan'); }; }); }
-// ---------- Memancing (mini-game) ----------
-const FI513 = { raf: 0, ph: 'idle', pos: 0, dir: 1, z0: 0.4, t: 0, res: null };
-function lfFishHtml() {
-  const L = LS(), rod = LF.rods.find(r => r.id === L.rod);
-  return '<div class="card small">Bayar umpan ' + rp(LF.bait) + ' → lempar kail → saat ikan menggigit, ketuk <b>Tarik!</b> ketika penanda ada di <b style="color:#2e7d32">zona hijau</b>. Ikan langka makin susah!</div>'
-    + '<div class="fishwrap"><canvas id="fi513" width="720" height="260"></canvas><div class="fishctl"><span id="fimsg">Siap mancing? 🎣</span><button class="btn gold" id="ficast">🎣 Lempar (' + rpShort(LF.bait) + ')</button></div></div>'
-    + '<div class="row wrap" style="gap:6px">' + LF.rods.map(r => { const has = L.rods.includes(r.id); return '<button class="btn small ' + (L.rod === r.id ? '' : 'sec') + '" data-rod="' + r.id + '">' + r.icon + ' ' + r.name + (has ? (L.rod === r.id ? ' ✓' : '') : ' · ' + rpShort(r.cost)) + '</button>'; }).join('') + '<span class="muted" style="font-size:12px">Joran bagus = zona hijau lebih lebar & ikan langka lebih sering. Lemparan: ' + L.casts + '</span></div>';
-}
-function fiRoll() { const rod = LF.rods.find(r => r.id === LS().rod); const pool = LF.fish.map(f => ({ f, w: f.w * (f.r ? 1 + rod.luck * f.r * 0.6 : f.junk ? 1 - rod.luck * 0.5 : 1) })); let x = Math.random() * pool.reduce((a, p) => a + p.w, 0); for (const p of pool) { x -= p.w; if (x <= 0) return p.f; } return pool[2].f; }
-function fiDraw() {
-  const c = $('#fi513'); if (!c) return; const g = c.getContext('2d'), W2 = 720, H2 = 260, t = performance.now() / 1000;
-  const sk = g.createLinearGradient(0, 0, 0, 90); sk.addColorStop(0, '#81d4fa'); sk.addColorStop(1, '#e1f5fe'); g.fillStyle = sk; g.fillRect(0, 0, W2, 90);
-  g.fillStyle = '#fff176'; g.beginPath(); g.arc(640, 38, 22, 0, 7); g.fill();
-  const wg = g.createLinearGradient(0, 90, 0, H2); wg.addColorStop(0, '#29b6f6'); wg.addColorStop(1, '#01579b'); g.fillStyle = wg; g.fillRect(0, 90, W2, H2 - 90);
-  g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 2; for (let r = 0; r < 4; r++) { g.beginPath(); for (let x = 0; x <= W2; x += 12) g.lineTo(x, 100 + r * 38 + Math.sin(x / 40 + t * 2 + r) * 3); g.stroke(); }
-  g.fillStyle = '#8d6e63'; g.fillRect(0, 70, 150, 24); g.fillStyle = '#6d4c41'; for (let i = 0; i < 5; i++) g.fillRect(10 + i * 30, 94, 8, 60);
-  g.font = '28px serif'; g.textAlign = 'center'; for (let i = 0; i < 3; i++) { const fx = (t * (30 + i * 12) + i * 260) % (W2 + 80) - 40; g.globalAlpha = 0.35; g.fillText('🐟', fx, 180 + i * 22); } g.globalAlpha = 1;
-  const bx = 430, by = 112 + (FI513.ph === 'bite' ? Math.sin(t * 30) * 6 : Math.sin(t * 3) * 2);
-  g.strokeStyle = '#3e2723'; g.lineWidth = 3; g.beginPath(); g.moveTo(120, 72); g.quadraticCurveTo(300, 0, 400, 30); g.stroke();
-  if (FI513.ph !== 'idle') { g.strokeStyle = '#eee'; g.lineWidth = 1; g.beginPath(); g.moveTo(400, 30); g.lineTo(bx, by); g.stroke(); g.fillStyle = '#e53935'; g.beginPath(); g.arc(bx, by, 8, Math.PI, 0); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(bx, by, 8, 0, Math.PI); g.fill(); }
-  if (FI513.ph === 'bite' || FI513.ph === 'reel') { g.font = 'bold 26px Nunito,sans-serif'; g.fillStyle = '#fff'; g.strokeStyle = '#d84315'; g.lineWidth = 5; g.strokeText('❗ STRIKE!', bx, 70); g.fillText('❗ STRIKE!', bx, 70); }
-  if (FI513.ph === 'reel') { const x0 = 60, w = 600, y = 210, rod = LF.rods.find(r => r.id === LS().rod); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x0 - 6, y - 6, w + 12, 34); g.fillStyle = '#ef5350'; g.fillRect(x0, y, w, 22); g.fillStyle = '#66bb6a'; g.fillRect(x0 + FI513.z0 * w, y, rod.zone * w, 22); g.fillStyle = '#fff'; g.fillRect(x0 + FI513.pos * w - 4, y - 6, 8, 34); }
-  if (FI513.res) { const f = FI513.res; g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(200, 60, 320, 140); g.strokeStyle = '#ffb300'; g.lineWidth = 4; g.strokeRect(200, 60, 320, 140); g.font = '64px serif'; g.textAlign = 'center'; g.fillText(f.icon, 360, 135); g.font = 'bold 20px Nunito,sans-serif'; g.fillStyle = '#3e2723'; g.fillText(f.name, 360, 180); }
-}
-function fiLoop(ts) {
-  if (!$('#fi513')) return; const dt = Math.min(0.05, (ts - (FI513.lt || ts)) / 1000); FI513.lt = ts;
-  if (FI513.ph === 'wait') { FI513.t -= dt; if (FI513.t <= 0) { FI513.ph = 'bite'; FI513.t = 0.7; SFX.ding(); $('#fimsg').textContent = '❗ Ada yang gigit!'; $('#ficast').textContent = '💪 Tarik!'; } }
-  else if (FI513.ph === 'bite') { FI513.t -= dt; if (FI513.t <= 0) { FI513.ph = 'reel'; FI513.pos = 0; FI513.dir = 1; } }
-  else if (FI513.ph === 'reel') { const sp = 0.9 + (FI513.fish.r || 0) * 0.35; FI513.pos += FI513.dir * sp * dt; if (FI513.pos >= 1) { FI513.pos = 1; FI513.dir = -1; } if (FI513.pos <= 0) { FI513.pos = 0; FI513.dir = 1; } }
-  fiDraw(); FI513.raf = requestAnimationFrame(fiLoop);
-}
-function fiAction() {
-  const L = LS(), rod = LF.rods.find(r => r.id === L.rod), btn = $('#ficast'), msg = $('#fimsg');
-  if (FI513.ph === 'idle' || FI513.ph === 'done') { if (!lfPay(LF.bait, 'umpan')) return; L.casts++; FI513.res = null; FI513.ph = 'wait'; FI513.t = 1 + Math.random() * 1.8; FI513.fish = fiRoll(); FI513.z0 = 0.1 + Math.random() * (0.8 - rod.zone); SFX.pop(); msg.textContent = '…menunggu ikan menggigit'; btn.textContent = '💪 Tarik!'; save(); return; }
-  if (FI513.ph === 'wait') { FI513.ph = 'done'; msg.textContent = '😅 Terlalu cepat, ikannya kabur!'; btn.textContent = '🎣 Lempar lagi (' + rpShort(LF.bait) + ')'; SFX.err(); return; }
-  if (FI513.ph === 'bite') { FI513.ph = 'reel'; FI513.pos = 0; return; }
-  if (FI513.ph === 'reel') { const hit = FI513.pos >= FI513.z0 && FI513.pos <= FI513.z0 + rod.zone; FI513.ph = 'done'; btn.textContent = '🎣 Lempar lagi (' + rpShort(LF.bait) + ')';
-    if (!hit) { SFX.err(); msg.textContent = '💨 Lepas! Coba lagi ya.'; return; }
-    const f = FI513.fish, first = !L.fish[f.id]; L.fish[f.id] = (L.fish[f.id] || 0) + 1; FI513.res = f; SFX.level(); if (f.r >= 2) { try { confetti56(); } catch (e) {} }
-    msg.innerHTML = (f.junk ? '😂 Dapat ' + f.name + '… dibuang ke tempat sampah ya!' : (first ? '🆕 ' : '') + 'Dapat <b>' + f.name + '</b>!') + (f.junk ? '' : ' <button class="btn small" id="fisell">💰 Jual ' + rpShort(f.val) + '</button> <button class="btn small sec" id="fikeep">🐠 Akuarium</button>');
-    if (!f.junk) { $('#fisell').onclick = () => { S.cash += f.val; SFX.ok(); msg.textContent = '💰 Terjual ' + rp(f.val); save(); }; $('#fikeep').onclick = () => { L.aq[f.id] = (L.aq[f.id] || 0) + 1; SFX.ok(); msg.textContent = '🐠 ' + f.name + ' masuk akuarium Kantor Pusat'; save(); }; }
-    lfAch(); }
-}
-function lfFishBind() { FI513.ph = 'idle'; FI513.res = null; FI513.lt = 0; $('#ficast').onclick = () => fiAction(); const c = $('#fi513'); if (c) c.onpointerdown = () => { if (FI513.ph !== 'idle' && FI513.ph !== 'done') fiAction(); };
-  $$('[data-rod]').forEach(b => b.onclick = () => { const L = LS(), r = LF.rods.find(x => x.id === b.dataset.rod); if (!L.rods.includes(r.id)) { if (!confirm('Beli ' + r.name + ' seharga ' + rp(r.cost) + '?') || !lfPay(r.cost, r.name)) return; L.rods.push(r.id); SFX.level(); } L.rod = r.id; save(); openLife513('mancing'); });
-  FI513.raf = requestAnimationFrame(fiLoop); }
-// ---------- Berkebun ----------
-function lfGarden() {
-  const L = LS(), now = Date.now();
-  return '<div class="card small">Tanam bibit → tunggu (waktu nyata, tetap tumbuh saat game ditutup) → panen: <b>jual</b> ke pasar atau <b>pajang</b> di Kantor Pusat.</div><div class="garden">'
-    + L.plots.map((p, i) => { if (i >= L.plotsOpen) return '<div class="plot lk"><span class="pi">🔒</span><button class="btn small sec" data-plot="' + i + '">Buka lahan ' + rpShort(LF.plotCost) + '</button></div>';
-      if (!p) return '<div class="plot empty"><span class="pi">🟫</span><small>Lahan kosong</small><button class="btn small" data-sow="' + i + '">🌱 Tanam</button></div>';
-      const pl = LF.plants.find(x => x.id === p.id), dur = pl.min * 60000, f = Math.min(1, (now - p.at) / dur), ready = f >= 1, left = Math.ceil((dur - (now - p.at)) / 60000);
-      return '<div class="plot ' + (ready ? 'ready' : '') + '"><span class="pi">' + (ready ? pl.icon : f < 0.5 ? '🌱' : '🌿') + '</span><b>' + pl.name + '</b>' + (ready ? '<div class="row" style="gap:4px"><button class="btn small gold" data-harv="' + i + '">💰 Jual ' + rpShort(pl.sell) + '</button><button class="btn small sec" data-keep="' + i + '">🏺 Pajang</button></div>' : '<div class="hbar wide"><div style="width:' + Math.round(f * 100) + '%"></div></div><small>siap ± ' + left + ' menit</small>') + '</div>'; }).join('') + '</div>'
-    + '<div id="seedpick" class="hidden"></div>';
-}
-function lfGardenBind() {
-  const L = LS();
-  $$('[data-plot]').forEach(b => b.onclick = () => { if (!lfPay(LF.plotCost, 'lahan baru')) return; L.plotsOpen = Math.min(LF.plots, L.plotsOpen + 1); SFX.level(); save(); openLife513('kebun'); });
-  $$('[data-sow]').forEach(b => b.onclick = () => { const i = +b.dataset.sow, sp = $('#seedpick'); sp.classList.remove('hidden');
-    sp.innerHTML = '<h3>Pilih bibit untuk lahan ' + (i + 1) + '</h3><div class="lfgrid">' + LF.plants.map(p => { const lk = S.level < p.lv; return '<button class="lfc seed ' + (lk ? 'lk' : '') + '" data-seed="' + p.id + '" ' + (lk || S.cash < p.seed ? 'disabled' : '') + '><span class="pi">' + p.icon + '</span><b>' + p.name + '</b><small>' + (lk ? '🔒 Lv ' + p.lv : 'Bibit ' + rpShort(p.seed) + ' · ' + p.min + ' mnt · jual ' + rpShort(p.sell)) + '</small></button>'; }).join('') + '</div>';
-    $$('[data-seed]').forEach(s => s.onclick = () => { const p = LF.plants.find(x => x.id === s.dataset.seed); if (!lfPay(p.seed, 'bibit')) return; L.plots[i] = { id: p.id, at: Date.now() }; SFX.pop(); save(); openLife513('kebun'); }); sp.scrollIntoView({ block: 'nearest' }); });
-  const harvest = (i, sell) => { const p = L.plots[i]; if (!p) return; const pl = LF.plants.find(x => x.id === p.id); if (Date.now() - p.at < pl.min * 60000) return; L.plots[i] = null; L.harvN++; L.harv[pl.id] = (L.harv[pl.id] || 0) + 1; if (sell) S.cash += pl.sell; else L.pajang['k_' + pl.id] = (L.pajang['k_' + pl.id] || 0) + 1; SFX.ok(); float(640, 300, sell ? '💰 +' + rp(pl.sell) : '🏺 ' + pl.name + ' dipajang', '#2e7d32'); lfAch(); openLife513('kebun'); };
-  $$('[data-harv]').forEach(b => b.onclick = () => harvest(+b.dataset.harv, true)); $$('[data-keep]').forEach(b => b.onclick = () => harvest(+b.dataset.keep, false));
-}
-function gardenReady513() { try { const L = LS(), now = Date.now(); return L.plots.filter(p => p && now - p.at >= LF.plants.find(x => x.id === p.id).min * 60000).length; } catch (e) { return 0; } }
-// ---------- Shopping (kas saja) + jalan pintas ke Toko Aset Mewah (kas + 💎) ----------
-function lfShop() {
-  const L = LS();
-  return '<div class="card small">Barang gaya hidup dibayar <b>kas saja</b>, dipajang di Kantor Pusat & masuk koleksi. Foto katalog: produk saja, tanpa merek. Mau yang lebih mewah? <button class="btn small gold" id="lflux">🏎️ Toko Aset Mewah</button></div><div class="lfgrid">'
-    + LF.items.map(it => { const has = L.items.includes(it.id); return '<div class="lfc item ' + (has ? 'got' : '') + '"><div class="lfimg cat" style="background:radial-gradient(circle at 50% 40%,#fff,' + it.bg + ')"><span>' + it.icon + '</span></div><b>' + it.name + '</b>' + (has ? '<span class="price">✅ Dimiliki</span>' : '<button class="btn small gold" data-buy="' + it.id + '" ' + (S.cash >= it.cost ? '' : 'disabled') + '>Beli ' + rpShort(it.cost) + '</button>') + '</div>'; }).join('') + '</div>';
-}
-function lfShopBind() { $('#lflux').onclick = () => { SFX.click(); openLux(); };
-  $$('[data-buy]').forEach(b => b.onclick = () => { const L = LS(), it = LF.items.find(x => x.id === b.dataset.buy); if (!it || L.items.includes(it.id) || !lfPay(it.cost, it.name)) return; L.items.push(it.id); SFX.level(); float(640, 300, '🛍️ ' + it.name + ' milikmu!', '#7b1fa2'); lfAch(); openLife513('shop'); }); }
-// ---------- Koleksi & prestasi ----------
-function lfColl() {
-  const L = LS(), cell = (got, icon, name, sub) => '<div class="col513 ' + (got ? '' : 'no') + '"><span>' + (got ? icon : '❔') + '</span><small>' + (got ? esc(name) : '???') + (sub ? '<br>' + sub : '') + '</small></div>';
-  return '<div class="row wrap" style="gap:6px"><span class="ptag">💸 Total dibelanjakan ' + rpShort(L.spent) + '</span><span class="ptag">🏅 ' + L.ach.length + '/' + LF.ach.length + ' prestasi</span></div>'
-    + '<h3>🏅 Prestasi</h3><div class="colg">' + LF.ach.map(a => cell(L.ach.includes(a.id), a.icon, a.name, a.d)).join('') + '</div>'
-    + '<h3>📮 Oleh-oleh liburan</h3><div class="colg">' + LF.trips.map(t => cell(L.trips[t.id], t.souv, t.sname, t.name)).join('') + '</div>'
-    + '<h3>🐟 Ensiklopedia ikan (' + lfFishSp(L) + '/' + LF.fish.filter(f => !f.junk).length + ')</h3><div class="colg">' + LF.fish.filter(f => !f.junk).map(f => cell(L.fish[f.id], f.icon, f.name, L.fish[f.id] ? '×' + L.fish[f.id] : '')).join('') + '</div>'
-    + '<h3>🌱 Hasil kebun</h3><div class="colg">' + LF.plants.map(p => cell(L.harv[p.id], p.icon, p.name, L.harv[p.id] ? '×' + L.harv[p.id] : '')).join('') + '</div>';
-}
-// ---------- Pajangan di Kantor Pusat + tile Gaya Hidup ----------
-function pajangan513() { const L = LS(), a = []; LF.trips.forEach(t => { if (L.pajang[t.id]) a.push([t.souv, t.sname]); }); LF.items.forEach(i => { if (L.items.includes(i.id)) a.push([i.icon, i.name]); });
-  Object.keys(L.aq).forEach(id => { const f = LF.fish.find(x => x.id === id); if (f) a.push([f.icon, f.name + ' (akuarium ×' + L.aq[id] + ')']); }); LF.plants.forEach(p => { if (L.pajang['k_' + p.id]) a.push([p.icon, p.name + ' (pot)']); }); return a; }
-const okOld513 = openKantor59;
-openKantor59 = function (...a) { const r = okOld513.apply(this, a); try {
-  const tiles = $('#mbox .hq59tiles'); if (tiles && !$('#mbox [data-lf513]')) { const gr = gardenReady513(), b = document.createElement('button'); b.className = 'hqt59'; b.dataset.lf513 = '1'; b.style.cssText = '--c1:#26c6da;--c2:#ff7043;--d:0s';
-    b.innerHTML = '<span class="ic">🌴</span><b>Gaya Hidup</b><small>Liburan, mancing, kebun, shopping</small><em>' + (gr ? '🌾 ' + gr : 'BARU') + '</em>'; b.onclick = () => { SFX.click(); openLife513(); }; tiles.insertBefore(b, tiles.children[1] || null); }
-  const pj = pajangan513(), st = $('#mbox .hq59stats'); if (st && !$('#mbox .paj513')) { const d = document.createElement('div'); d.className = 'paj513'; d.innerHTML = '<b>🏆 Pajangan Kantor</b>' + (pj.length ? pj.slice(0, 24).map(([i, n]) => '<span title="' + esc(n) + '">' + i + '</span>').join('') : '<small>Belum ada — liburan, mancing, berkebun atau shopping di 🌴 Gaya Hidup!</small>'); d.onclick = () => openLife513('koleksi'); st.after(d); }
-} catch (e) { loopErr(e); } return r; };
-const omOld513 = openMenu59;
-openMenu59 = function (...a) { const r = omOld513.apply(this, a); try { const g = $('#mbox .m59grid'); if (g && !$('#mbox [data-lf513]')) { const b = document.createElement('button'); b.className = 'm59'; b.dataset.lf513 = '1'; const gr = gardenReady513(); b.innerHTML = '<span class="mi">🌴</span><b>Gaya Hidup</b><small>Liburan · mancing · kebun · shopping</small>' + (gr ? '<em>🌾' + gr + '</em>' : '<em>BARU</em>'); b.onclick = () => { SFX.click(); openLife513(); }; g.insertBefore(b, g.children[1] || null); } } catch (e) { loopErr(e); } return r; };
-const sanOld513b = sanitize; sanitize = function (m, ...rest) { m = sanOld513b(m, ...rest); try { lfSan(m); } catch (e) { m.life513 = undefined; lfSan(m); } return m; };
-window.__lf513 = { LF, openLife513, LS, lfSan, fiAction, FI513, gardenReady513, pajangan513, lfAch, tripActive513 };
+window.J515 = J515;
+const L515 = () => window.Life515;
+function openLife513(tab) { if (L515()) L515().open(tab); else toast56('🌴 Gaya Hidup sedang dimuat… coba lagi sebentar.', 2500); }
+function gardenReady513() { try { return L515() ? L515().gardenReady() : 0; } catch (e) { return 0; } }
+const okOld515 = openKantor59;
+openKantor59 = function (...a) { const r = okOld515.apply(this, a); try { if (L515()) L515().kantorHook(); } catch (e) { loopErr(e); } return r; };
+const omOld515 = openMenu59;
+openMenu59 = function (...a) { const r = omOld515.apply(this, a); try { if (L515()) L515().menuHook(); } catch (e) { loopErr(e); } return r; };
+const sanOld515 = sanitize; sanitize = function (m, ...rest) { m = sanOld515(m, ...rest); try { if (L515()) L515().san(m); } catch (e) { loopErr(e); } return m; };
+window.__lf513 = { openLife513, gardenReady513 };
 
 // ===== V59 END =====
 })();
