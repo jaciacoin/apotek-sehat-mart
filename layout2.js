@@ -158,29 +158,42 @@
   function stockProds(cat) { const D = B.D; return D.products.filter(p => p.cat === cat && B.S.stock[p.id]); }
   function shelfLevels(name, x, y) { const out = []; for (let i = 0; i < 6; i++) { const p = PR() && PR().pt(name, 's' + i, x, y); if (!p) break; out.push(p); } return out; }
   const dispList = (cats, n) => B.D.products.filter(p => cats.includes(p.cat)).slice(0, n);
+  // v5.16.1: produk lebih besar & jelas bentuknya, tidak mepet: tiap produk 1–2 facing dengan jarak, rata tengah
+  const PRS = (pr, kind) => { if (!(pr && pr.ready)) return 15; const sh = pr.SHAPE[kind] || 'box'; const z = pr.size('p_' + sh); return z ? z.h : 15; };
+  const shapeOf = p => { const pr = PR(); return pr && pr.shapeOf ? pr.shapeOf(p) : B.look(p.id)[0]; };
   function fillShelves(g, cat, name, x, y, w, levels, o = {}) {
     const list = Array.isArray(cat) ? cat : stockProds(cat), pr = PR(); if (!list.length || !levels.length) return;
-    const sc = o.sc || 1.2, inner = w - 8, nL = levels.length;
-    const groups = list.map(p => { const L = B.look(p.id), q = o.dummy ? 9 : B.qty(p.id); return { p, kind: L[0], col: L[1], q, exp: !o.dummy && B.expiredQty(p.id) > 0 }; });
+    const inner = w - 8, nL = levels.length, ready = !!(pr && pr.ready);
+    const groups = list.map(p => { const L = B.look(p.id), q = o.dummy ? 9 : B.qty(p.id); return { p, kind: shapeOf(p), fk: L[0], col: L[1], q, exp: !o.dummy && B.expiredQty(p.id) > 0 }; });
+    let gapZ = 18; if (levels.length > 1) { const d = []; for (let k = 1; k < levels.length; k++) d.push(levels[k - 1].y - levels[k].y); const d2 = d.filter(v => v > 4); if (d2.length) gapZ = Math.min(...d2); }
+    const put = (G, cx, by, sc) => { if (!(ready && pr.prod(g, G.kind, G.col, cx, by, sc))) B.A.product(g, G.fk, G.col, cx, by, Math.max(9, 12 * sc)); };
+    const GAP = 2.0;
     levels.forEach((L, li) => {
-      // rata: tiap tingkat terisi (bergiliran); produk diisi penuh selebar rak (stok tipis = setengah)
-      const gs = groups.length >= nL ? groups.filter((G, k) => k % nL === li) : [groups[li % groups.length]];
-      const slotW = inner / gs.length; let gx = L.x + 3;
-      gs.forEach(G => {
-        const pw = pr ? Math.max(5, pr.prodW(G.kind, sc)) : 10, nmax = Math.max(1, Math.floor((slotW - 2) / (pw * 0.92))), n = G.q <= 0 ? 0 : G.q <= 3 ? Math.ceil(nmax / 2) : nmax;
-        const x0 = gx + (slotW - nmax * pw * 0.92) / 2;
-        for (let k = 0; k < n; k++) { const px = x0 + pw / 2 + k * pw * 0.92, py = L.y - 1; if (!(pr && pr.prod(g, G.kind, G.col, px + 2, py - 3, sc))) B.A.product(g, G.kind, G.col, px, py - 4, 12); }
-        if (!o.noTags) { g.fillStyle = G.exp ? '#e53935' : G.q > 0 ? '#ffe082' : '#eceff1'; g.fillRect(gx + 1, L.y + 1, Math.min(14, slotW - 3), 3); }
-        if (!n) { g.fillStyle = 'rgba(120,144,156,.35)'; g.fillRect(gx + 2, L.y - 9, slotW - 4, 1.2); }
-        gx += slotW;
-      });
+      const NP = Math.max(1, Math.min(nL, Math.ceil(groups.length / 2))); const gs = li >= NP ? [] : groups.filter((G, k) => k % NP === li);
+      if (!gs.length) return;
+      const hs = gs.map(G => PRS(pr, G.kind));
+      let sc = Math.max(0.8, Math.min(1.45, (gapZ - 2.2) / Math.max(...hs)));
+      const wid = (G, s) => ready ? Math.max(4, pr.prodW(G.kind, s)) : 10 * s;
+      const items = gs.filter(G => G.q > 0);
+      const width = (arr, s) => arr.reduce((a, G) => a + wid(G, s), 0) + Math.max(0, arr.length - 1) * GAP;
+      if (items.length) {
+        // tiap produk 1 facing; kalau masih longgar, tambah facing kedua di sebelahnya (tidak lebih dari 2)
+        const arr = items.slice();
+        for (let pass = 0; pass < 2; pass++) for (let k = 0; k < items.length; k++) { const G = items[k]; if (G.q <= 3 && pass > 0) continue; const t = arr.slice(); t.splice(t.lastIndexOf(G) + 1, 0, G); if (width(t, sc) <= inner - 2) arr.splice(arr.lastIndexOf(G) + 1, 0, G); }
+        while (arr.length > 1 && width(arr, sc) > inner) arr.pop();
+        if (width(arr, sc) > inner) sc = sc * inner / width(arr, sc);
+        const tot = width(arr, sc); let cx = L.x + 4 + (inner - tot) / 2;
+        arr.forEach(G => { const ww = wid(G, sc); put(G, cx + ww / 2, L.y - 1, sc); cx += ww + GAP; });
+      }
+      if (!o.noTags) { const slotW = inner / gs.length; gs.forEach((G, k) => { g.fillStyle = G.exp ? '#e53935' : G.q > 0 ? '#ffe082' : '#eceff1'; g.fillRect(L.x + 4 + k * slotW + 1, L.y + 1.2, Math.min(12, slotW - 3), 2.4); }); }
+      if (!items.length) { g.fillStyle = 'rgba(120,144,156,.35)'; g.fillRect(L.x + 6, L.y - 8, inner - 4, 1.2); }
     });
   }
   // freezer: produk berjajar di dalam, ditutup kaca berembun
   function fillFreezer(g, list, x, y, w, o = {}) {
     const pr = PR(), p0 = pr && pr.pt('freezer', 'in', x, y); if (!p0 || !list.length) return;
     const items = list.filter(p => o.dummy || B.qty(p.id) > 0); if (!items.length) return;
-    for (let row = 0; row < 2; row++) for (let k = 0; k < 7; k++) { const p = items[(k + row * 3) % items.length], L = B.look(p.id); pr.prod(g, L[0], L[1], p0.x + 8 + k * 13.5 + row * 8, p0.y + 14 - row * 14, 1.25); }
+    for (let row = 0; row < 2; row++) for (let k = 0; k < 5; k++) { const p = items[(k + row * 2) % items.length]; pr.prod(g, shapeOf(p), B.look(p.id)[1], p0.x + 12 + k * 18 + row * 9, p0.y + 14 - row * 15, 1.0); }
   }
   // ---------------- FIXTURE ----------------
   const FXMAP = { merch: 'peg', p3k: 'peg', travel: 'peg', masker: 'peg', rambut: 'peg', gigi: 'peg', kosmetik: 'glass', skincare: 'glass', beauty: 'glass', premium: 'glass', suncare: 'glass', bayi: 'baby', ibu: 'baby', mainan: 'baby', alkes: 'glass', alkesrumah: 'glass', alkespro: 'glass', diabetes: 'glass', mata: 'glass', camilan: 'bins', liburan: 'bins', makanan: 'bins', kulkas: 'cold' };
@@ -213,13 +226,21 @@
     const ww = w - 9; B.rr(g, hp.x, hp.y, ww, 11, 2, col); label(g, text, hp.x + ww / 2, hp.y + 5.8, ww - 7, 8, '#fff', 900);
   }
   function catOf(i) { return B.catById[B.shelfCat(i)] || { id: 'obat', name: 'Rak', color: '#0b7a5a', box: ['#90a4ae'] }; }
+  // produk pajangan untuk rak yang belum dibuka / belum ada stok
+  function dispFor(cat, fix) {
+    let l = B.D.products.filter(p => p.cat === cat.id);
+    if (!l.length && (COLD[fix] || cat.chiller)) l = B.D.products.filter(p => ['susuyog', 'jusbuah', 'eskrim'].includes(p.cat));
+    if (!l.length) l = B.D.products.filter(p => p.cat === 'vitamin');
+    return l.slice(0, 10);
+  }
   function drawSlot(g, i) {
     const r = shelfRect2(i), cat = catOf(i), unlocked = i < B.S.shelves, th = B.theme(), fix = fixOf(i, cat), d = DEP[r.kind], hh = (FIX_H[fix] || 1.5) * PPM;
     shadow(g, r.x, r.y1, r.w, d, 0.16);
     if (!unlocked) {
       // terkunci: rak tetap utuh & rapi (bukan pucat). Zona dingin menyala dengan produk pajangan.
       const isNext = i === B.S.shelves, ok = drawFix(g, fix, r.x, r.y1);
-      if (ok && COLD[fix]) fillFixture(g, fix, dispList(cat.chiller ? [cat.id] : fix === 'freezer' ? ['eskrim'] : ['susuyog', 'jusbuah'], 10), r.x, r.y1, r.w, { dummy: true, noTags: true });
+      // v5.16.1: rak terkunci tetap dipajang produk contoh (tidak kosong)
+      if (ok) { const dl = dispFor(cat, fix); fillFixture(g, fix, dl, r.x, r.y1, r.w, { dummy: true, noTags: true }); }
       if (ok) glassOv(g, fix, r.x, r.y1);
       header(g, fix, r.x, r.y1, r.w, isNext ? '➕ RAK BARU · ' + B.rp(B.shelfCost()) : '🔒 RAK TERKUNCI', isNext ? '#2e7d32' : '#90a4ae');
       const cx = r.x + r.w / 2, cy = r.y1 - Math.min(hh, r.h) * 0.45;
@@ -227,9 +248,10 @@
       return;
     }
     const ok = drawFix(g, fix, r.x, r.y1, null);
-    const list = stockProds(cat.id);
-    if (ok) fillFixture(g, fix, list, r.x, r.y1, r.w);
-    else fillShelves(g, list, fix, r.x, r.y1, r.w, [0, 1, 2].map(k => ({ x: r.x + 4, y: r.y1 - 8 - k * 22 })));
+    let list = stockProds(cat.id).filter(p => B.qty(p.id) > 0), dm = false;
+    if (!list.length) { list = dispFor(cat, fix); dm = true; }   // v5.16.1: rak terbuka tapi kosong → produk pajangan
+    if (ok) fillFixture(g, fix, list, r.x, r.y1, r.w, { dummy: dm, noTags: dm });
+    else fillShelves(g, list, fix, r.x, r.y1, r.w, [0, 1, 2].map(k => ({ x: r.x + 4, y: r.y1 - 8 - k * 22 })), { dummy: dm });
     if (ok) glassOv(g, fix, r.x, r.y1);
     if (B.S.interior && B.S.interior.includes('led')) { const lv = shelfLevels(fix, r.x, r.y1); g.fillStyle = 'hsla(' + (i * 47 % 360) + ',90%,60%,.75)'; lv.forEach(L => g.fillRect(L.x, L.y + 1, r.w - 6, 1.6)); }
     const col = COLD[fix] ? '#0277bd' : (cat.color || th.accent), nm = (COLD[fix] ? '❄ ' : cat.emoji ? cat.emoji + ' ' : '') + cat.name.toUpperCase();
@@ -265,7 +287,9 @@
     shadow(g, e.x, y, EC_W, d, 0.16);
     const ok = prop(g, 'endg', e.x, y, gg => flatBox(gg, e.x, y, EC_W, d, HGT.endcap, '#f4f6f7', '#fff', '#cfd8dc'));
     const lv = ok ? shelfLevels('endg', e.x, y) : [0, 1, 2, 3].map(k => ({ x: e.x + 4, y: y - 8 - k * 20 }));
-    fillShelves(g, cat.id, 'endg', e.x, y, EC_W, lv, { max: 3, sc: FIX_SC.endg, noTags: true });
+    const el = stockProds(cat.id).filter(p => B.qty(p.id) > 0);
+    if (el.length) fillShelves(g, el, 'endg', e.x, y, EC_W, lv, { max: 3, sc: FIX_SC.endg, noTags: true });
+    else fillShelves(g, dispFor(cat, 'endg'), 'endg', e.x, y, EC_W, lv, { max: 3, sc: FIX_SC.endg, noTags: true, dummy: true });
     const hp = PR() && PR().pt('endg', 'hd', e.x, y); if (!hp) return;
     B.rr(g, hp.x, hp.y, EC_W + 3, 13, 2, e.col); label(g, e.id === 'e0' ? '-15%' : e.tag, hp.x + (EC_W + 3) / 2, hp.y + 6.8, EC_W - 1, 7.5, '#fff', 900);
     if (B.hasMerch('endcap')) B.txt(g, '⭐', e.x + EC_W - 2, hp.y - 4, 8, '#f5b301');
@@ -335,7 +359,7 @@
     B.sprite('l2keras', sig, PH.cab.x - 6, 30, PH.cab.n * PH.cab.w + 30, WALL_B - 24, gg => {
       for (let i = 0; i < PH.cab.n; i++) { const x = PH.cab.x + i * PH.cab.w; prop(gg, 'kerascab', x, WALL_B, q => flatBox(q, x, WALL_B, PH.cab.w, 25, 112, '#eceff1', '#fff', '#cfd8dc'));
         const lv = shelfLevels('kerascab', x, WALL_B), mine = keras.filter((p, k) => k % PH.cab.n === i);
-        if (lv.length) mine.forEach((p, k) => { const L = lv[1 + (k % 3)] || lv[0], n = Math.min(4, Math.ceil(B.qty(p.id) / 3)), bx = L.x + 4 + Math.floor(k / 3) * 40, lk = B.look(p.id); for (let j = 0; j < n; j++) if (!PR().prod(gg, lk[0], lk[1], bx + 4 + j * 8, L.y - 1, 1.2)) B.A.product(gg, 'box', lk[1], bx + 4 + j * 8, L.y - 3, 12); });
+        if (lv.length) mine.forEach((p, k) => { const L = lv[1 + (k % 3)] || lv[0], n = Math.min(3, Math.ceil(B.qty(p.id) / 4)), bx = L.x + 4 + Math.floor(k / 3) * 40, lk = B.look(p.id); for (let j = 0; j < n; j++) if (!PR().prod(gg, shapeOf(p), lk[1], bx + 6 + j * 11, L.y - 1, 1.0)) B.A.product(gg, 'box', lk[1], bx + 4 + j * 8, L.y - 3, 12); });
         prop(gg, 'kerasglass', x, WALL_B); }
       if (prop(gg, 'kerasband', PH.cab.x + 12, WALL_B)) { const f = PR().pt('kerasband', 'face', PH.cab.x + 12, WALL_B); B.txt(gg, '℞ OBAT KERAS — HANYA DENGAN RESEP DOKTER', f.x + 128, f.y + 6, 7.5, '#fff'); }
       else { B.rr(gg, PH.cab.x + 12, WALL_B - 34, 260, 14, 4, '#b71c1c'); B.txt(gg, '℞ OBAT KERAS — HANYA DENGAN RESEP DOKTER', PH.cab.x + 142, WALL_B - 27, 8, '#fff'); }
@@ -458,7 +482,7 @@
     drawPet2(list);
     B.customers.forEach(c => list.push({ y: c.y, f: () => B.drawCustomer(c) }));
     list.sort((a, b) => a.y - b.y).forEach(o => { try { o.f(); } catch (e) { B.loopErr ? B.loopErr(e) : 0; } });
-    for (const f of B.flies) { const t = f.t, x = f.x0 + (f.x1 - f.x0) * t, y = f.y0 + (f.y1 - f.y0) * t - Math.sin(t * Math.PI) * 30, L = B.look(f.id); if (!(PR() && PR().prod(g, L[0], L[1], x, y + 6, 1.6))) B.A.product(g, L[0], L[1], x, y, 16); }
+    for (const f of B.flies) { const t = f.t, x = f.x0 + (f.x1 - f.x0) * t, y = f.y0 + (f.y1 - f.y0) * t - Math.sin(t * Math.PI) * 30, L = B.look(f.id); if (!(PR() && PR().prod(g, shapeOf(f), L[1], x, y + 6, 1.4))) B.A.product(g, L[0], L[1], x, y, 16); }
     drawSigns(g);
   }
   const KON = { look: null }; const konLook = () => KON.look || (KON.look = B.P.make('spg', { uniform: '#3949ab' }));
@@ -516,12 +540,12 @@
   }
   function drawMerch2(g, id, x, y, free) {
     const S = B.S, pc = B.catById[B.day && B.day.promoCat] || { name: 'Vitamin', color: '#e53935' };
-    if (id === 'chiller') { shadow(g, x, y, 42, 34, 0.16); prop(g, 'chiller', x, y, q => flatBox(q, x, y, 42, 34, 106, '#eceff1', '#fff', '#b0bec5')); const lv = shelfLevels('chiller', x, y); const ps = B.D.products.filter(p => p.cat === 'minuman' && B.S.stock[p.id]).slice(0, 8); lv.slice(1).forEach((L, li) => ps.slice(li * 3, li * 3 + 3).forEach((p, k) => { const lk = B.look(p.id); if (!(PR() && PR().prod(g, lk[0], lk[1], L.x + 6 + k * 10, L.y - 1, 1.1))) B.A.product(g, lk[0], lk[1], L.x + 6 + k * 10, L.y - 3, 10); })); B.txt(g, 'DINGIN', x + 21, y - 102, 7, '#fff'); return; }
+    if (id === 'chiller') { shadow(g, x, y, 42, 34, 0.16); prop(g, 'chiller', x, y, q => flatBox(q, x, y, 42, 34, 106, '#eceff1', '#fff', '#b0bec5')); const lv = shelfLevels('chiller', x, y); const ps = B.D.products.filter(p => p.cat === 'minuman' && B.S.stock[p.id]).slice(0, 8); lv.slice(1).forEach((L, li) => ps.slice(li * 3, li * 3 + 3).forEach((p, k) => { const lk = B.look(p.id); if (!(PR() && PR().prod(g, shapeOf(p), lk[1], L.x + 8 + k * 12, L.y - 1, 1.0))) B.A.product(g, lk[0], lk[1], L.x + 6 + k * 10, L.y - 3, 10); })); B.txt(g, 'DINGIN', x + 21, y - 102, 7, '#fff'); return; }
     if (id === 'standee') { prop(g, 'standee', x, y); const p = PR() && PR().pt('standee', 'face', x, y) || { x: x + 2, y: y - 90 }; B.rr(g, p.x + 2, p.y + 4, 26, 14, 3, '#e53935'); B.txt(g, 'PROMO', p.x + 15, p.y + 11, 6.5, '#fff'); B.emoji(g, '💊', p.x + 15, p.y + 32, 14); label(g, pc.name.toUpperCase(), p.x + 15, p.y + 52, 26, 6, '#0b5a43', 900); label(g, '-15%', p.x + 15, p.y + 64, 26, 10, '#e53935', 900); return; }
     if (id === 'booth') { shadow(g, x, y, 123, 44, 0.16); prop(g, 'booth', x, y); const p = PR() && PR().pt('booth', 'face', x, y) || { x: x + 4, y: y - 40 }, h = PR() && PR().pt('booth', 'hd', x, y) || { x: x + 16, y: y - 140 };
       label(g, free ? '🏷️ PROMO ' + pc.name.toUpperCase() : '💊 BOOTH VITAMIN', x + 61, p.y + 12, 110, 9, free ? pc.color || '#e53935' : '#ef6c00', 900); label(g, free ? 'DISKON 15% HARI INI' : 'Tanya SPG kami!', x + 61, p.y + 25, 110, 7.5, '#455a64', 800);
       label(g, free ? 'PROMO' : 'VITAMIN', x + 61, h.y + 6, 80, 9, '#fff', 900);
-      const tp = PR() && PR().pt('booth', 'top', x, y); if (tp) { const cat = free ? (B.day && B.day.promoCat) : 'vitamin'; stockProds(cat).slice(0, 7).forEach((pp, k) => { const lk = B.look(pp.id); if (!PR().prod(g, lk[0], lk[1], tp.x + 8 + k * 15, tp.y - 2, 1.4)) B.A.product(g, lk[0], lk[1], tp.x + 8 + k * 15, tp.y - 4, 12); }); }
+      const tp = PR() && PR().pt('booth', 'top', x, y); if (tp) { const cat = free ? (B.day && B.day.promoCat) : 'vitamin'; stockProds(cat).slice(0, 5).forEach((pp, k) => { const lk = B.look(pp.id); if (!PR().prod(g, shapeOf(pp), lk[1], tp.x + 12 + k * 20, tp.y - 2, 1.15)) B.A.product(g, lk[0], lk[1], tp.x + 8 + k * 15, tp.y - 4, 12); }); }
       return; }
     if (id === 'kids') { prop(g, 'kids', x, y); B.txt(g, '🧸 POJOK ANAK', x + 50, y + 6, 8, '#1565c0'); return; }
     if (id === 'tensi') { prop(g, 'tensi', x, y); const p = PR() && PR().pt('tensi', 'face', x, y) || { x: x + 3, y: y - 70 }; label(g, '❤️ CEK TENSI', x + 22, p.y + 10, 38, 7, '#c62828', 900); label(g, 'GRATIS', x + 22, p.y + 20, 38, 7, '#0b5a43', 900); return; }

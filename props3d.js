@@ -5,7 +5,19 @@
   const VER = (document.querySelector('script[src*="props3d.js"]') || {}).src || '';
   const Q = (VER.match(/\?v=[^&]+/) || [''])[0];
   const P = { state: 'idle', meta: null, img: null, mask: null, tint: new Map(), alpha: {} };
-  const SHAPE = { box: 'box', blister: 'box', device: 'box', toy: 'box', brush: 'tube', bottle: 'bottle', tube: 'tube', inhaler: 'tube', jar: 'jar', pack: 'pack', sachet: 'pack', key: 'pack', pet: 'pet', bird: 'bird' };
+  // v5.16.1: tiap jenis kemasan punya bentuk 3D sendiri (tidak lagi kotak yang cuma beda warna)
+  const SHAPE = { box: 'box', flatbox: 'flatbox', blister: 'blister', device: 'device', toy: 'toy', brush: 'brush', bottle: 'bottle', dropper: 'dropper', tube: 'tube', inhaler: 'inhaler', jar: 'jar', tin: 'tin',
+    pack: 'pouch', pouch: 'pouch', sachet: 'sachet', key: 'key', pet: 'drink', drink: 'drink', carton: 'carton', pump: 'pump', spray: 'spray', multipack: 'multipack', cane: 'cane', bird: 'bird' };
+  // bentuk per produk: jenis gambar lama + nama produk → kemasan yang masuk akal
+  const SPR = [['semprot|spray', 'spray'], ['tetes|serum|essence', 'dropper'], ['mist', 'spray'], ['sampon|sampo|losion|sanitizer|kondisioner', 'pump'], ['popok', 'multipack'],
+    ['susu|oatmilk|kedelai', 'carton'], ['minuman kaleng|soda', 'tin'], ['masker(?!kain)|plester|tisu|kasa', 'flatbox'], ['yakult', 'multipack'], ['eskrim|es lilin|mochi', 'jar']];
+  const CATSHAPE = { eskrim: { jar: 'jar', pack: 'pouch', box: 'flatbox' }, susuyog: { jar: 'jar' } };
+  function shapeOf(p) {
+    const L = (window.GAME_DATA && window.GAME_DATA.looks && window.GAME_DATA.looks[p.id]) || ['box'], k = L[0], t = (p.id + ' ' + (p.name || '')).toLowerCase();
+    const cs = CATSHAPE[p.cat]; if (cs && cs[k]) return cs[k];
+    if (k === 'bottle' || k === 'box' || k === 'pack' || k === 'jar') for (const [re, sh] of SPR) { if (new RegExp(re).test(t)) { if (sh === 'carton' && k === 'jar') continue; if (sh === 'dropper' && k !== 'bottle') continue; if (sh === 'pump' && k !== 'bottle' && k !== 'tube') continue; if (sh === 'spray' && k !== 'bottle') continue; return sh; } }
+    return SHAPE[k] ? k : 'box';
+  }
   function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.decoding = 'async'; i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
   function load() {
     if (P.state !== 'idle') return; P.state = 'loading';
@@ -43,7 +55,7 @@
     g.drawImage(P.img, s.x, s.y, s.w, s.h, 0, 0, s.w, s.h);
     const t = document.createElement('canvas'); t.width = s.w; t.height = s.h; const tg = t.getContext('2d');
     tg.fillStyle = color; tg.fillRect(0, 0, s.w, s.h); tg.globalCompositeOperation = 'destination-in'; tg.drawImage(m, 0, 0);
-    g.globalCompositeOperation = 'multiply'; g.drawImage(t, 0, 0); g.globalCompositeOperation = 'destination-in'; g.drawImage(P.img, s.x, s.y, s.w, s.h, 0, 0, s.w, s.h);
+    g.globalCompositeOperation = 'multiply'; g.drawImage(t, 0, 0); g.drawImage(t, 0, 0); g.globalCompositeOperation = 'destination-in'; // v5.16.1: warna produk lebih pekat g.drawImage(P.img, s.x, s.y, s.w, s.h, 0, 0, s.w, s.h);
     if (P.tint.size > 400) P.tint.clear(); P.tint.set(id, c); return c;
   }
   // produk 3D: (x, y) = tengah-bawah di permukaan rak; sc = skala tampilan
@@ -53,5 +65,5 @@
     g.drawImage(c, x - s.ax / k, y - s.ay / k, s.w / k, s.h / k); return true;
   }
   function prodW(kind, sc) { const s = sp('p_' + (SHAPE[kind] || 'box')); return s ? s.w / s.s * (sc || 1) : 8; }
-  window.Props3D = { get ready() { return P.state === 'ready'; }, get state() { return P.state; }, load, draw, pt, size, prod, prodW, SHAPE };
+  window.Props3D = { get ready() { return P.state === 'ready'; }, get state() { return P.state; }, load, draw, pt, size, prod, prodW, SHAPE, shapeOf };
 })();
