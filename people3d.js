@@ -65,14 +65,26 @@
     return c;
   }
 
+  // v5.14.1: pewarnaan berat dikerjakan bertahap (≤1 kombinasi per ~frame) di latar; selama belum siap pakai gambar lama
+  const queue = new Map(); let qT = 0;
+  function pump() { qT = 0; const t0 = performance.now(); while (queue.size && performance.now() - t0 < 8) { const [id, a] = queue.entries().next().value; queue.delete(id); if (!cache.has(id)) { try { tinted(a[0], a[1], a[2]); } catch (e) {} } } if (queue.size) qT = setTimeout(pump, 16); }
+  function tintedOrQueue(k, sh, L) {
+    const id = k + '|' + hex(L.shirt, [200, 200, 200]) + '|' + hex(sh.g === 'baby' ? L.baby : L.pants, [60, 70, 80]) + '|' + hex(L.hijab, [220, 220, 220]);
+    if (cache.has(id)) return tinted(k, sh, L);
+    if (!queue.has(id) && queue.size < 64) queue.set(id, [k, sh, { shirt: L.shirt, pants: L.pants, baby: L.baby, hijab: L.hijab }]);
+    if (!qT) qT = setTimeout(pump, 16); return null;
+  }
+  // v5.14.1: sprite 3D baru dimuat setelah game tampil & bisa dimainkan (tidak berebut CPU/jaringan saat app dibuka)
+  let schT = 0;
+  function schedule() { if (schT || S.state !== 'idle' || off) return; schT = setTimeout(() => { const go = () => load(); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 2500 }); else go(); }, 1500); }
   function rr(ctx, x, y, w, h, r, fill) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill(); }
   const TAU = Math.PI * 2;
   P.draw = function (ctx, L, x, y, phase = 0, moving = false, opts = {}) {
-    if (S.state === 'idle') load();
+    if (S.state === 'idle') schedule();
     if (off || S.state !== 'ready' || !L || opts.noLegs) return orig.apply(this, arguments);
     const k = keyOf(L), sh = k && S.meta.sheets[k];
     if (!sh) return orig.apply(this, arguments);
-    let cv; try { cv = tinted(k, sh, L); } catch (e) { return orig.apply(this, arguments); }
+    let cv; try { cv = tintedOrQueue(k, sh, L); } catch (e) { cv = null; } if (!cv) return orig.apply(this, arguments);
     const s = (L.scale || 1) * (opts.size || 1) / (sh.bs || 1);
     let f = 0;
     if (moving) { const t = ((phase / TAU) % 1 + 1) % 1; f = 1 + (Math.floor(t * 6) % 6); }
@@ -97,5 +109,5 @@
     ctx.restore();
   };
   P.__3d = { state: () => S.state, keyOf, cacheSize: () => cache.size, off: (v) => { off = !!v; try { localStorage.setItem('asm_3d_off', v ? '1' : '0'); } catch (e) {} } };
-  if (document.readyState === 'complete') load(); else window.addEventListener('load', load);
+  if (document.readyState === 'complete') schedule(); else window.addEventListener('load', schedule);
 })();

@@ -2,7 +2,7 @@
 // Game ini hiburan/edukasi, bukan acuan medis. Semua merek fiktif.
 (() => {
 'use strict';
-const GAME_VERSION = '5.14.0';
+const GAME_VERSION = '5.14.1';
 window.GAME_VERSION = GAME_VERSION;
 const W = 1280, H = 720;
 const D = window.GAME_DATA, P = window.People, A = window.Art;
@@ -1672,10 +1672,25 @@ function homeHint(force) {
     <div class="row end"><button class="btn" id="x">Mengerti</button></div>`);
   bindClose(); return true;
 }
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
-  navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then(r => { try { r.update(); } catch (e) {} }).catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) { // v5.14.1: update di latar belakang, tidak memblokir/memuat ulang saat app dibuka
+  let wantReload = false, reloaded = false;
+  const swToast = (reg) => {
+    if (!reg || !reg.waiting || !navigator.serviceWorker.controller || document.getElementById('swupd')) return;
+    const t = document.createElement('button'); t.id = 'swupd'; t.type = 'button';
+    t.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:97;background:#0b7a5a;color:#fff;border:2px solid #ffd54f;border-radius:14px;padding:9px 14px;font:600 15px system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.3)';
+    t.textContent = '🆕 Update siap — ketuk untuk pakai (atau otomatis saat app dibuka lagi)';
+    t.onclick = () => { wantReload = true; try { if (session) save(); } catch (e) {} t.textContent = '⏳ Memperbarui…'; reg.waiting.postMessage('skipWaiting'); setTimeout(() => { if (!reloaded) location.reload(); }, 4000); };
+    document.body.appendChild(t); setTimeout(() => { if (t.parentNode && !wantReload) t.remove(); }, 15000);
+  };
+  const reg0 = () => navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).then(r => {
+    swToast(r);
+    r.addEventListener('updatefound', () => { const w = r.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') swToast(r); }); });
+    setTimeout(() => { try { r.update(); } catch (e) {} }, 8000); // cek versi baru setelah game jalan, bukan saat membuka
+  }).catch(() => {});
+  // daftar SW setelah game & Firebase termuat → unduhan cache tidak berebut jaringan dgn pembukaan pertama (dan memakai cache HTTP yg sudah ada)
+  let regd = false; const regLater = () => { if (regd) return; regd = true; setTimeout(reg0, 1500); };
+  if (window.Backend) regLater(); else { addEventListener('backend-ready', regLater, { once: true }); setTimeout(regLater, 20000); }
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (wantReload && !reloaded) { reloaded = true; location.reload(); } });
 }
 
 // ---------- LAYOUT 2.5D (proyeksi kabinet: belakang = ke atas & sedikit ke kanan) ----------
@@ -2993,7 +3008,7 @@ function drawMerch(g, m) {
 }
 
 // ---- AKUN, SIMPAN AWAN & PERINGKAT ----
-let BK = null, pendingNext = null, authEmail = '', walletDoc = null;
+let BK = null, pendingNext = null, authEmail = '', walletDoc = null, bkPending = false;
 const AUTH_ERR = { 'auth/invalid-email': 'Format email tidak valid.', 'auth/email-already-in-use': 'Email sudah terdaftar — silakan Masuk.', 'auth/weak-password': 'Password minimal 6 karakter.', 'auth/invalid-credential': 'Email atau password salah.', 'auth/wrong-password': 'Email atau password salah.', 'auth/user-not-found': 'Akun tidak ditemukan.', 'auth/too-many-requests': 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.', 'auth/network-request-failed': 'Tidak ada koneksi internet.', 'auth/missing-password': 'Isi password.', 'auth/operation-not-allowed': 'Login email belum diaktifkan di server.', 'local/unavailable': 'Server akun belum tersedia. Main sebagai tamu dulu.' };
 const authErr = e => AUTH_ERR[e && e.code] || ('Gagal: ' + ((e && (e.code || e.message)) || 'coba lagi'));
 function loading(msg) { modal(`<div class="center" style="padding:40px"><div class="spinner"></div><h2>${msg}</h2></div>`); }
@@ -3012,7 +3027,7 @@ function authScreen(tab = 'masuk', msg = '') {
   const local = !BK || BK.mode === 'local';
   modal(`<div class="auth"><div class="aleft"><div class="logo">✚</div><h1>Apotek Sehat Mart</h1><p>Simulator apotek supermarket: layani resep & swamedikasi, tawarkan produk pendamping, rekrut SPG, renovasi, dan kejar <b>peringkat omset bulanan</b> melawan semua pemain!</p>
       <ul><li>☁️ Progres tersimpan di akun — main di HP mana pun</li><li>🏆 Juara 1/2/3 tiap bulan: bonus omset 30/20/15% + 50/30/20 💎</li><li>🚫 Tanpa iklan</li></ul><div class="disc">Game ini hiburan/edukasi, bukan acuan medis.</div><p class="muted">Versi ${GAME_VERSION}${BK && BK.mode === 'mock' ? ' · MOCK (uji lokal)' : ''}</p></div>
-    <div class="aright">${local ? `<div class="demo">📴 ${BK && BK.reason === 'offline' ? 'Sedang offline' : 'Server akun belum tersedia'} — kamu tetap bisa <b>main sebagai tamu</b>; progres disimpan di perangkat ini.</div>` : ''}
+    <div class="aright">${local ? (bkPending && !BK ? `<div class="demo">⏳ Menghubungkan server akun… Sambil menunggu, kamu bisa langsung <b>main sebagai tamu</b>.</div>` : `<div class="demo">📴 ${BK && BK.reason === 'offline' ? 'Sedang offline' : 'Server akun belum tersedia'} — kamu tetap bisa <b>main sebagai tamu</b>; progres disimpan di perangkat ini.</div>`) : ''}
       <div class="tabs"><button class="btn small ${tab === 'masuk' ? '' : 'sec'}" data-at="masuk">🔐 Masuk</button><button class="btn small ${tab === 'daftar' ? '' : 'sec'}" data-at="daftar">📝 Daftar akun baru</button></div>
       <label class="lbl">Email<input class="inp" id="em" type="email" autocomplete="email" inputmode="email" placeholder="nama@email.com" value="${esc(authEmail)}"></label>
       <label class="lbl">Password<input class="inp" id="pw" type="password" autocomplete="${tab === 'daftar' ? 'new-password' : 'current-password'}" placeholder="minimal 6 karakter"></label>
@@ -3076,8 +3091,12 @@ function startGuest() {
 async function startUser(u) {
   loading('☁️ Memuat progres akun…');
   let cloud = null, failed = false;
-  try { cloud = await Promise.race([BK.loadPlayer(u.uid), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))]); } catch (e) { failed = true; console.warn('loadPlayer gagal', e && (e.code || e.message)); }
   const cache = readKey(KEY_USER(u.uid)); let st = null;
+  // v5.14.1: ada simpanan akun ini di HP → tunggu server maks 2,5 dtk, sisanya dilanjutkan di latar (cloudHold mencegah menimpa progres server)
+  const lp = Promise.race([BK.loadPlayer(u.uid), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))]);
+  const FAST = {};
+  try { cloud = await (cache && cache.apotekName ? Promise.race([lp, new Promise(r => setTimeout(() => r(FAST), 2500))]) : lp); } catch (e) { failed = true; console.warn('loadPlayer gagal', e && (e.code || e.message)); }
+  if (cloud === FAST) { cloud = null; cloudHold = true; lateCloud(u, lp, cache); }
   if (cloud && cloud.stateJson) { try { const raw = JSON.parse(cloud.stateJson), old = !['5.4', '5.5', '5.6', '5.7'].includes(raw.sv); st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = noticeFor(raw.sv); } catch (e) {} }
   if (cache && (!st || (cache.savedAt || 0) > (st.savedAt || 0))) st = cache;
   if (st && cloud && cloud.devGrant1M) st.devGrant1M = true; // jangan pernah beri hadiah DEV dua kali
@@ -3097,6 +3116,22 @@ async function startUser(u) {
   $('#imp').onclick = () => { imp.keys.forEach(k => localStorage.removeItem(k)); imp.state.notice = imp.state.notice || null; nameScreen(imp.state, begin); };
   $('#fresh').onclick = () => nameScreen(defaultState(), begin);
 }
+let cloudHold = false; // v5.14.1: true selama data server belum dicek (mulai cepat dari simpanan HP)
+function lateCloud(u, lp, cache) {
+  lp.then(cloud => {
+    if (!session || session.uid !== u.uid) return;
+    let raw = null; if (cloud && cloud.stateJson) { try { raw = JSON.parse(cloud.stateJson); } catch (e) {} }
+    if (cloud && cloud.devGrant1M && S) S.devGrant1M = true;
+    const cs = raw ? (+cloud.clientSavedAt || +raw.savedAt || 0) : 0;
+    if (raw && cs > (cache.savedAt || 0)) { // perangkat lain menyimpan lebih baru → tawarkan, jangan ditimpa diam-diam
+      modal('<h2>☁️ Progres di server lebih baru</h2><p>Akun ini terakhir dimainkan di perangkat lain (Lv ' + (+raw.level || '?') + ', Hari ' + (+raw.day || '?') + '). Pakai progres server?</p><div class="row end"><button class="btn sec" id="keepl">Pakai yang di HP ini</button><button class="btn" id="usec">☁️ Pakai progres server</button></div>');
+      $('#usec').onclick = () => { try { const old = !['5.4', '5.5', '5.6', '5.7'].includes(raw.sv); const st = sanitize(Object.assign(defaultState(), raw)); if (old) st.notice = noticeFor(raw.sv); localStorage.setItem(KEY_USER(u.uid), JSON.stringify(Object.assign(st, { savedAt: Date.now() }))); } catch (e) {} session = null; location.reload(); };
+      $('#keepl').onclick = () => { closeModal(); cloudHold = false; cloudSave(true); };
+      return;
+    }
+    cloudHold = false; cloudSave(true);
+  }, () => { if (session && session.uid === u.uid) { cloudHold = false; cloudSave(true); } });
+}
 function begin(st) {
   S = sanitize(st); rollMonth(); staticKey = ''; spriteCache.clear(); const offR = hqCatchUp(); S.hq.lastTs = Date.now(); coinCatchUp(); coinStartTimer(); newDay(); save();
   if (session.kind === 'user') { cloudSave(true); submitLB(); }
@@ -3113,6 +3148,7 @@ async function logout() {
 }
 async function cloudSave(force) {
   if (!session || session.kind !== 'user' || !BK) return false;
+  if (cloudHold) { cloudDirty = true; return false; }
   if (!cloudDirty && !force) return true;
   cloudDirty = false; lastCloud = performance.now();
   try {
@@ -3216,8 +3252,20 @@ newDay(); fit();
 requestAnimationFrame(t => { lastT = t; tick(t); });
 (async function boot() { // tunggu backend.js (ES module), lalu login / tamu
   loading('Menyiapkan apotek…');
-  BK = await new Promise(r => { if (window.Backend) return r(window.Backend); const t = setTimeout(() => r(window.Backend || null), location.protocol === 'file:' ? 1500 : 12000); addEventListener('backend-ready', () => { clearTimeout(t); r(window.Backend); }, { once: true }); });
+  // v5.14.1: tamu yang kembali langsung main dari simpanan di HP — tidak menunggu Firebase/jaringan
+  const bkP = new Promise(r => { if (window.Backend) return r(window.Backend); const t = setTimeout(() => r(window.Backend || null), location.protocol === 'file:' ? 1500 : 12000); addEventListener('backend-ready', () => { clearTimeout(t); r(window.Backend); }, { once: true }); });
+  if (localStorage.getItem('asm_guest') === '1' && localStorage.getItem(KEY_GUEST)) { await new Promise(r => setTimeout(r, 0)); startGuest(); bkP.then(b => { if (b && !BK) BK = b; }); return; }
+  // pemain baru (belum ada simpanan akun/tamu di HP): layar masuk tampil dulu, tombol tamu langsung bisa dipakai
+  let early = false;
+  try { if (localStorage.getItem('asm_guest') !== '1' && !Object.keys(localStorage).some(k => k.startsWith('apotekSehatMart_v4_u_'))) { await new Promise(r => setTimeout(r, 0)); if (!window.Backend) { bkPending = true; early = true; authScreen(); } } } catch (e) {}
+  BK = await bkP; bkPending = false;
   let u = null; try { u = BK ? await BK.waitAuth() : null; } catch (e) {}
+  if (early) { // jangan ganggu kalau pemain sudah memilih tamu / sedang di layar lain
+    if (session || !$('#mbox #guest')) return;
+    if (u) return startUser(u);
+    if ($('#pw') && $('#pw').value) { if (BK && BK.mode !== 'local') { $$('#go,#forgot').forEach(b => b.disabled = false); const dm = $('#mbox .demo'); if (dm) dm.remove(); } return; }
+    authEmail = $('#em') ? $('#em').value : authEmail; return authScreen($('#pw2') ? 'daftar' : 'masuk');
+  }
   if (u) startUser(u); else if (localStorage.getItem('asm_guest') === '1') startGuest(); else authScreen();
 })();
 // ================= v5.4: MEME COIN LAB — SIMULASI FIKSI (tanpa kripto/blockchain/dompet nyata, tanpa 💎 gratis) =================
@@ -4450,6 +4498,7 @@ function ui57() {
 setInterval(ui57, 1000); setTimeout(() => { fit(); fbFlush57(); }, 1200);
 
 window.__booted = true;
+try { window.__splashDone && window.__splashDone(); } catch (e) {}
 window.__game = { openFeedback57, openSpin57, openMissions57, openAlbum57, fbDoc57, fbFlush57, FB57, albumGet57, msAdd57, MS57, PADX: () => PADX, PADY: () => PADY, LW: () => LW, LH: () => LH, isDev57, trophies57, applyToolbar56, unlocked56, pickCase56, tutStart56, get J56() { return J56; }, get TB56() { return TB56; }, LV56, juice56, onLevel56, sanitize56, whatsNew56, menuGrid56, confetti56, firstS56: () => first56(), get customers() { return customers; }, rate: (...a) => rate(...a), addXP: (...a) => addXP(...a), openAuto, brAuto, bgTick, buyMgr, buyStaff55, hireMpAdmin, openMpAdmin, apAssign, apWorkers, get AP() { return AP; }, installPrompt, canInstallUi, whatsNew55, sanitize55, storeObj, brWages55, get loopErrs() { return LOOPERR; }, get switching() { return switching; }, spriteCount: () => spriteCache.size, kasSan, checkout, finalizeCheckout, openSeru, openCoinLab, coinLaunch, coinBuy, coinSell, coinPost, coinTickAll, coinTickOne, coinById, coinMake, coinUi, coinPrice, coinMcap, coinNpcSpawn, openPet, petXp, openWeather, weatherFor, wetDay, openRacik, racikPlay, openLangka, addRare, openCelebAlbum, celebSpawn, celebReveal, openRival, rivalNewDay, showRivalResult, rivalGot, passOnline, passiveDay, coinSan, get day() { return day; }, closeModal, isPaused: () => paused, spawnCustomer, openOnline, mpGen, mpPack, mpDispatch, mpUnits, openFleet, openKasirs, buyKasir, kasAssign, openFriends, openChat, openPeek, pollSocial, pushPublic, publicSummary, ipoGo, ipoDaily, ipoTrade, ipoFund, ipoReady, IPO, SOC, devPrompt, unreadN, storeName, crewName, crewLook, storeOmset, allOmset, buyInterior, openInterior, openToko, openProfilHub, startTour, openHelp, openGiftSend, openGiftInbox, registerCode, refreshInbox, playerCode, giftBlock, nextActions, ceremony, firstVisit, rollBranchGoals, goalProg, seasons, usedNames, dedupeCrew, sanitize, runInspection, fixIssues, openLux, buyLux, openGarage, toggleBrpop, impulseGrab, get day() { return day; }, openHQ, HQACT, hqEndDay, hqStartDay, netWorth, storeSim, switchStore, openBranchNow, locCost, branchSlots, hqCatchUp, EVENTS, showEvent, tenderOffer, rollWeekly, passiveDay, investTick, curLoc, locMinLevel, sanitizeHQ, hqRent, bizDaily, get HQ() { return S.hq; }, vipOn, activeComp, openComp, freeDia, cashCost, diaDisc, compCheckout, compServeCounter, hireComp, upgradeComp, claimVip, vipDaily, updateCompanion, get comp() { return comp; }, changeRep, rate, earn, addXP, openKasir, finalizeCheckout, openProfile, devCheck, buyPremium, applyWallet, deliverOrders, get lbCache() { return lbCache; }, get session() { return session; }, get BK() { return BK; }, startGuest, startUser, begin, authScreen, nameScreen, validateName, openSPG, openReviews, openLeaderboard, openAchievements, openQuiz, openTemp, runInspection, rewardCheck, loginReward, cloudSave, submitLB, trafficMult, diaPrice, checkout, tapFloor, openMenu, version: GAME_VERSION, get S() { return S; }, get day() { return day; }, get customers() { return customers; }, spawnCustomer, pickingModal, upsellModal, openDiamond, openUpgrade, openStock, openDelivery, openMissions, closeModal, qty, rp, get K() { return K; } };
 // ===================== v5.8 TOP UP 💎 (DOKU) =====================
 // Permata HANYA bertambah lewat klaim ke server setelah webhook DOKU terverifikasi (sekali per pesanan, nonce idempoten).
