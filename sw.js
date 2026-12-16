@@ -6,7 +6,7 @@
 // - Firebase SDK (gstatic) disimpan di cache terpisah per versi SDK → tidak diunduh ulang setiap update game.
 // - File yang isinya sama dengan versi sebelumnya disalin dari cache lama (cek ETag) → update tidak mengunduh ulang semuanya.
 // PENTING saat deploy: setiap perubahan index.html/aset WAJIB menaikkan VERSION di sini (dan ?v= di index.html).
-const VERSION = '5.16.1';
+const VERSION = '5.16.2';
 const CACHE = 'asm-' + VERSION;
 const FB_SDK = '10.14.1';
 const FB_CACHE = 'asmfb-' + FB_SDK; // sengaja tidak berawalan 'asm-' → tidak ikut dihapus saat update game

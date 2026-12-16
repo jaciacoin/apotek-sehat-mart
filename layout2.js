@@ -161,39 +161,68 @@
   // v5.16.1: produk lebih besar & jelas bentuknya, tidak mepet: tiap produk 1–2 facing dengan jarak, rata tengah
   const PRS = (pr, kind) => { if (!(pr && pr.ready)) return 15; const sh = pr.SHAPE[kind] || 'box'; const z = pr.size('p_' + sh); return z ? z.h : 15; };
   const shapeOf = p => { const pr = PR(); return pr && pr.shapeOf ? pr.shapeOf(p) : B.look(p.id)[0]; };
+  // v5.16.2: isi rak mengikuti stok. Stok penuh (15/produk) = rak penuh rapi selebar rak; makin sedikit stok, makin sedikit produk.
+  const FULLQ = 15, BGAP = 3;
   function fillShelves(g, cat, name, x, y, w, levels, o = {}) {
     const list = Array.isArray(cat) ? cat : stockProds(cat), pr = PR(); if (!list.length || !levels.length) return;
     const inner = w - 8, nL = levels.length, ready = !!(pr && pr.ready);
-    const groups = list.map(p => { const L = B.look(p.id), q = o.dummy ? 9 : B.qty(p.id); return { p, kind: shapeOf(p), fk: L[0], col: L[1], q, exp: !o.dummy && B.expiredQty(p.id) > 0 }; });
+    const groups = list.map(p => { const L = B.look(p.id), q = o.dummy ? FULLQ : B.qty(p.id); return { p, kind: shapeOf(p), fk: L[0], col: L[1], q, exp: !o.dummy && B.expiredQty(p.id) > 0 }; });
     let gapZ = 18; if (levels.length > 1) { const d = []; for (let k = 1; k < levels.length; k++) d.push(levels[k - 1].y - levels[k].y); const d2 = d.filter(v => v > 4); if (d2.length) gapZ = Math.min(...d2); }
     const put = (G, cx, by, sc) => { if (!(ready && pr.prod(g, G.kind, G.col, cx, by, sc))) B.A.product(g, G.fk, G.col, cx, by, Math.max(9, 12 * sc)); };
-    const GAP = 2.0;
     levels.forEach((L, li) => {
-      const NP = Math.max(1, Math.min(nL, Math.ceil(groups.length / 2))); const gs = li >= NP ? [] : groups.filter((G, k) => k % NP === li);
-      if (!gs.length) return;
+      // tiap tingkat dapat bagian produknya; kalau produk lebih sedikit dari tingkat, produk diulang supaya semua tingkat terisi
+      let gs = groups.length >= nL ? groups.filter((G, k) => k % nL === li) : [groups[li % groups.length]];
+      if (!gs.length) gs = [groups[li % groups.length]];
       const hs = gs.map(G => PRS(pr, G.kind));
-      let sc = Math.max(0.8, Math.min(1.45, (gapZ - 2.2) / Math.max(...hs)));
-      const wid = (G, s) => ready ? Math.max(4, pr.prodW(G.kind, s)) : 10 * s;
-      const items = gs.filter(G => G.q > 0);
-      const width = (arr, s) => arr.reduce((a, G) => a + wid(G, s), 0) + Math.max(0, arr.length - 1) * GAP;
-      if (items.length) {
-        // tiap produk 1 facing; kalau masih longgar, tambah facing kedua di sebelahnya (tidak lebih dari 2)
-        const arr = items.slice();
-        for (let pass = 0; pass < 2; pass++) for (let k = 0; k < items.length; k++) { const G = items[k]; if (G.q <= 3 && pass > 0) continue; const t = arr.slice(); t.splice(t.lastIndexOf(G) + 1, 0, G); if (width(t, sc) <= inner - 2) arr.splice(arr.lastIndexOf(G) + 1, 0, G); }
-        while (arr.length > 1 && width(arr, sc) > inner) arr.pop();
-        if (width(arr, sc) > inner) sc = sc * inner / width(arr, sc);
-        const tot = width(arr, sc); let cx = L.x + 4 + (inner - tot) / 2;
-        arr.forEach(G => { const ww = wid(G, sc); put(G, cx + ww / 2, L.y - 1, sc); cx += ww + GAP; });
+      const sc = Math.max(0.8, Math.min(1.45, (gapZ - 2.2) / Math.max(...hs)));
+      const wid = G => ready ? Math.max(4, pr.prodW(G.kind, sc)) : 10 * sc;
+      const gapOf = G => Math.max(1.2, wid(G) * 0.14);
+      // bagian lebar tiap produk di tingkat ini (bobot = lebar produk)
+      const sumW = gs.reduce((a, G) => a + wid(G), 0) || 1;
+      const blocks = [];
+      gs.forEach(G => {
+        if (G.q <= 0) return;
+        const share = (inner - BGAP * (gs.length - 1)) * wid(G) / sumW, pw = wid(G), gp = gapOf(G);
+        const maxF = Math.max(1, Math.floor((share + gp) / (pw + gp)));
+        const f = Math.min(1, G.q / FULLQ);
+        const n = Math.max(1, Math.round(maxF * f));
+        blocks.push({ G, n, pw, gp, f });
+      });
+      if (blocks.length) {
+        const blockW = b => b.n * b.pw + (b.n - 1) * b.gp;
+        let tot = blocks.reduce((a, b) => a + blockW(b), 0) + (blocks.length - 1) * BGAP;
+        while (tot > inner && blocks.some(b => b.n > 1)) { const b = blocks.filter(b => b.n > 1).sort((a, c) => blockW(c) - blockW(a))[0]; b.n--; tot = blocks.reduce((a, b) => a + blockW(b), 0) + (blocks.length - 1) * BGAP; }
+        const allFull = blocks.every(b => b.f >= 0.999);
+        let cx;
+        if (allFull) {
+          // penuh: bagi rata selebar rak, jarak antar produk sama
+          const cnt = blocks.reduce((a, b) => a + b.n, 0), used = blocks.reduce((a, b) => a + b.n * b.pw, 0);
+          const gp = cnt > 1 ? Math.max(1, (inner - used) / (cnt - 1)) : 0;
+          cx = L.x + 4 + (cnt > 1 ? 0 : (inner - used) / 2);
+          blocks.forEach(b => { for (let k = 0; k < b.n; k++) { put(b.G, cx + b.pw / 2, L.y - 1, sc); cx += b.pw + gp; } });
+        } else {
+          // tidak penuh: tiap produk tetap di bagiannya, facing rapat rata tengah bagian
+          const shares = gs.map(G => (inner - BGAP * (gs.length - 1)) * wid(G) / sumW);
+          let sx = L.x + 4;
+          gs.forEach((G, gi) => {
+            const b = blocks.find(b => b.G === G);
+            if (b) { const bw = blockW(b); let bx = sx + (shares[gi] - bw) / 2; for (let k = 0; k < b.n; k++) { put(b.G, bx + b.pw / 2, L.y - 1, sc); bx += b.pw + b.gp; } }
+            sx += shares[gi] + BGAP;
+          });
+        }
       }
       if (!o.noTags) { const slotW = inner / gs.length; gs.forEach((G, k) => { g.fillStyle = G.exp ? '#e53935' : G.q > 0 ? '#ffe082' : '#eceff1'; g.fillRect(L.x + 4 + k * slotW + 1, L.y + 1.2, Math.min(12, slotW - 3), 2.4); }); }
-      if (!items.length) { g.fillStyle = 'rgba(120,144,156,.35)'; g.fillRect(L.x + 6, L.y - 8, inner - 4, 1.2); }
+      if (!blocks.length) { g.fillStyle = 'rgba(120,144,156,.35)'; g.fillRect(L.x + 6, L.y - 8, inner - 4, 1.2); }
     });
   }
   // freezer: produk berjajar di dalam, ditutup kaca berembun
   function fillFreezer(g, list, x, y, w, o = {}) {
     const pr = PR(), p0 = pr && pr.pt('freezer', 'in', x, y); if (!p0 || !list.length) return;
     const items = list.filter(p => o.dummy || B.qty(p.id) > 0); if (!items.length) return;
-    for (let row = 0; row < 2; row++) for (let k = 0; k < 5; k++) { const p = items[(k + row * 2) % items.length]; pr.prod(g, shapeOf(p), B.look(p.id)[1], p0.x + 12 + k * 18 + row * 9, p0.y + 14 - row * 15, 1.0); }
+    // v5.16.2: jumlah produk mengikuti rata-rata stok (penuh = 10 produk rapi)
+    const fr = o.dummy ? 1 : Math.min(1, items.reduce((a, p) => a + Math.min(FULLQ, B.qty(p.id)), 0) / (items.length * FULLQ));
+    const tot = Math.max(1, Math.round(10 * fr));
+    for (let j = 0; j < tot; j++) { const row = Math.floor(j / 5), k = j % 5, p = items[(k + row * 2) % items.length]; pr.prod(g, shapeOf(p), B.look(p.id)[1], p0.x + 12 + k * 18 + row * 9, p0.y + 14 - row * 15, 1.0); }
   }
   // ---------------- FIXTURE ----------------
   const FXMAP = { merch: 'peg', p3k: 'peg', travel: 'peg', masker: 'peg', rambut: 'peg', gigi: 'peg', kosmetik: 'glass', skincare: 'glass', beauty: 'glass', premium: 'glass', suncare: 'glass', bayi: 'baby', ibu: 'baby', mainan: 'baby', alkes: 'glass', alkesrumah: 'glass', alkespro: 'glass', diabetes: 'glass', mata: 'glass', camilan: 'bins', liburan: 'bins', makanan: 'bins', kulkas: 'cold' };
@@ -540,7 +569,9 @@
   }
   function drawMerch2(g, id, x, y, free) {
     const S = B.S, pc = B.catById[B.day && B.day.promoCat] || { name: 'Vitamin', color: '#e53935' };
-    if (id === 'chiller') { shadow(g, x, y, 42, 34, 0.16); prop(g, 'chiller', x, y, q => flatBox(q, x, y, 42, 34, 106, '#eceff1', '#fff', '#b0bec5')); const lv = shelfLevels('chiller', x, y); const ps = B.D.products.filter(p => p.cat === 'minuman' && B.S.stock[p.id]).slice(0, 8); lv.slice(1).forEach((L, li) => ps.slice(li * 3, li * 3 + 3).forEach((p, k) => { const lk = B.look(p.id); if (!(PR() && PR().prod(g, shapeOf(p), lk[1], L.x + 8 + k * 12, L.y - 1, 1.0))) B.A.product(g, lk[0], lk[1], L.x + 6 + k * 10, L.y - 3, 10); })); B.txt(g, 'DINGIN', x + 21, y - 102, 7, '#fff'); return; }
+    if (id === 'chiller') { shadow(g, x, y, 42, 34, 0.16); prop(g, 'chiller', x, y, q => flatBox(q, x, y, 42, 34, 106, '#eceff1', '#fff', '#b0bec5')); const lv = shelfLevels('chiller', x, y); const ps = B.D.products.filter(p => p.cat === 'minuman' && B.S.stock[p.id]).slice(0, 8); lv.slice(1).forEach((L, li) => { const row = ps.slice(li * 3, li * 3 + 3); if (!row.length) return; const fr = Math.min(1, row.reduce((a, p) => a + Math.min(FULLQ, B.qty(p.id)), 0) / (row.length * FULLQ)); const n = Math.max(1, Math.round(3 * fr));       // v5.16.2: susun rata selebar rak; jumlah mengikuti stok
+      const all = []; row.forEach(p => { if (B.qty(p.id) > 0) for (let j = 0; j < n; j++) all.push(p); });
+      const gap = all.length > 1 ? 34 / (all.length - 1) : 0; all.forEach((p, k) => { const lk = B.look(p.id); const cx = all.length > 1 ? L.x + 6 + k * gap : L.x + 8 + 12; if (!(PR() && PR().prod(g, shapeOf(p), lk[1], cx, L.y - 1, 1.0))) B.A.product(g, lk[0], lk[1], cx - 2, L.y - 3, 10); }); }); B.txt(g, 'DINGIN', x + 21, y - 102, 7, '#fff'); return; }
     if (id === 'standee') { prop(g, 'standee', x, y); const p = PR() && PR().pt('standee', 'face', x, y) || { x: x + 2, y: y - 90 }; B.rr(g, p.x + 2, p.y + 4, 26, 14, 3, '#e53935'); B.txt(g, 'PROMO', p.x + 15, p.y + 11, 6.5, '#fff'); B.emoji(g, '💊', p.x + 15, p.y + 32, 14); label(g, pc.name.toUpperCase(), p.x + 15, p.y + 52, 26, 6, '#0b5a43', 900); label(g, '-15%', p.x + 15, p.y + 64, 26, 10, '#e53935', 900); return; }
     if (id === 'booth') { shadow(g, x, y, 123, 44, 0.16); prop(g, 'booth', x, y); const p = PR() && PR().pt('booth', 'face', x, y) || { x: x + 4, y: y - 40 }, h = PR() && PR().pt('booth', 'hd', x, y) || { x: x + 16, y: y - 140 };
       label(g, free ? '🏷️ PROMO ' + pc.name.toUpperCase() : '💊 BOOTH VITAMIN', x + 61, p.y + 12, 110, 9, free ? pc.color || '#e53935' : '#ef6c00', 900); label(g, free ? 'DISKON 15% HARI INI' : 'Tanya SPG kami!', x + 61, p.y + 25, 110, 7.5, '#455a64', 800);
